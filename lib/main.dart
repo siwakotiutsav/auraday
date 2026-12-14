@@ -1,0 +1,69 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'screens/home_shell.dart';
+import 'state/aura_provider.dart';
+import 'theme/aura_theme.dart';
+
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const AuraDayApp());
+}
+
+class AuraDayApp extends StatefulWidget {
+  final bool useGoogleFonts;
+  final bool fetchLiveWeather;
+
+  const AuraDayApp({
+    super.key,
+    this.useGoogleFonts = true,
+    this.fetchLiveWeather = true,
+  });
+
+  @override
+  State<AuraDayApp> createState() => _AuraDayAppState();
+}
+
+class _AuraDayAppState extends State<AuraDayApp> {
+  late final AuraProvider _provider;
+
+  @override
+  void initState() {
+    super.initState();
+    _provider = AuraProvider()
+      ..initialize(fetchLiveWeather: widget.fetchLiveWeather);
+  }
+
+  @override
+  void dispose() {
+    _provider.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider.value(
+      value: _provider,
+      child: Consumer<AuraProvider>(
+        builder: (context, provider, _) {
+          final atmosphere = provider.activeAtmosphere;
+          return MaterialApp(
+            title: 'AuraDay',
+            debugShowCheckedModeBanner: false,
+            themeMode: provider.themeMode,
+            theme: AuraTheme.build(
+              brightness: Brightness.light,
+              atmosphere: atmosphere,
+              useGoogleFonts: widget.useGoogleFonts,
+            ),
+            darkTheme: AuraTheme.build(
+              brightness: Brightness.dark,
+              atmosphere: atmosphere,
+              useGoogleFonts: widget.useGoogleFonts,
+            ),
+            home: const HomeShell(),
+          );
+        },
+      ),
+    );
+  }
+}

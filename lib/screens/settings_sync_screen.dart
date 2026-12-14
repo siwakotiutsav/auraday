@@ -1,0 +1,319 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import '../models/models.dart';
+import '../state/aura_provider.dart';
+import '../theme/aura_theme.dart';
+
+class SettingsSyncScreen extends StatefulWidget {
+  const SettingsSyncScreen({super.key});
+
+  @override
+  State<SettingsSyncScreen> createState() => _SettingsSyncScreenState();
+}
+
+class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
+  late TextEditingController _googleCtrl;
+  late TextEditingController _outlookCtrl;
+  bool _controllersInit = false;
+
+  @override
+  void dispose() {
+    if (_controllersInit) {
+      _googleCtrl.dispose();
+      _outlookCtrl.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AuraProvider>();
+    final aura = context.aura;
+    final oauth = provider.oauth;
+
+    if (!_controllersInit) {
+      _googleCtrl = TextEditingController(text: oauth.googleClientId);
+      _outlookCtrl = TextEditingController(text: oauth.outlookClientId);
+      _controllersInit = true;
+    }
+
+    return Scaffold(
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+        children: [
+          Text(
+            'Sync & Purple Theme Studio',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 16),
+
+          // Purple Theme Studio
+          Text(
+            'Purple Atmosphere & Appearance',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedButton<ThemeMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: ThemeMode.light,
+                        icon: Icon(Icons.light_mode_rounded),
+                        label: Text('Light'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.dark,
+                        icon: Icon(Icons.dark_mode_rounded),
+                        label: Text('Dark'),
+                      ),
+                      ButtonSegment(
+                        value: ThemeMode.system,
+                        icon: Icon(Icons.brightness_auto_rounded),
+                        label: Text('System'),
+                      ),
+                    ],
+                    selected: {provider.themeMode},
+                    onSelectionChanged: (s) => provider.setThemeMode(s.first),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: provider.dynamicAtmosphere,
+                    onChanged: provider.setDynamicAtmosphere,
+                    title: const Text('Dynamic Time-of-Day Purple Theme'),
+                    subtitle: Text(
+                      'Active now: ${provider.activeAtmosphere.label} (${provider.activeAtmosphere.subtitle})',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: AuraAtmosphere.values.map((atmo) {
+                      final isSelected = provider.activeAtmosphere == atmo;
+                      final sample = AuraTheme.paletteFor(
+                        atmo,
+                        Theme.of(context).brightness,
+                      );
+                      return ChoiceChip(
+                        selected: isSelected,
+                        avatar: CircleAvatar(
+                          backgroundColor: sample.primaryAccent,
+                          radius: 8,
+                        ),
+                        label: Text(atmo.label),
+                        onSelected: (_) => provider.setManualAtmosphere(atmo),
+                      );
+                    }).toList(),
+                  ),
+                  const Divider(height: 24),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: provider.useFahrenheit,
+                    onChanged: provider.setUseFahrenheit,
+                    title: const Text('Use Fahrenheit (°F)'),
+                    subtitle: Text(
+                      provider.useFahrenheit
+                          ? 'Showing weather & voice briefing in °F'
+                          : 'Showing weather & voice briefing in °C',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          // Calendar & Task Integrations
+          Text(
+            'Outlook & Google Calendar Sync',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: oauth.demoMode,
+                    onChanged: (v) => provider.updateOAuthConfig(demoMode: v),
+                    title: const Text('Built-In Demo Mode'),
+                    subtitle: const Text(
+                      'Shows realistic Outlook & Google Calendar schedules immediately until you add your own OAuth Client IDs.',
+                    ),
+                  ),
+                  const Divider(height: 24),
+
+                  // Google Calendar & Tasks
+                  Row(
+                    children: [
+                      Icon(Icons.event_available_rounded,
+                          color: aura.googleBadge),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Google Calendar & Google Tasks',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Chip(
+                        label: Text(
+                          oauth.googleConnected ? 'Connected' : 'Not linked',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _googleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Google Cloud OAuth 2.0 Client ID',
+                      hintText: 'xxxx.apps.googleusercontent.com',
+                      isDense: true,
+                    ),
+                    onChanged: (v) =>
+                        provider.updateOAuthConfig(googleClientId: v),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: oauth.googleClientId.trim().isEmpty
+                            ? null
+                            : () async {
+                                final ok =
+                                    await provider.connectGoogleAccount();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        ok
+                                            ? 'Google Calendar & Tasks connected!'
+                                            : 'Opened Google OAuth flow (check browser)',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('Sign in with Google'),
+                      ),
+                      if (oauth.googleConnected) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () =>
+                              provider.disconnectAccount(TaskSource.google),
+                          child: const Text('Disconnect'),
+                        ),
+                      ],
+                    ],
+                  ),
+
+                  const Divider(height: 28),
+
+                  // Microsoft Outlook & MS To Do
+                  Row(
+                    children: [
+                      Icon(Icons.mail_outline_rounded,
+                          color: aura.outlookBadge),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Microsoft Outlook Calendar & To Do',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      Chip(
+                        label: Text(
+                          oauth.outlookConnected ? 'Connected' : 'Not linked',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _outlookCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Microsoft Entra (Azure) Application Client ID',
+                      hintText: '00000000-0000-0000-0000-000000000000',
+                      isDense: true,
+                    ),
+                    onChanged: (v) =>
+                        provider.updateOAuthConfig(outlookClientId: v),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: oauth.outlookClientId.trim().isEmpty
+                            ? null
+                            : () async {
+                                final ok =
+                                    await provider.connectOutlookAccount();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        ok
+                                            ? 'Outlook Calendar & To Do connected!'
+                                            : 'Opened Microsoft OAuth flow (check browser)',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: const Text('Sign in with Microsoft'),
+                      ),
+                      if (oauth.outlookConnected) ...[
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: () =>
+                              provider.disconnectAccount(TaskSource.outlook),
+                          child: const Text('Disconnect'),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Tip: On Windows, macOS, and Ubuntu, AuraDay uses OAuth 2.0 PKCE with an automatic local callback (http://127.0.0.1) so no client secret is required.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          Card(
+            child: ListTile(
+              leading: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Image.asset(
+                  'assets/icon/auraday_icon.png',
+                  width: 44,
+                  height: 44,
+                ),
+              ),
+              title: const Text('AuraDay v1.0.0'),
+              subtitle: const Text(
+                'Cross-platform for Android · iOS · Windows · macOS · Ubuntu Linux',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

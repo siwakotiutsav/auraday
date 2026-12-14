@@ -1,0 +1,792 @@
+import 'dart:convert';
+
+enum TaskPriority { low, medium, high, urgent }
+
+enum TaskSource { local, outlook, google }
+
+enum RecurrenceRule { none, daily, weekdays, weekly, monthly }
+
+enum WakeChallengeType { none, mathPuzzle, tapSequence }
+
+extension TaskPriorityX on TaskPriority {
+  String get label {
+    switch (this) {
+      case TaskPriority.low:
+        return 'Low';
+      case TaskPriority.medium:
+        return 'Medium';
+      case TaskPriority.high:
+        return 'High';
+      case TaskPriority.urgent:
+        return 'Urgent';
+    }
+  }
+}
+
+extension TaskSourceX on TaskSource {
+  String get label {
+    switch (this) {
+      case TaskSource.local:
+        return 'AuraDay';
+      case TaskSource.outlook:
+        return 'Outlook';
+      case TaskSource.google:
+        return 'Google';
+    }
+  }
+}
+
+extension RecurrenceRuleX on RecurrenceRule {
+  String get label {
+    switch (this) {
+      case RecurrenceRule.none:
+        return 'Does not repeat';
+      case RecurrenceRule.daily:
+        return 'Daily';
+      case RecurrenceRule.weekdays:
+        return 'Weekdays';
+      case RecurrenceRule.weekly:
+        return 'Weekly';
+      case RecurrenceRule.monthly:
+        return 'Monthly';
+    }
+  }
+}
+
+extension WakeChallengeTypeX on WakeChallengeType {
+  String get label {
+    switch (this) {
+      case WakeChallengeType.none:
+        return 'Direct Dismiss';
+      case WakeChallengeType.mathPuzzle:
+        return 'Math Challenge';
+      case WakeChallengeType.tapSequence:
+        return 'Purple Sequence Tap';
+    }
+  }
+}
+
+class SubTask {
+  final String id;
+  final String title;
+  final bool isCompleted;
+
+  const SubTask({
+    required this.id,
+    required this.title,
+    this.isCompleted = false,
+  });
+
+  SubTask copyWith({String? id, String? title, bool? isCompleted}) {
+    return SubTask(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      isCompleted: isCompleted ?? this.isCompleted,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'isCompleted': isCompleted,
+      };
+
+  factory SubTask.fromJson(Map<String, dynamic> json) => SubTask(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        isCompleted: json['isCompleted'] as bool? ?? false,
+      );
+}
+
+class TodoItem {
+  final String id;
+  final String title;
+  final String notes;
+  final String listId;
+  final bool isCompleted;
+  final bool isImportant;
+  final bool inMyDay;
+  final DateTime? dueDate;
+  final TaskPriority priority;
+  final RecurrenceRule recurrence;
+  final List<SubTask> subTasks;
+  final TaskSource source;
+  final String? externalId;
+  final int estimatedMinutes;
+  final DateTime createdAt;
+  final DateTime? completedAt;
+
+  const TodoItem({
+    required this.id,
+    required this.title,
+    this.notes = '',
+    this.listId = 'personal',
+    this.isCompleted = false,
+    this.isImportant = false,
+    this.inMyDay = true,
+    this.dueDate,
+    this.priority = TaskPriority.medium,
+    this.recurrence = RecurrenceRule.none,
+    this.subTasks = const [],
+    this.source = TaskSource.local,
+    this.externalId,
+    this.estimatedMinutes = 25,
+    required this.createdAt,
+    this.completedAt,
+  });
+
+  int get completedSubTaskCount =>
+      subTasks.where((s) => s.isCompleted).length;
+
+  double get progress => subTasks.isEmpty
+      ? (isCompleted ? 1.0 : 0.0)
+      : completedSubTaskCount / subTasks.length;
+
+  TodoItem copyWith({
+    String? id,
+    String? title,
+    String? notes,
+    String? listId,
+    bool? isCompleted,
+    bool? isImportant,
+    bool? inMyDay,
+    DateTime? dueDate,
+    bool clearDueDate = false,
+    TaskPriority? priority,
+    RecurrenceRule? recurrence,
+    List<SubTask>? subTasks,
+    TaskSource? source,
+    String? externalId,
+    int? estimatedMinutes,
+    DateTime? createdAt,
+    DateTime? completedAt,
+    bool clearCompletedAt = false,
+  }) {
+    return TodoItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      notes: notes ?? this.notes,
+      listId: listId ?? this.listId,
+      isCompleted: isCompleted ?? this.isCompleted,
+      isImportant: isImportant ?? this.isImportant,
+      inMyDay: inMyDay ?? this.inMyDay,
+      dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
+      priority: priority ?? this.priority,
+      recurrence: recurrence ?? this.recurrence,
+      subTasks: subTasks ?? this.subTasks,
+      source: source ?? this.source,
+      externalId: externalId ?? this.externalId,
+      estimatedMinutes: estimatedMinutes ?? this.estimatedMinutes,
+      createdAt: createdAt ?? this.createdAt,
+      completedAt:
+          clearCompletedAt ? null : (completedAt ?? this.completedAt),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'notes': notes,
+        'listId': listId,
+        'isCompleted': isCompleted,
+        'isImportant': isImportant,
+        'inMyDay': inMyDay,
+        'dueDate': dueDate?.toIso8601String(),
+        'priority': priority.name,
+        'recurrence': recurrence.name,
+        'subTasks': subTasks.map((s) => s.toJson()).toList(),
+        'source': source.name,
+        'externalId': externalId,
+        'estimatedMinutes': estimatedMinutes,
+        'createdAt': createdAt.toIso8601String(),
+        'completedAt': completedAt?.toIso8601String(),
+      };
+
+  factory TodoItem.fromJson(Map<String, dynamic> json) => TodoItem(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        notes: json['notes'] as String? ?? '',
+        listId: json['listId'] as String? ?? 'personal',
+        isCompleted: json['isCompleted'] as bool? ?? false,
+        isImportant: json['isImportant'] as bool? ?? false,
+        inMyDay: json['inMyDay'] as bool? ?? true,
+        dueDate: json['dueDate'] != null
+            ? DateTime.tryParse(json['dueDate'] as String)
+            : null,
+        priority: TaskPriority.values.firstWhere(
+          (e) => e.name == json['priority'],
+          orElse: () => TaskPriority.medium,
+        ),
+        recurrence: RecurrenceRule.values.firstWhere(
+          (e) => e.name == json['recurrence'],
+          orElse: () => RecurrenceRule.none,
+        ),
+        subTasks: (json['subTasks'] as List<dynamic>? ?? [])
+            .map((e) => SubTask.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        source: TaskSource.values.firstWhere(
+          (e) => e.name == json['source'],
+          orElse: () => TaskSource.local,
+        ),
+        externalId: json['externalId'] as String?,
+        estimatedMinutes: json['estimatedMinutes'] as int? ?? 25,
+        createdAt: json['createdAt'] != null
+            ? DateTime.parse(json['createdAt'] as String)
+            : DateTime.now(),
+        completedAt: json['completedAt'] != null
+            ? DateTime.tryParse(json['completedAt'] as String)
+            : null,
+      );
+}
+
+class TodoListModel {
+  final String id;
+  final String name;
+  final String iconName;
+  final int colorValue;
+  final bool isBuiltIn;
+
+  const TodoListModel({
+    required this.id,
+    required this.name,
+    required this.iconName,
+    required this.colorValue,
+    this.isBuiltIn = false,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'iconName': iconName,
+        'colorValue': colorValue,
+        'isBuiltIn': isBuiltIn,
+      };
+
+  factory TodoListModel.fromJson(Map<String, dynamic> json) => TodoListModel(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        iconName: json['iconName'] as String? ?? 'list',
+        colorValue: json['colorValue'] as int? ?? 0xFF7C3AED,
+        isBuiltIn: json['isBuiltIn'] as bool? ?? false,
+      );
+}
+
+class CalendarEvent {
+  final String id;
+  final String title;
+  final String description;
+  final String location;
+  final DateTime startTime;
+  final DateTime endTime;
+  final bool isAllDay;
+  final TaskSource source;
+  final bool isCompleted;
+
+  const CalendarEvent({
+    required this.id,
+    required this.title,
+    this.description = '',
+    this.location = '',
+    required this.startTime,
+    required this.endTime,
+    this.isAllDay = false,
+    required this.source,
+    this.isCompleted = false,
+  });
+
+  CalendarEvent copyWith({
+    String? id,
+    String? title,
+    String? description,
+    String? location,
+    DateTime? startTime,
+    DateTime? endTime,
+    bool? isAllDay,
+    TaskSource? source,
+    bool? isCompleted,
+  }) {
+    return CalendarEvent(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      location: location ?? this.location,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      isAllDay: isAllDay ?? this.isAllDay,
+      source: source ?? this.source,
+      isCompleted: isCompleted ?? this.isCompleted,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'description': description,
+        'location': location,
+        'startTime': startTime.toIso8601String(),
+        'endTime': endTime.toIso8601String(),
+        'isAllDay': isAllDay,
+        'source': source.name,
+        'isCompleted': isCompleted,
+      };
+
+  factory CalendarEvent.fromJson(Map<String, dynamic> json) => CalendarEvent(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        description: json['description'] as String? ?? '',
+        location: json['location'] as String? ?? '',
+        startTime: DateTime.parse(json['startTime'] as String),
+        endTime: DateTime.parse(json['endTime'] as String),
+        isAllDay: json['isAllDay'] as bool? ?? false,
+        source: TaskSource.values.firstWhere(
+          (e) => e.name == json['source'],
+          orElse: () => TaskSource.local,
+        ),
+        isCompleted: json['isCompleted'] as bool? ?? false,
+      );
+}
+
+class HourlyWeather {
+  final int hour;
+  final double tempC;
+  final int precipProbability;
+  final int weatherCode;
+
+  const HourlyWeather({
+    required this.hour,
+    required this.tempC,
+    required this.precipProbability,
+    required this.weatherCode,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'hour': hour,
+        'tempC': tempC,
+        'precipProbability': precipProbability,
+        'weatherCode': weatherCode,
+      };
+
+  factory HourlyWeather.fromJson(Map<String, dynamic> json) => HourlyWeather(
+        hour: json['hour'] as int,
+        tempC: (json['tempC'] as num).toDouble(),
+        precipProbability: json['precipProbability'] as int? ?? 0,
+        weatherCode: json['weatherCode'] as int? ?? 0,
+      );
+}
+
+class WeatherData {
+  final String city;
+  final double latitude;
+  final double longitude;
+  final double temperatureC;
+  final double feelsLikeC;
+  final double highC;
+  final double lowC;
+  final String condition;
+  final int weatherCode;
+  final int humidity;
+  final double windKmh;
+  final int precipProbability;
+  final double uvIndex;
+  final List<HourlyWeather> hourly;
+  final DateTime fetchedAt;
+  final bool isLive;
+
+  const WeatherData({
+    required this.city,
+    required this.latitude,
+    required this.longitude,
+    required this.temperatureC,
+    required this.feelsLikeC,
+    required this.highC,
+    required this.lowC,
+    required this.condition,
+    required this.weatherCode,
+    required this.humidity,
+    required this.windKmh,
+    required this.precipProbability,
+    required this.uvIndex,
+    this.hourly = const [],
+    required this.fetchedAt,
+    this.isLive = false,
+  });
+
+  String get weatherAwareTip {
+    if (precipProbability >= 45 || (weatherCode >= 51 && weatherCode <= 99)) {
+      return 'Rain is likely today ($precipProbability% chance) — pack an umbrella and waterproof layer.';
+    }
+    if (temperatureC <= 8) {
+      return 'Chilly day ahead — wear a warm coat and scarf before heading out.';
+    }
+    if (temperatureC >= 29 || uvIndex >= 7) {
+      return 'Warm and bright today — stay hydrated and grab sunglasses or sunscreen.';
+    }
+    if (windKmh >= 28) {
+      return 'Breezy conditions at ${windKmh.round()} km/h — a light windbreaker will help.';
+    }
+    return 'Comfortable weather ahead — great day for a quick walk between tasks.';
+  }
+
+  double displayTemp(bool useFahrenheit) =>
+      useFahrenheit ? (temperatureC * 9 / 5) + 32 : temperatureC;
+
+  double displayHigh(bool useFahrenheit) =>
+      useFahrenheit ? (highC * 9 / 5) + 32 : highC;
+
+  double displayLow(bool useFahrenheit) =>
+      useFahrenheit ? (lowC * 9 / 5) + 32 : lowC;
+
+  Map<String, dynamic> toJson() => {
+        'city': city,
+        'latitude': latitude,
+        'longitude': longitude,
+        'temperatureC': temperatureC,
+        'feelsLikeC': feelsLikeC,
+        'highC': highC,
+        'lowC': lowC,
+        'condition': condition,
+        'weatherCode': weatherCode,
+        'humidity': humidity,
+        'windKmh': windKmh,
+        'precipProbability': precipProbability,
+        'uvIndex': uvIndex,
+        'hourly': hourly.map((h) => h.toJson()).toList(),
+        'fetchedAt': fetchedAt.toIso8601String(),
+        'isLive': isLive,
+      };
+
+  factory WeatherData.fromJson(Map<String, dynamic> json) => WeatherData(
+        city: json['city'] as String,
+        latitude: (json['latitude'] as num).toDouble(),
+        longitude: (json['longitude'] as num).toDouble(),
+        temperatureC: (json['temperatureC'] as num).toDouble(),
+        feelsLikeC: (json['feelsLikeC'] as num).toDouble(),
+        highC: (json['highC'] as num).toDouble(),
+        lowC: (json['lowC'] as num).toDouble(),
+        condition: json['condition'] as String,
+        weatherCode: json['weatherCode'] as int? ?? 0,
+        humidity: json['humidity'] as int? ?? 50,
+        windKmh: (json['windKmh'] as num?)?.toDouble() ?? 10,
+        precipProbability: json['precipProbability'] as int? ?? 10,
+        uvIndex: (json['uvIndex'] as num?)?.toDouble() ?? 3,
+        hourly: (json['hourly'] as List<dynamic>? ?? [])
+            .map((e) => HourlyWeather.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        fetchedAt: DateTime.parse(json['fetchedAt'] as String),
+        isLive: json['isLive'] as bool? ?? false,
+      );
+}
+
+class AlarmModel {
+  final String id;
+  final String label;
+  final int hour;
+  final int minute;
+  final bool enabled;
+  final List<int> weekdays; // 1=Mon ... 7=Sun
+  final bool speakMorningBriefing;
+  final bool gradualFadeIn;
+  final WakeChallengeType challengeType;
+
+  const AlarmModel({
+    required this.id,
+    required this.label,
+    required this.hour,
+    required this.minute,
+    this.enabled = true,
+    this.weekdays = const [1, 2, 3, 4, 5],
+    this.speakMorningBriefing = true,
+    this.gradualFadeIn = true,
+    this.challengeType = WakeChallengeType.mathPuzzle,
+  });
+
+  String get formattedTime {
+    final h12 = hour % 12 == 0 ? 12 : hour % 12;
+    final m = minute.toString().padLeft(2, '0');
+    final period = hour >= 12 ? 'PM' : 'AM';
+    return '$h12:$m $period';
+  }
+
+  AlarmModel copyWith({
+    String? id,
+    String? label,
+    int? hour,
+    int? minute,
+    bool? enabled,
+    List<int>? weekdays,
+    bool? speakMorningBriefing,
+    bool? gradualFadeIn,
+    WakeChallengeType? challengeType,
+  }) {
+    return AlarmModel(
+      id: id ?? this.id,
+      label: label ?? this.label,
+      hour: hour ?? this.hour,
+      minute: minute ?? this.minute,
+      enabled: enabled ?? this.enabled,
+      weekdays: weekdays ?? this.weekdays,
+      speakMorningBriefing:
+          speakMorningBriefing ?? this.speakMorningBriefing,
+      gradualFadeIn: gradualFadeIn ?? this.gradualFadeIn,
+      challengeType: challengeType ?? this.challengeType,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'hour': hour,
+        'minute': minute,
+        'enabled': enabled,
+        'weekdays': weekdays,
+        'speakMorningBriefing': speakMorningBriefing,
+        'gradualFadeIn': gradualFadeIn,
+        'challengeType': challengeType.name,
+      };
+
+  factory AlarmModel.fromJson(Map<String, dynamic> json) => AlarmModel(
+        id: json['id'] as String,
+        label: json['label'] as String,
+        hour: json['hour'] as int,
+        minute: json['minute'] as int,
+        enabled: json['enabled'] as bool? ?? true,
+        weekdays: (json['weekdays'] as List<dynamic>? ?? [1, 2, 3, 4, 5])
+            .cast<int>(),
+        speakMorningBriefing: json['speakMorningBriefing'] as bool? ?? true,
+        gradualFadeIn: json['gradualFadeIn'] as bool? ?? true,
+        challengeType: WakeChallengeType.values.firstWhere(
+          (e) => e.name == json['challengeType'],
+          orElse: () => WakeChallengeType.mathPuzzle,
+        ),
+      );
+}
+
+class MorningBriefingConfig {
+  final String greetingName;
+  final double voiceSpeed;
+  final double voicePitch;
+  final bool includeWeather;
+  final bool includeWeatherTip;
+  final bool includeCalendar;
+  final bool includeTodos;
+
+  const MorningBriefingConfig({
+    this.greetingName = 'there',
+    this.voiceSpeed = 0.48,
+    this.voicePitch = 1.02,
+    this.includeWeather = true,
+    this.includeWeatherTip = true,
+    this.includeCalendar = true,
+    this.includeTodos = true,
+  });
+
+  MorningBriefingConfig copyWith({
+    String? greetingName,
+    double? voiceSpeed,
+    double? voicePitch,
+    bool? includeWeather,
+    bool? includeWeatherTip,
+    bool? includeCalendar,
+    bool? includeTodos,
+  }) {
+    return MorningBriefingConfig(
+      greetingName: greetingName ?? this.greetingName,
+      voiceSpeed: voiceSpeed ?? this.voiceSpeed,
+      voicePitch: voicePitch ?? this.voicePitch,
+      includeWeather: includeWeather ?? this.includeWeather,
+      includeWeatherTip: includeWeatherTip ?? this.includeWeatherTip,
+      includeCalendar: includeCalendar ?? this.includeCalendar,
+      includeTodos: includeTodos ?? this.includeTodos,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'greetingName': greetingName,
+        'voiceSpeed': voiceSpeed,
+        'voicePitch': voicePitch,
+        'includeWeather': includeWeather,
+        'includeWeatherTip': includeWeatherTip,
+        'includeCalendar': includeCalendar,
+        'includeTodos': includeTodos,
+      };
+
+  factory MorningBriefingConfig.fromJson(Map<String, dynamic> json) =>
+      MorningBriefingConfig(
+        greetingName: json['greetingName'] as String? ?? 'there',
+        voiceSpeed: (json['voiceSpeed'] as num?)?.toDouble() ?? 0.48,
+        voicePitch: (json['voicePitch'] as num?)?.toDouble() ?? 1.02,
+        includeWeather: json['includeWeather'] as bool? ?? true,
+        includeWeatherTip: json['includeWeatherTip'] as bool? ?? true,
+        includeCalendar: json['includeCalendar'] as bool? ?? true,
+        includeTodos: json['includeTodos'] as bool? ?? true,
+      );
+}
+
+class HabitItem {
+  final String id;
+  final String title;
+  final String iconName;
+  final List<String> completedDates; // yyyy-MM-dd
+
+  const HabitItem({
+    required this.id,
+    required this.title,
+    required this.iconName,
+    this.completedDates = const [],
+  });
+
+  bool isDoneOn(DateTime date) => completedDates.contains(_isoDay(date));
+
+  int currentStreak(DateTime now) {
+    int streak = 0;
+    var cursor = DateTime(now.year, now.month, now.day);
+    if (!isDoneOn(cursor)) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    while (isDoneOn(cursor)) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
+  HabitItem toggleDate(DateTime date) {
+    final key = _isoDay(date);
+    final updated = List<String>.from(completedDates);
+    if (updated.contains(key)) {
+      updated.remove(key);
+    } else {
+      updated.add(key);
+    }
+    return HabitItem(
+      id: id,
+      title: title,
+      iconName: iconName,
+      completedDates: updated,
+    );
+  }
+
+  static String _isoDay(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'iconName': iconName,
+        'completedDates': completedDates,
+      };
+
+  factory HabitItem.fromJson(Map<String, dynamic> json) => HabitItem(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        iconName: json['iconName'] as String? ?? 'bolt',
+        completedDates: (json['completedDates'] as List<dynamic>? ?? [])
+            .cast<String>(),
+      );
+}
+
+class WizardTemplate {
+  final String id;
+  final String name;
+  final String subtitle;
+  final String iconName;
+  final String defaultListId;
+  final TaskPriority defaultPriority;
+  final RecurrenceRule defaultRecurrence;
+  final List<String> suggestedSteps;
+
+  const WizardTemplate({
+    required this.id,
+    required this.name,
+    required this.subtitle,
+    required this.iconName,
+    required this.defaultListId,
+    required this.defaultPriority,
+    this.defaultRecurrence = RecurrenceRule.none,
+    required this.suggestedSteps,
+  });
+}
+
+class OAuthIntegrationState {
+  final bool demoMode;
+  final String googleClientId;
+  final String googleAccessToken;
+  final String googleEmail;
+  final bool googleConnected;
+  final String outlookClientId;
+  final String outlookAccessToken;
+  final String outlookEmail;
+  final bool outlookConnected;
+  final DateTime? lastSyncedAt;
+
+  const OAuthIntegrationState({
+    this.demoMode = true,
+    this.googleClientId = '',
+    this.googleAccessToken = '',
+    this.googleEmail = '',
+    this.googleConnected = false,
+    this.outlookClientId = '',
+    this.outlookAccessToken = '',
+    this.outlookEmail = '',
+    this.outlookConnected = false,
+    this.lastSyncedAt,
+  });
+
+  OAuthIntegrationState copyWith({
+    bool? demoMode,
+    String? googleClientId,
+    String? googleAccessToken,
+    String? googleEmail,
+    bool? googleConnected,
+    String? outlookClientId,
+    String? outlookAccessToken,
+    String? outlookEmail,
+    bool? outlookConnected,
+    DateTime? lastSyncedAt,
+  }) {
+    return OAuthIntegrationState(
+      demoMode: demoMode ?? this.demoMode,
+      googleClientId: googleClientId ?? this.googleClientId,
+      googleAccessToken: googleAccessToken ?? this.googleAccessToken,
+      googleEmail: googleEmail ?? this.googleEmail,
+      googleConnected: googleConnected ?? this.googleConnected,
+      outlookClientId: outlookClientId ?? this.outlookClientId,
+      outlookAccessToken: outlookAccessToken ?? this.outlookAccessToken,
+      outlookEmail: outlookEmail ?? this.outlookEmail,
+      outlookConnected: outlookConnected ?? this.outlookConnected,
+      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'demoMode': demoMode,
+        'googleClientId': googleClientId,
+        'googleAccessToken': googleAccessToken,
+        'googleEmail': googleEmail,
+        'googleConnected': googleConnected,
+        'outlookClientId': outlookClientId,
+        'outlookAccessToken': outlookAccessToken,
+        'outlookEmail': outlookEmail,
+        'outlookConnected': outlookConnected,
+        'lastSyncedAt': lastSyncedAt?.toIso8601String(),
+      };
+
+  factory OAuthIntegrationState.fromJson(Map<String, dynamic> json) =>
+      OAuthIntegrationState(
+        demoMode: json['demoMode'] as bool? ?? true,
+        googleClientId: json['googleClientId'] as String? ?? '',
+        googleAccessToken: json['googleAccessToken'] as String? ?? '',
+        googleEmail: json['googleEmail'] as String? ?? '',
+        googleConnected: json['googleConnected'] as bool? ?? false,
+        outlookClientId: json['outlookClientId'] as String? ?? '',
+        outlookAccessToken: json['outlookAccessToken'] as String? ?? '',
+        outlookEmail: json['outlookEmail'] as String? ?? '',
+        outlookConnected: json['outlookConnected'] as bool? ?? false,
+        lastSyncedAt: json['lastSyncedAt'] != null
+            ? DateTime.tryParse(json['lastSyncedAt'] as String)
+            : null,
+      );
+
+  static String encodeList<T>(List<T> items, Map<String, dynamic> Function(T) toJson) =>
+      jsonEncode(items.map(toJson).toList());
+}

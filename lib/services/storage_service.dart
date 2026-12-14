@@ -1,0 +1,82 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class StorageService {
+  static const _kTodos = 'auraday_todos_v1';
+  static const _kLists = 'auraday_lists_v1';
+  static const _kEvents = 'auraday_events_v1';
+  static const _kAlarms = 'auraday_alarms_v1';
+  static const _kBriefing = 'auraday_briefing_v1';
+  static const _kWeather = 'auraday_weather_v1';
+  static const _kHabits = 'auraday_habits_v1';
+  static const _kOAuth = 'auraday_oauth_v1';
+  static const _kPrefs = 'auraday_prefs_v1';
+
+  SharedPreferences? _prefs;
+
+  Future<SharedPreferences> _instance() async {
+    _prefs ??= await SharedPreferences.getInstance();
+    return _prefs!;
+  }
+
+  Future<void> saveJson(String key, Object value) async {
+    final p = await _instance();
+    await p.setString(key, jsonEncode(value));
+  }
+
+  Future<dynamic> loadJson(String key) async {
+    final p = await _instance();
+    final raw = p.getString(key);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      return jsonDecode(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveTodos(List<Map<String, dynamic>> data) =>
+      saveJson(_kTodos, data);
+  Future<List<dynamic>?> loadTodos() async =>
+      (await loadJson(_kTodos)) as List<dynamic>?;
+
+  Future<void> saveLists(List<Map<String, dynamic>> data) =>
+      saveJson(_kLists, data);
+  Future<List<dynamic>?> loadLists() async =>
+      (await loadJson(_kLists)) as List<dynamic>?;
+
+  Future<void> saveEvents(List<Map<String, dynamic>> data) =>
+      saveJson(_kEvents, data);
+  Future<List<dynamic>?> loadEvents() async =>
+      (await loadJson(_kEvents)) as List<dynamic>?;
+
+  Future<void> saveAlarms(List<Map<String, dynamic>> data) =>
+      saveJson(_kAlarms, data);
+  Future<List<dynamic>?> loadAlarms() async =>
+      (await loadJson(_kAlarms)) as List<dynamic>?;
+
+  Future<void> saveBriefing(Map<String, dynamic> data) =>
+      saveJson(_kBriefing, data);
+  Future<Map<String, dynamic>?> loadBriefing() async =>
+      (await loadJson(_kBriefing)) as Map<String, dynamic>?;
+
+  Future<void> saveWeather(Map<String, dynamic> data) =>
+      saveJson(_kWeather, data);
+  Future<Map<String, dynamic>?> loadWeather() async =>
+      (await loadJson(_kWeather)) as Map<String, dynamic>?;
+
+  Future<void> saveHabits(List<Map<String, dynamic>> data) =>
+      saveJson(_kHabits, data);
+  Future<List<dynamic>?> loadHabits() async =>
+      (await loadJson(_kHabits)) as List<dynamic>?;
+
+  Future<void> saveOAuth(Map<String, dynamic> data) =>
+      saveJson(_kOAuth, data);
+  Future<Map<String, dynamic>?> loadOAuth() async =>
+      (await loadJson(_kOAuth)) as Map<String, dynamic>?;
+
+  Future<void> savePrefs(Map<String, dynamic> data) =>
+      saveJson(_kPrefs, data);
+  Future<Map<String, dynamic>?> loadPrefs() async =>
+      (await loadJson(_kPrefs)) as Map<String, dynamic>?;
+}

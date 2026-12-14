@@ -1,0 +1,160 @@
+name: AuraDay Multi-Platform Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  analyze_and_test:
+    name: Analyze & Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build_android:
+    name: Build Android (APK & AAB)
+    needs: analyze_and_test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build apk --release
+      - run: flutter build appbundle --release
+      - name: Prepare Android release files
+        run: |
+          mkdir -p release-artifacts
+          cp build/app/outputs/flutter-apk/app-release.apk release-artifacts/AuraDay-Android.apk
+          cp build/app/outputs/bundle/release/app-release.aab release-artifacts/AuraDay-Android-PlayStore.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auraday-android
+          path: release-artifacts/*
+
+  build_windows:
+    name: Build Windows (x64)
+    needs: analyze_and_test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath release-artifacts/AuraDay-Windows-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auraday-windows
+          path: release-artifacts/AuraDay-Windows-x64.zip
+
+  build_ubuntu:
+    name: Build Ubuntu Linux (x64)
+    needs: analyze_and_test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux GTK build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build linux --release
+      - name: Package Ubuntu tar.gz
+        run: |
+          mkdir -p release-artifacts
+          tar -czf release-artifacts/AuraDay-Ubuntu-x64.tar.gz -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auraday-ubuntu
+          path: release-artifacts/AuraDay-Ubuntu-x64.tar.gz
+
+  build_macos:
+    name: Build macOS (.app ZIP)
+    needs: analyze_and_test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build macos --release
+      - name: Package macOS ZIP
+        run: |
+          mkdir -p release-artifacts
+          cd build/macos/Build/Products/Release
+          zip -r "$GITHUB_WORKSPACE/release-artifacts/AuraDay-macOS.zip" auraday.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auraday-macos
+          path: release-artifacts/AuraDay-macOS.zip
+
+  build_ios:
+    name: Build iOS (Unsigned IPA)
+    needs: analyze_and_test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload release-artifacts
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r release-artifacts/AuraDay-iOS-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auraday-ios
+          path: release-artifacts/AuraDay-iOS-unsigned.ipa
+
+  publish_github_release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ build_android, build_windows, build_ubuntu, build_macos, build_ios ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all-artifacts
+          merge-multiple: true
+      - name: Create GitHub Release with all 5 platforms
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: all-artifacts/*
