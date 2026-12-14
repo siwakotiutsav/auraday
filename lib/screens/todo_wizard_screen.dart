@@ -1,10 +1,28 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/shared_widgets.dart';
+
+class _GoalPreset {
+  final String category;
+  final String title;
+  final TaskPriority priority;
+  final int daysOut;
+  final RecurrenceConfig recurrence;
+  final List<String> subtasks;
+
+  const _GoalPreset({
+    required this.category,
+    required this.title,
+    required this.priority,
+    required this.daysOut,
+    this.recurrence = const RecurrenceConfig(),
+    required this.subtasks,
+  });
+}
 
 class TodoWizardScreen extends StatefulWidget {
   const TodoWizardScreen({super.key});
@@ -14,101 +32,191 @@ class TodoWizardScreen extends StatefulWidget {
 }
 
 class _TodoWizardScreenState extends State<TodoWizardScreen> {
+  static const _categories = [
+    ('personal', 'Personal', Icons.home_rounded),
+    ('work', 'Work', Icons.work_rounded),
+    ('school', 'School / University', Icons.school_rounded),
+    ('health', 'Habit', Icons.repeat_rounded),
+    ('project', 'Project Group', Icons.rocket_launch_rounded),
+  ];
+
+  static const _presets = [
+    _GoalPreset(
+      category: 'school',
+      title: 'Finish research paper',
+      priority: TaskPriority.urgent,
+      daysOut: 5,
+      subtasks: [
+        'Finalize thesis statement & outline',
+        'Collect 6 peer-reviewed sources & citations',
+        'Write first draft of intro & body sections',
+        'Revise, proofread & format bibliography',
+        'Submit final PDF before deadline',
+      ],
+    ),
+    _GoalPreset(
+      category: 'personal',
+      title: 'Plan vacation',
+      priority: TaskPriority.medium,
+      daysOut: 14,
+      subtasks: [
+        'Pick destination, travel dates & budget',
+        'Book flights and hotel / lodging',
+        'Check weather forecast & build packing list',
+        'Add itinerary & flight times to Calendar',
+      ],
+    ),
+    _GoalPreset(
+      category: 'school',
+      title: 'Study for exam',
+      priority: TaskPriority.high,
+      daysOut: 4,
+      recurrence: RecurrenceConfig(
+        frequency: RecurrenceFrequency.daily,
+        endAfterOccurrences: 4,
+      ),
+      subtasks: [
+        'Review lecture notes & highlight weak topics',
+        'Complete 2 Pomodoro active-recall sprints',
+        'Take timed practice quiz',
+        'Light recap night before exam',
+      ],
+    ),
+    _GoalPreset(
+      category: 'project',
+      title: 'Organize project',
+      priority: TaskPriority.high,
+      daysOut: 7,
+      subtasks: [
+        'Define milestone scope & success metrics',
+        'Break deliverables into owner subtasks',
+        'Schedule kickoff & review on Outlook/Google',
+        'Ship v1 milestone & retrospective',
+      ],
+    ),
+  ];
+
   int _step = 0;
-  WizardTemplate _selectedTemplate = AuraProvider.wizardTemplates.first;
+  String _category = 'personal';
+  final _goalCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
+  final _newStepCtrl = TextEditingController();
 
-  final _titleController = TextEditingController();
-  final _notesController = TextEditingController();
-  final _newStepController = TextEditingController();
-
-  String _listId = 'work';
   TaskPriority _priority = TaskPriority.high;
-  RecurrenceRule _recurrence = RecurrenceRule.none;
-  DateTime _dueDate = DateTime.now().add(const Duration(hours: 2));
-  final int _estimatedMinutes = 30;
+  DateTime _dueDate = DateTime.now().add(const Duration(days: 2));
+  bool _enableReminder = true;
+  bool _addCalendarBlock = true;
   bool _inMyDay = true;
   bool _isImportant = true;
-  bool _addCalendarBlock = true;
+  RecurrenceConfig _recurrence = const RecurrenceConfig();
   final List<String> _steps = [];
 
   @override
   void initState() {
     super.initState();
-    _applyTemplate(_selectedTemplate);
+    _applyPreset(_presets.first);
   }
 
-  void _applyTemplate(WizardTemplate tpl) {
-    _selectedTemplate = tpl;
-    _listId = tpl.defaultListId;
-    _priority = tpl.defaultPriority;
-    _recurrence = tpl.defaultRecurrence;
-    if (_titleController.text.isEmpty ||
-        AuraProvider.wizardTemplates.any((t) => t.name == _titleController.text)) {
-      _titleController.text = tpl.name;
-    }
+  void _applyPreset(_GoalPreset preset) {
+    _category = preset.category;
+    _goalCtrl.text = preset.title;
+    _priority = preset.priority;
+    _dueDate = DateTime.now().add(Duration(days: preset.daysOut));
+    _recurrence = preset.recurrence;
     _steps
       ..clear()
-      ..addAll(tpl.suggestedSteps);
+      ..addAll(preset.subtasks);
+  }
+
+  void _autoGenerateFromCustomGoal(String goal) {
+    final g = goal.trim();
+    if (g.isEmpty) return;
+    final lower = g.toLowerCase();
+    for (final p in _presets) {
+      if (lower.contains(p.title.toLowerCase().split(' ').last)) {
+        setState(() {
+          _priority = p.priority;
+          _dueDate = DateTime.now().add(Duration(days: p.daysOut));
+          _recurrence = p.recurrence;
+          _steps
+            ..clear()
+            ..addAll(p.subtasks);
+        });
+        return;
+      }
+    }
+    setState(() {
+      _steps
+        ..clear()
+        ..addAll([
+          'Clarify scope & key requirements for "$g"',
+          'Gather resources & schedule first focus block',
+          'Complete core execution milestone for "$g"',
+          'Review quality, check off & wrap up',
+        ]);
+    });
   }
 
   @override
   void dispose() {
-    _titleController.dispose();
-    _notesController.dispose();
-    _newStepController.dispose();
+    _goalCtrl.dispose();
+    _notesCtrl.dispose();
+    _newStepCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _pickDueDate() async {
-    final date = await showDatePicker(
+    final d = await showDatePicker(
       context: context,
       initialDate: _dueDate,
       firstDate: DateTime.now().subtract(const Duration(days: 1)),
-      lastDate: DateTime.now().add(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
     );
-    if (date == null || !mounted) return;
-    final time = await showTimePicker(
+    if (d == null || !mounted) return;
+    final t = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(_dueDate),
     );
-    if (time == null) return;
+    if (t == null) return;
     setState(() {
-      _dueDate = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+      _dueDate = DateTime(d.year, d.month, d.day, t.hour, t.minute);
     });
   }
 
-  Future<void> _launchWizardTask() async {
-    final title = _titleController.text.trim().isEmpty
-        ? _selectedTemplate.name
-        : _titleController.text.trim();
-    await context.read<AuraProvider>().addFullTodo(
-          title: title,
-          notes: _notesController.text,
-          listId: _listId,
-          inMyDay: _inMyDay,
-          isImportant: _isImportant,
-          dueDate: _dueDate,
-          priority: _priority,
-          recurrence: _recurrence,
-          stepTitles: _steps,
-          estimatedMinutes: _estimatedMinutes,
-          alsoCreateCalendarBlock: _addCalendarBlock,
-        );
-    if (mounted) {
-      Navigator.of(context).pop(true);
-    }
+  Future<void> _launchWizardPlan() async {
+    final provider = context.read<AuraProvider>();
+    final title =
+        _goalCtrl.text.trim().isEmpty ? 'Guided Goal Plan' : _goalCtrl.text.trim();
+    final listId = switch (_category) {
+      'work' || 'project' => 'work',
+      'health' => 'health',
+      _ => 'personal',
+    };
+
+    await provider.addFullTodo(
+      title: title,
+      notes: _notesCtrl.text.isNotEmpty
+          ? _notesCtrl.text
+          : 'Category: $_category · Built with AuraDay Smart To-Do Wizard',
+      listId: listId,
+      inMyDay: _inMyDay,
+      isImportant: _isImportant,
+      dueDate: _dueDate,
+      reminderAt:
+          _enableReminder ? _dueDate.subtract(const Duration(minutes: 30)) : null,
+      priority: _priority,
+      recurrenceConfig: _recurrence,
+      stepTitles: _steps,
+      alsoCreateCalendarBlock: _addCalendarBlock,
+    );
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     final aura = context.aura;
-    final lists = context.watch<AuraProvider>().lists;
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('To-Do Wizard'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('Smart To-Do Wizard')),
       body: Column(
         children: [
           Padding(
@@ -135,10 +243,10 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: switch (_step) {
-                0 => _buildTemplateStep(aura),
-                1 => _buildDetailsStep(aura, lists),
-                2 => _buildSubtasksStep(aura),
-                _ => _buildReviewStep(aura, lists),
+                0 => _buildStep1Goal(aura),
+                1 => _buildStep2ScheduleAndRecurrence(aura),
+                2 => _buildStep3Subtasks(aura),
+                _ => _buildStep4Review(aura),
               },
             ),
           ),
@@ -163,7 +271,7 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
                     )
                   else
                     FilledButton.icon(
-                      onPressed: _launchWizardTask,
+                      onPressed: _launchWizardPlan,
                       icon: const Icon(Icons.rocket_launch_rounded),
                       label: const Text('Create Wizard Plan'),
                     ),
@@ -176,102 +284,81 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
     );
   }
 
-  Widget _buildTemplateStep(AuraPalette aura) {
+  Widget _buildStep1Goal(AuraPalette aura) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Step 1 · Choose a To-Do Wizard',
+          'Step 1 · What do you want to accomplish?',
           style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Pick a smart blueprint or start blank — AuraDay pre-builds actionable subtasks for you.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.7),
-              ),
-        ),
-        const SizedBox(height: 16),
-        ...AuraProvider.wizardTemplates.map((tpl) {
-          final selected = tpl.id == _selectedTemplate.id;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: selected ? aura.primaryAccent : aura.glassBorder,
-                width: selected ? 2 : 1,
-              ),
-            ),
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(14),
-              leading: CircleAvatar(
-                backgroundColor: aura.primaryAccent.withValues(alpha: 0.18),
-                foregroundColor: aura.primaryAccent,
-                child: Icon(iconFromName(tpl.iconName)),
-              ),
-              title: Text(
-                tpl.name,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              subtitle: Text('${tpl.subtitle} · ${tpl.suggestedSteps.length} steps'),
-              trailing: selected
-                  ? Icon(Icons.check_circle_rounded, color: aura.primaryAccent)
-                  : const Icon(Icons.chevron_right_rounded),
-              onTap: () => setState(() => _applyTemplate(tpl)),
-            ),
-          );
-        }),
-      ],
-    );
-  }
-
-  Widget _buildDetailsStep(AuraPalette aura, List<TodoListModel> lists) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Step 2 · Goal, Priority & Schedule',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _titleController,
-          decoration: const InputDecoration(
-            labelText: 'Goal or Task Title',
-            prefixIcon: Icon(Icons.flag_rounded),
-          ),
         ),
         const SizedBox(height: 12),
         TextField(
-          controller: _notesController,
-          maxLines: 2,
-          decoration: const InputDecoration(
-            labelText: 'Notes or context (optional)',
-            prefixIcon: Icon(Icons.notes_rounded),
+          controller: _goalCtrl,
+          decoration: InputDecoration(
+            labelText: 'Describe your goal',
+            hintText: 'e.g., Finish research paper, Plan vacation...',
+            prefixIcon: const Icon(Icons.auto_awesome_rounded),
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.auto_fix_high_rounded),
+              tooltip: 'Auto-generate steps',
+              onPressed: () => _autoGenerateFromCustomGoal(_goalCtrl.text),
+            ),
           ),
         ),
-        const SizedBox(height: 16),
-        Text('List', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 14),
+        Text('Task Category', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: lists
+          children: _categories
               .map(
-                (l) => ChoiceChip(
-                  label: Text(l.name),
-                  avatar: Icon(iconFromName(l.iconName), size: 16),
-                  selected: _listId == l.id,
-                  onSelected: (_) => setState(() => _listId = l.id),
+                (c) => ChoiceChip(
+                  avatar: Icon(c.$3, size: 16),
+                  label: Text(c.$2),
+                  selected: _category == c.$1,
+                  onSelected: (_) => setState(() => _category = c.$1),
                 ),
               )
               .toList(),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
+        Text('Quick Wizard Examples',
+            style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        ..._presets.map(
+          (p) => Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: aura.primaryAccent.withValues(alpha: 0.16),
+                foregroundColor: aura.primaryAccent,
+                child: const Icon(Icons.auto_awesome_rounded, size: 18),
+              ),
+              title: Text(p.title),
+              subtitle: Text(
+                '${p.subtasks.length} auto-subtasks · ${p.priority.label} priority · Due in ${p.daysOut}d',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => setState(() => _applyPreset(p)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2ScheduleAndRecurrence(AuraPalette aura) {
+    const dayLetters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Step 2 · Deadline, Priority & Recurrence',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 14),
         Text('Priority', style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 8),
         Wrap(
@@ -287,38 +374,27 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
               )
               .toList(),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Card(
           child: Column(
             children: [
               ListTile(
                 leading: Icon(Icons.event_rounded, color: aura.primaryAccent),
-                title: const Text('Due Date & Time'),
-                subtitle: Text(DateFormat('EEE, MMM d · h:mm a').format(_dueDate)),
+                title: const Text('Deadline'),
+                subtitle: Text(DateFormat('EEE, MMM d, y · h:mm a').format(_dueDate)),
                 trailing: const Icon(Icons.edit_calendar_rounded),
                 onTap: _pickDueDate,
               ),
               const Divider(height: 1),
-              ListTile(
-                leading: Icon(Icons.repeat_rounded, color: aura.secondaryAccent),
-                title: const Text('Recurrence'),
-                trailing: DropdownButton<RecurrenceRule>(
-                  value: _recurrence,
-                  underline: const SizedBox.shrink(),
-                  items: RecurrenceRule.values
-                      .map((r) => DropdownMenuItem(value: r, child: Text(r.label)))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) setState(() => _recurrence = val);
-                  },
-                ),
+              SwitchListTile(
+                value: _enableReminder,
+                onChanged: (v) => setState(() => _enableReminder = v),
+                title: const Text('Smart Reminder (30 min before)'),
               ),
-              const Divider(height: 1),
               SwitchListTile(
                 value: _addCalendarBlock,
                 onChanged: (v) => setState(() => _addCalendarBlock = v),
-                title: const Text('Block focus time on Calendar'),
-                subtitle: Text('$_estimatedMinutes min calendar session'),
+                title: const Text('Add time block to Calendar'),
               ),
               SwitchListTile(
                 value: _inMyDay,
@@ -328,97 +404,199 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
               SwitchListTile(
                 value: _isImportant,
                 onChanged: (v) => setState(() => _isImportant = v),
-                title: const Text('Mark as Important'),
+                title: const Text('Star as Important'),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text('Recurring Schedule', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final entry in const [
+                      (RecurrenceFrequency.none, 'None'),
+                      (RecurrenceFrequency.daily, 'Every day'),
+                      (RecurrenceFrequency.weekdays, 'Weekdays'),
+                      (RecurrenceFrequency.weekly, 'Weekly'),
+                      (RecurrenceFrequency.monthly, 'Monthly'),
+                      (RecurrenceFrequency.yearly, 'Yearly'),
+                      (RecurrenceFrequency.custom, 'Custom'),
+                    ])
+                      ChoiceChip(
+                        label: Text(entry.$2),
+                        selected: _recurrence.frequency == entry.$1,
+                        onSelected: (_) => setState(() {
+                          _recurrence = _recurrence.copyWith(
+                            frequency: entry.$1,
+                            weekdays: entry.$1 == RecurrenceFrequency.weekdays
+                                ? const [1, 2, 3, 4, 5]
+                                : _recurrence.weekdays,
+                          );
+                        }),
+                      ),
+                  ],
+                ),
+                if (_recurrence.isRecurring) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Text('Every '),
+                      SizedBox(
+                        width: 60,
+                        child: DropdownButton<int>(
+                          value: _recurrence.interval.clamp(1, 12),
+                          items: List.generate(
+                            12,
+                            (i) => DropdownMenuItem(
+                              value: i + 1,
+                              child: Text('${i + 1}'),
+                            ),
+                          ),
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _recurrence =
+                                  _recurrence.copyWith(interval: v));
+                            }
+                          },
+                        ),
+                      ),
+                      if (_recurrence.frequency == RecurrenceFrequency.custom)
+                        DropdownButton<RecurrenceUnit>(
+                          value: _recurrence.customUnit,
+                          items: RecurrenceUnit.values
+                              .map((u) => DropdownMenuItem(
+                                    value: u,
+                                    child: Text(u.name),
+                                  ))
+                              .toList(),
+                          onChanged: (u) {
+                            if (u != null) {
+                              setState(() => _recurrence =
+                                  _recurrence.copyWith(customUnit: u));
+                            }
+                          },
+                        ),
+                    ],
+                  ),
+                  if (_recurrence.frequency == RecurrenceFrequency.weekly ||
+                      (_recurrence.frequency == RecurrenceFrequency.custom &&
+                          _recurrence.customUnit == RecurrenceUnit.weeks)) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      children: List.generate(7, (idx) {
+                        final wd = idx + 1;
+                        final active = _recurrence.weekdays.contains(wd);
+                        return FilterChip(
+                          label: Text(dayLetters[idx]),
+                          showCheckmark: false,
+                          selected: active,
+                          onSelected: (v) {
+                            final next = List<int>.from(_recurrence.weekdays);
+                            if (v) {
+                              if (!next.contains(wd)) next.add(wd);
+                            } else {
+                              next.remove(wd);
+                            }
+                            next.sort();
+                            setState(() => _recurrence =
+                                _recurrence.copyWith(weekdays: next));
+                          },
+                        );
+                      }),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    'Active rule: ${_recurrence.humanSummary}',
+                    style: TextStyle(
+                      color: aura.primaryAccent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildSubtasksStep(AuraPalette aura) {
+  Widget _buildStep3Subtasks(AuraPalette aura) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Step 3 · Break Into Tickable Subtasks',
+          'Step 3 · Suggested Subtasks (${_steps.length})',
           style: Theme.of(context).textTheme.headlineSmall,
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Edit, remove, or add your own steps. You can tick each one off directly from your dashboard.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.7),
-              ),
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Row(
           children: [
             Expanded(
               child: TextField(
-                controller: _newStepController,
+                controller: _newStepCtrl,
                 decoration: const InputDecoration(
-                  hintText: 'Add a subtask step...',
+                  hintText: 'Add custom subtask...',
                   prefixIcon: Icon(Icons.add_task_rounded),
                 ),
                 onSubmitted: (_) => _addStep(),
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(
-              onPressed: _addStep,
-              child: const Text('Add'),
-            ),
+            FilledButton(onPressed: _addStep, child: const Text('Add')),
           ],
         ),
-        const SizedBox(height: 16),
-        ..._steps.asMap().entries.map((entry) {
-          final index = entry.key;
-          final text = entry.value;
-          return Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: CircleAvatar(
-                radius: 14,
-                backgroundColor: aura.primaryAccent.withValues(alpha: 0.16),
-                child: Text(
-                  '${index + 1}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: aura.primaryAccent,
+        const SizedBox(height: 12),
+        ..._steps.asMap().entries.map(
+              (entry) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    radius: 14,
+                    backgroundColor: aura.primaryAccent.withValues(alpha: 0.16),
+                    child: Text(
+                      '${entry.key + 1}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: aura.primaryAccent,
+                      ),
+                    ),
+                  ),
+                  title: Text(entry.value),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    onPressed: () =>
+                        setState(() => _steps.removeAt(entry.key)),
                   ),
                 ),
               ),
-              title: Text(text),
-              trailing: IconButton(
-                icon: const Icon(Icons.close_rounded, size: 18),
-                onPressed: () => setState(() => _steps.removeAt(index)),
-              ),
             ),
-          );
-        }),
       ],
     );
   }
 
   void _addStep() {
-    final text = _newStepController.text.trim();
-    if (text.isEmpty) return;
+    final t = _newStepCtrl.text.trim();
+    if (t.isEmpty) return;
     setState(() {
-      _steps.add(text);
-      _newStepController.clear();
+      _steps.add(t);
+      _newStepCtrl.clear();
     });
   }
 
-  Widget _buildReviewStep(AuraPalette aura, List<TodoListModel> lists) {
-    final listName = lists
-        .firstWhere((l) => l.id == _listId, orElse: () => lists.first)
-        .name;
+  Widget _buildStep4Review(AuraPalette aura) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -426,7 +604,7 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
           'Step 4 · Ready to Launch',
           style: Theme.of(context).textTheme.headlineSmall,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(20),
@@ -442,34 +620,26 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                _titleController.text.trim().isEmpty
-                    ? _selectedTemplate.name
-                    : _titleController.text.trim(),
+                _goalCtrl.text.trim().isEmpty
+                    ? 'Guided Goal Plan'
+                    : _goalCtrl.text.trim(),
                 style: Theme.of(context)
                     .textTheme
                     .headlineSmall
                     ?.copyWith(color: Colors.white),
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _HeroPill(label: listName),
-                  _HeroPill(label: '${_priority.label} Priority'),
-                  _HeroPill(label: DateFormat('MMM d · h:mm a').format(_dueDate)),
-                  if (_addCalendarBlock) const _HeroPill(label: 'Calendar Blocked'),
-                ],
+              Text(
+                '${_priority.label} Priority · Due ${DateFormat('MMM d · h:mm a').format(_dueDate)} · ${_recurrence.humanSummary}',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.9)),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Text(
-          '${_steps.length} Subtasks Included',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 14),
+        Text('${_steps.length} Auto-Generated Subtasks',
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 6),
         ..._steps.map(
           (s) => ListTile(
             dense: true,
@@ -479,30 +649,6 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _HeroPill extends StatelessWidget {
-  final String label;
-  const _HeroPill({required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
     );
   }
 }

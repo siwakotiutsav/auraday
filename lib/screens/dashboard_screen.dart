@@ -7,6 +7,7 @@ import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
 import '../widgets/shared_widgets.dart';
+import 'reminders_screen.dart';
 import 'todo_wizard_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -194,6 +195,22 @@ class DashboardScreen extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      IconButton(
+                        tooltip: 'Reminders & Notification Center',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const RemindersScreen(),
+                          ),
+                        ),
+                        icon: Badge(
+                          isLabelVisible: provider.activeReminders.isNotEmpty,
+                          label: Text('${provider.activeReminders.length}'),
+                          child: const Icon(
+                            Icons.notifications_outlined,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                       const AccountAvatarButton(onHeroBackground: true),
                     ],
                   ),

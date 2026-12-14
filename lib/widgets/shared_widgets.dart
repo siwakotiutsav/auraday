@@ -434,14 +434,25 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                                   ),
                                 ),
                               ),
-                            if (task.recurrence != RecurrenceRule.none)
-                              Icon(
-                                Icons.repeat_rounded,
-                                size: 14,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.55),
+                            if (task.isRecurring)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.repeat_rounded,
+                                    size: 14,
+                                    color: aura.secondaryAccent,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Text(
+                                    task.recurrenceSummary,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: aura.secondaryAccent,
+                                    ),
+                                  ),
+                                ],
                               ),
                           ],
                         ),

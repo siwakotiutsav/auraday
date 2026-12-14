@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
+import 'google_setup_dialog.dart';
 
 class AccountAvatarButton extends StatelessWidget {
   final bool onHeroBackground;
@@ -242,16 +243,8 @@ class _AccountProfileSheet extends StatelessWidget {
                 onPressed: provider.isCloudSyncing
                     ? null
                     : () async {
-                        final err = await provider.signInWithGmail();
-                        if (context.mounted) {
-                          if (err != null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(err)),
-                            );
-                          } else {
-                            Navigator.pop(context);
-                          }
-                        }
+                        Navigator.pop(context);
+                        await handleGoogleSignInWithFriendlyPrompt(context);
                       },
                 icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
                 label: const Text('Continue with Google (Gmail)'),

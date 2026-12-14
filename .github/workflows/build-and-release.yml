@@ -14,8 +14,12 @@ permissions:
 env:
   DART_DEFINES: >-
     --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+    --dart-define=GOOGLE_CLIENT_ID_ANDROID=${{ secrets.GOOGLE_CLIENT_ID_ANDROID }}
+    --dart-define=GOOGLE_CLIENT_ID_IOS=${{ secrets.GOOGLE_CLIENT_ID_IOS }}
+    --dart-define=GOOGLE_CLIENT_ID_DESKTOP=${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
     --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
     --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
+    --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
 
 jobs:
   analyze_and_test:
@@ -57,7 +61,7 @@ jobs:
           path: release-artifacts/*
 
   build_windows:
-    name: Build Windows (x64)
+    name: Build Windows x64 (Setup EXE, MSIX & ZIP)
     needs: analyze_and_test
     runs-on: windows-latest
     steps:
@@ -67,13 +71,15 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Build Windows release
+      - name: Build Windows x64 release
         shell: pwsh
         run: |
           flutter build windows --release `
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} `
+            --dart-define=GOOGLE_CLIENT_ID_DESKTOP=${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }} `
             --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} `
-            --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
+            --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }} `
+            --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
       - name: Authenticode sign Windows x64 executable (if certificate secret is set)
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
@@ -89,18 +95,26 @@ jobs:
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/x64/runner/Release/auraday.exe"
           Remove-Item -Force $certPath
-      - name: Package Windows ZIP
+      - name: Build Setup EXE Installer, MSIX & Portable ZIP (x64)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath release-artifacts/AuraDay-Windows-x64.zip
+          & .\windows\installer\build-msix.ps1 -Arch x64 -ReleaseDir build/windows/x64/runner/Release -OutputMsix release-artifacts/AuraDay-Windows-x64.msix
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc /DArch=x64 /DAppVersion=2.0.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
       - uses: actions/upload-artifact@v4
         with:
           name: auraday-windows
-          path: release-artifacts/AuraDay-Windows-x64.zip
+          path: release-artifacts/*
 
   build_windows_arm64:
-    name: Build Windows (ARM64)
+    name: Build Windows ARM64 (Setup EXE, MSIX & ZIP)
     needs: analyze_and_test
     runs-on: windows-11-arm
     steps:
@@ -119,8 +133,10 @@ jobs:
         run: |
           flutter build windows --release `
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} `
+            --dart-define=GOOGLE_CLIENT_ID_DESKTOP=${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }} `
             --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} `
-            --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
+            --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }} `
+            --dart-define=GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}
       - name: Authenticode sign Windows ARM64 executable (if certificate secret is set)
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
@@ -136,7 +152,7 @@ jobs:
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\*\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/arm64/runner/Release/auraday.exe"
           Remove-Item -Force $certPath
-      - name: Package Windows ARM64 ZIP
+      - name: Build Setup EXE Installer, MSIX & Portable ZIP (ARM64)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
@@ -144,10 +160,18 @@ jobs:
             throw "Expected native ARM64 output at build/windows/arm64/runner/Release"
           }
           Compress-Archive -Path build/windows/arm64/runner/Release/* -DestinationPath release-artifacts/AuraDay-Windows-arm64.zip
+          & .\windows\installer\build-msix.ps1 -Arch arm64 -ReleaseDir build/windows/arm64/runner/Release -OutputMsix release-artifacts/AuraDay-Windows-arm64.msix
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc /DArch=arm64 /DAppVersion=2.0.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
       - uses: actions/upload-artifact@v4
         with:
           name: auraday-windows-arm64
-          path: release-artifacts/AuraDay-Windows-arm64.zip
+          path: release-artifacts/*
 
   build_ubuntu:
     name: Build Ubuntu Linux (x64)
@@ -233,7 +257,7 @@ jobs:
           cd all-artifacts
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
-      - name: Create GitHub Release with all 5 platforms
+      - name: Create GitHub Release with all platforms
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true

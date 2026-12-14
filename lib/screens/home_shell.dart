@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/alarm_ring_overlay.dart';
+import 'ai_assistant_screen.dart';
 import 'alarm_briefing_screen.dart';
 import 'calendar_screen.dart';
 import 'dashboard_screen.dart';
@@ -31,12 +32,13 @@ class _HomeShellState extends State<HomeShell> {
     final screens = [
       DashboardScreen(
         onJumpToCalendar: () => _selectTab(2),
-        onJumpToFocus: () => _selectTab(4),
+        onJumpToFocus: () => _selectTab(5),
         onJumpToAlarm: () => _selectTab(3),
       ),
-      TodoScreen(onJumpToFocus: () => _selectTab(4)),
+      TodoScreen(onJumpToFocus: () => _selectTab(5)),
       const CalendarScreen(),
       const AlarmBriefingScreen(),
+      const AiAssistantScreen(),
       const FocusHabitsScreen(),
       const SettingsSyncScreen(),
     ];
@@ -46,6 +48,7 @@ class _HomeShellState extends State<HomeShell> {
       (icon: Icons.checklist_outlined, active: Icons.checklist_rounded, label: 'To-Do'),
       (icon: Icons.calendar_month_outlined, active: Icons.calendar_month_rounded, label: 'Calendar'),
       (icon: Icons.alarm_outlined, active: Icons.alarm_rounded, label: 'Briefing'),
+      (icon: Icons.auto_awesome_outlined, active: Icons.auto_awesome_rounded, label: 'AI'),
       (icon: Icons.timer_outlined, active: Icons.timer_rounded, label: 'Focus'),
       (icon: Icons.tune_outlined, active: Icons.tune_rounded, label: 'Sync'),
     ];
@@ -130,7 +133,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
 
         // Floating Mini Focus Timer Pill when running on another tab
-        if (provider.isFocusRunning && _index != 4)
+        if (provider.isFocusRunning && _index != 5)
           Positioned(
             right: 18,
             bottom: wide ? 24 : 88,
@@ -140,7 +143,7 @@ class _HomeShellState extends State<HomeShell> {
               color: aura.primaryAccent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(24),
-                onTap: () => _selectTab(4),
+                onTap: () => _selectTab(5),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,

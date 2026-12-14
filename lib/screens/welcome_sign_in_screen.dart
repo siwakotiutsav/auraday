@@ -1,15 +1,59 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../services/weather_service.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
+import '../widgets/google_setup_dialog.dart';
 
-class WelcomeSignInScreen extends StatelessWidget {
+/// 8-Step Resumable First-Run Setup Wizard across Desktop & Mobile.
+class WelcomeSignInScreen extends StatefulWidget {
   const WelcomeSignInScreen({super.key});
+
+  @override
+  State<WelcomeSignInScreen> createState() => _WelcomeSignInScreenState();
+}
+
+class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
+  final _cityCtrl = TextEditingController();
+  final _nameCtrl = TextEditingController();
+  List<CitySearchResult> _cityResults = [];
+  bool _searchingCity = false;
+  bool _initialized = false;
+
+  @override
+  void dispose() {
+    _cityCtrl.dispose();
+    _nameCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _goToStep(AuraProvider provider, int nextStep) async {
+    final clamped = nextStep.clamp(0, 7);
+    await provider.updateOnboardingProgress(
+      provider.onboardingProgress.copyWith(currentStep: clamped),
+    );
+  }
+
+  Future<void> _finishSetup(AuraProvider provider) async {
+    await provider.updateOnboardingProgress(
+      provider.onboardingProgress.copyWith(currentStep: 7, completed: true),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AuraProvider>();
     final aura = context.aura;
+    final progress = provider.onboardingProgress;
+    final step = progress.currentStep.clamp(0, 7);
+
+    if (!_initialized) {
+      _cityCtrl.text = provider.weather.city;
+      _nameCtrl.text = provider.briefingConfig.greetingName == 'there'
+          ? ''
+          : provider.briefingConfig.greetingName;
+      _initialized = true;
+    }
 
     return Scaffold(
       body: Container(
@@ -25,117 +69,118 @@ class WelcomeSignInScreen extends StatelessWidget {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(20),
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Container(
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(32),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.22),
+                constraints: const BoxConstraints(maxWidth: 540),
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.34),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.24),
                     ),
                   ),
-                  child: Column(
+                  clipBehavior: Clip.antiAlias,
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
                     mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Image.asset(
-                          'assets/icon/auraday_icon.png',
-                          width: 88,
-                          height: 88,
-                        ),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Welcome to AuraDay',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context)
-                            .textTheme
-                            .headlineMedium
-                            ?.copyWith(color: Colors.white),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Sign in with Gmail to keep your profile, to-dos, subtasks, alarms, habits, and Google Calendar synced across Android, iOS, Windows, macOS & Ubuntu.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.86),
-                          height: 1.45,
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      const _BenefitRow(
-                        icon: Icons.cloud_done_rounded,
-                        text: 'Private multi-device sync via your own Google Drive',
-                      ),
-                      const SizedBox(height: 10),
-                      const _BenefitRow(
-                        icon: Icons.calendar_month_rounded,
-                        text: 'Auto-links Google Calendar, Tasks & Morning Voice Greeting',
-                      ),
-                      const SizedBox(height: 10),
-                      const _BenefitRow(
-                        icon: Icons.lock_outline_rounded,
-                        text: 'Zero third-party servers — your data stays in your account',
-                      ),
-                      const SizedBox(height: 26),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: const Color(0xFF2E1065),
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                          ),
-                          onPressed: provider.isCloudSyncing
-                              ? null
-                              : () async {
-                                  final err = await provider.signInWithGmail();
-                                  if (err != null && context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(err)),
-                                    );
-                                  }
-                                },
-                          icon: provider.isCloudSyncing
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.g_mobiledata_rounded, size: 28),
-                          label: Text(
-                            provider.isCloudSyncing
-                                ? 'Signing in with Google...'
-                                : 'Continue with Google (Gmail)',
+                      // Progress Header
+                      Row(
+                        children: [
+                          Text(
+                            'Step ${step + 1} of 8',
                             style: const TextStyle(
+                              color: Colors.white70,
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                              fontSize: 12,
                             ),
                           ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: () => _finishSetup(provider),
+                            child: const Text(
+                              'Skip Setup',
+                              style: TextStyle(color: Colors.white70),
+                            ),
+                          ),
+                        ],
+                      ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: (step + 1) / 8,
+                          minHeight: 6,
+                          backgroundColor: Colors.white.withValues(alpha: 0.18),
+                          valueColor: const AlwaysStoppedAnimation(Colors.white),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.45),
+                      const SizedBox(height: 20),
+
+                      // Step Body
+                      switch (step) {
+                        0 => _buildStep1Welcome(context),
+                        1 => _buildStep2Services(context, provider),
+                        2 => _buildStep3ConnectAccounts(context, provider),
+                        3 => _buildStep4Weather(context, provider),
+                        4 => _buildStep5Briefing(context, provider),
+                        5 => _buildStep6Notifications(context, provider),
+                        6 => _buildStep7Theme(context, provider),
+                        _ => _buildStep8Finish(context, provider),
+                      },
+
+                      const SizedBox(height: 22),
+
+                      // Navigation Footer
+                      Row(
+                        children: [
+                          if (step > 0)
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.4),
+                                ),
+                              ),
+                              onPressed: () => _goToStep(provider, step - 1),
+                              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                              label: const Text('Back'),
                             ),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                          ),
-                          onPressed: provider.completeWelcomeOffline,
-                          child: const Text('Skip & Continue Offline'),
-                        ),
+                          const Spacer(),
+                          if (step < 7) ...[
+                            TextButton(
+                              onPressed: () => _goToStep(provider, step + 1),
+                              child: const Text(
+                                'Skip',
+                                style: TextStyle(color: Colors.white70),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF2E1065),
+                              ),
+                              onPressed: () => _goToStep(provider, step + 1),
+                              icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                              label: const Text('Next'),
+                            ),
+                          ] else
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: const Color(0xFF2E1065),
+                              ),
+                              onPressed: () => _finishSetup(provider),
+                              icon: const Icon(Icons.rocket_launch_rounded, size: 18),
+                              label: const Text('Finish Setup'),
+                            ),
+                        ],
                       ),
                     ],
+                  ),
                   ),
                 ),
               ),
@@ -145,36 +190,410 @@ class WelcomeSignInScreen extends StatelessWidget {
       ),
     );
   }
-}
 
-class _BenefitRow extends StatelessWidget {
-  final IconData icon;
-  final String text;
-
-  const _BenefitRow({required this.icon, required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
+  Widget _buildStep1Welcome(BuildContext context) {
+    return Column(
       children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Image.asset(
+            'assets/icon/auraday_icon.png',
+            width: 84,
+            height: 84,
           ),
-          child: Icon(icon, size: 18, color: Colors.white),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.92),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
+        const SizedBox(height: 16),
+        Text(
+          'Welcome to AuraDay',
+          textAlign: TextAlign.center,
+          style: Theme.of(context)
+              .textTheme
+              .headlineMedium
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Your unified purple workspace for Outlook & Google Calendars, smart To-Do Wizards, live weather, spoken Morning Briefings, reminders, and an AI assistant.',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.88),
+            height: 1.45,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'You can skip any step or pause and resume later.',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.72),
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep2Services(BuildContext context, AuraProvider provider) {
+    final selected = Set<String>.from(provider.onboardingProgress.selectedServices);
+    const items = [
+      ('google_calendar', 'Google Calendar', Icons.event_available_rounded),
+      ('outlook_calendar', 'Outlook Calendar', Icons.mail_outline_rounded),
+      ('google_tasks', 'Google Tasks', Icons.task_alt_rounded),
+      ('ms_todo', 'Microsoft To Do', Icons.checklist_rounded),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Select Preferred Services',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Choose which calendars and task lists you want AuraDay to unify.',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.82)),
+        ),
+        const SizedBox(height: 14),
+        ...items.map((item) {
+          final isOn = selected.contains(item.$1);
+          return CheckboxListTile(
+            value: isOn,
+            activeColor: Colors.white,
+            checkColor: const Color(0xFF2E1065),
+            side: const BorderSide(color: Colors.white70),
+            secondary: Icon(item.$3, color: Colors.white),
+            title: Text(item.$2, style: const TextStyle(color: Colors.white)),
+            onChanged: (v) {
+              if (v == true) {
+                selected.add(item.$1);
+              } else {
+                selected.remove(item.$1);
+              }
+              provider.updateOnboardingProgress(
+                provider.onboardingProgress.copyWith(
+                  selectedServices: selected.toList(),
+                ),
+              );
+            },
+          );
+        }),
+      ],
+    );
+  }
+
+  Widget _buildStep3ConnectAccounts(
+    BuildContext context,
+    AuraProvider provider,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Connect Accounts',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Sign in with Google for Gmail profile, Google Calendar/Tasks & private Drive sync—or explore with Built-In Demo Mode.',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF2E1065),
+            ),
+            onPressed: provider.isCloudSyncing
+                ? null
+                : () => handleGoogleSignInWithFriendlyPrompt(context),
+            icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
+            label: Text(
+              provider.userProfile.isSignedIn
+                  ? 'Connected: ${provider.userProfile.email}'
+                  : 'Continue with Google (Gmail)',
             ),
           ),
+        ),
+        const SizedBox(height: 10),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: provider.oauth.demoMode,
+          activeThumbColor: Colors.white,
+          title: const Text(
+            'Enable Demo Calendar & Tasks',
+            style: TextStyle(color: Colors.white),
+          ),
+          subtitle: Text(
+            'Shows sample Outlook & Google items until you connect live keys.',
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
+          ),
+          onChanged: (v) => provider.updateOAuthConfig(demoMode: v),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep4Weather(BuildContext context, AuraProvider provider) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Configure Weather Location',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Current location: ${provider.weather.city}',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _cityCtrl,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Search city (e.g., Austin, London, Tokyo)',
+                  hintStyle: const TextStyle(color: Colors.white60),
+                  fillColor: Colors.white.withValues(alpha: 0.14),
+                ),
+                onSubmitted: (v) => _searchCity(v),
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF2E1065),
+              ),
+              onPressed: _searchingCity ? null : () => _searchCity(_cityCtrl.text),
+              child: const Text('Find'),
+            ),
+          ],
+        ),
+        if (_cityResults.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          ..._cityResults.take(3).map(
+                (r) => ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.location_on_rounded, color: Colors.white),
+                  title: Text(
+                    r.displayLabel,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  onTap: () {
+                    provider.refreshWeather(
+                      city: r.displayLabel,
+                      latitude: r.latitude,
+                      longitude: r.longitude,
+                    );
+                    setState(() {
+                      _cityCtrl.text = r.displayLabel;
+                      _cityResults = [];
+                    });
+                  },
+                ),
+              ),
+        ],
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: provider.useFahrenheit,
+          activeThumbColor: Colors.white,
+          title: const Text('Use Fahrenheit (°F)',
+              style: TextStyle(color: Colors.white)),
+          onChanged: provider.setUseFahrenheit,
+        ),
+      ],
+    );
+  }
+
+  Future<void> _searchCity(String query) async {
+    setState(() => _searchingCity = true);
+    final found = await WeatherService.searchCities(query);
+    if (mounted) {
+      setState(() {
+        _cityResults = found;
+        _searchingCity = false;
+      });
+    }
+  }
+
+  Widget _buildStep5Briefing(BuildContext context, AuraProvider provider) {
+    final cfg = provider.briefingConfig;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Configure Morning Briefing',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _nameCtrl,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            labelText: 'What should AuraDay call you?',
+            labelStyle: const TextStyle(color: Colors.white70),
+            fillColor: Colors.white.withValues(alpha: 0.14),
+          ),
+          onChanged: (v) => provider.updateBriefingConfig(
+            cfg.copyWith(greetingName: v.trim().isEmpty ? 'there' : v.trim()),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: cfg.includeWeather,
+          activeThumbColor: Colors.white,
+          title: const Text('Read daily weather & outfit tip',
+              style: TextStyle(color: Colors.white)),
+          onChanged: (v) =>
+              provider.updateBriefingConfig(cfg.copyWith(includeWeather: v)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: cfg.includeCalendar,
+          activeThumbColor: Colors.white,
+          title: const Text('Read Outlook & Google events',
+              style: TextStyle(color: Colors.white)),
+          onChanged: (v) =>
+              provider.updateBriefingConfig(cfg.copyWith(includeCalendar: v)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: cfg.includeTodos,
+          activeThumbColor: Colors.white,
+          title: const Text('Read today\'s To-Do priorities',
+              style: TextStyle(color: Colors.white)),
+          onChanged: (v) =>
+              provider.updateBriefingConfig(cfg.copyWith(includeTodos: v)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep6Notifications(BuildContext context, AuraProvider provider) {
+    final quiet = provider.quietHours;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Notifications & Quiet Hours',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 8),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: provider.onboardingProgress.notificationsEnabled,
+          activeThumbColor: Colors.white,
+          title: const Text('Enable Task, Meeting & Habit Reminders',
+              style: TextStyle(color: Colors.white)),
+          onChanged: (v) => provider.updateOnboardingProgress(
+            provider.onboardingProgress.copyWith(notificationsEnabled: v),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: quiet.enabled,
+          activeThumbColor: Colors.white,
+          title: const Text('Respect Quiet Hours (10 PM – 7 AM)',
+              style: TextStyle(color: Colors.white)),
+          subtitle: Text(
+            'Automatically defers non-urgent reminders until morning.',
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
+          ),
+          onChanged: (v) => provider.updateQuietHours(quiet.copyWith(enabled: v)),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep7Theme(BuildContext context, AuraProvider provider) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Choose Your Theme',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            ChoiceChip(
+              label: const Text('Purple Dynamic (Default)'),
+              selected: provider.dynamicAtmosphere &&
+                  provider.themeMode == ThemeMode.dark,
+              onSelected: (_) {
+                provider.setThemeMode(ThemeMode.dark);
+                provider.setDynamicAtmosphere(true);
+              },
+            ),
+            ChoiceChip(
+              label: const Text('Dark Mode'),
+              selected: provider.themeMode == ThemeMode.dark &&
+                  !provider.dynamicAtmosphere,
+              onSelected: (_) {
+                provider.setThemeMode(ThemeMode.dark);
+                provider.setManualAtmosphere(AuraAtmosphere.midnightAmethyst);
+              },
+            ),
+            ChoiceChip(
+              label: const Text('Light Mode'),
+              selected: provider.themeMode == ThemeMode.light,
+              onSelected: (_) {
+                provider.setThemeMode(ThemeMode.light);
+                provider.setManualAtmosphere(AuraAtmosphere.dawnLavender);
+              },
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStep8Finish(BuildContext context, AuraProvider provider) {
+    return Column(
+      children: [
+        const Icon(Icons.verified_rounded, size: 64, color: Colors.white),
+        const SizedBox(height: 14),
+        Text(
+          'You\'re All Set!',
+          style: Theme.of(context)
+              .textTheme
+              .headlineMedium
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Weather: ${provider.weather.city} · '
+          'Services: ${provider.onboardingProgress.selectedServices.length} selected · '
+          'Theme: ${provider.activeAtmosphere.label}',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.88)),
         ),
       ],
     );

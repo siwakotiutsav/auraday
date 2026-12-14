@@ -7,16 +7,36 @@ import '../config/app_config.dart';
 import '../models/models.dart';
 import 'oauth_loopback.dart';
 
+enum GoogleAuthStatus { success, needsSetup, externalFlowLaunched, cancelled, error }
+
+class GoogleAccessVerification {
+  final bool calendarVerified;
+  final bool tasksVerified;
+  final bool driveSyncVerified;
+  final String summary;
+
+  const GoogleAccessVerification({
+    this.calendarVerified = false,
+    this.tasksVerified = false,
+    this.driveSyncVerified = false,
+    this.summary = '',
+  });
+}
+
 class GoogleAuthResult {
+  final GoogleAuthStatus status;
   final UserProfile? profile;
-  final String? errorMessage;
-  final bool launchedExternalFlow;
+  final GoogleAccessVerification? verification;
+  final String? friendlyMessage;
 
   const GoogleAuthResult({
+    required this.status,
     this.profile,
-    this.errorMessage,
-    this.launchedExternalFlow = false,
+    this.verification,
+    this.friendlyMessage,
   });
+
+  bool get isSuccess => status == GoogleAuthStatus.success && profile != null;
 }
 
 class GoogleCloudSyncService {
@@ -39,30 +59,37 @@ class GoogleCloudSyncService {
     return base64UrlEncode(digest.bytes).replaceAll('=', '');
   }
 
-  /// Signs the user in with their Google (Gmail) account using OAuth 2.0 PKCE.
-  /// Requests Gmail profile, Google Drive private `appDataFolder` for multi-device
-  /// sync, and Google Calendar/Tasks read access in a single sign-in.
+  static String resolveClientId(String userProvidedClientId) {
+    if (userProvidedClientId.trim().isNotEmpty) {
+      return userProvidedClientId.trim();
+    }
+    return AppConfig.platformGoogleClientId.trim();
+  }
+
+  /// Signs in with Google (Gmail) using OAuth 2.0 PKCE across Windows, macOS,
+  /// Linux, Android, iOS, and Web. Gracefully detects missing Client IDs and
+  /// returns a friendly setup state instead of a raw error.
   static Future<GoogleAuthResult> signInWithGoogle({
     required String clientId,
     String clientSecret = '',
   }) async {
-    final effectiveClientId =
-        clientId.trim().isNotEmpty ? clientId.trim() : AppConfig.googleClientId;
+    final effectiveClientId = resolveClientId(clientId);
     final effectiveSecret = clientSecret.trim().isNotEmpty
         ? clientSecret.trim()
         : AppConfig.googleClientSecret;
 
     if (effectiveClientId.isEmpty) {
-      return const GoogleAuthResult(
-        errorMessage:
-            'Google Sign-In Client ID is not configured in this build yet. '
-            'Add GOOGLE_CLIENT_ID in Sync Settings or GitHub Secrets.',
+      return GoogleAuthResult(
+        status: GoogleAuthStatus.needsSetup,
+        friendlyMessage:
+            'Google Sign-In needs a Google OAuth Client ID for ${AppConfig.currentPlatformName}. '
+            'Add one in Settings → Sync (or configure GOOGLE_CLIENT_ID in GitHub Secrets) to enable one-click Gmail Sign-In.',
       );
     }
 
     final verifier = _generateCodeVerifier();
     final challenge = _codeChallenge(verifier);
-    String redirectUri = 'com.auraday.app:/oauthredirect';
+    String redirectUri = AppConfig.platformGoogleRedirectUri;
 
     if (supportsDesktopLoopback) {
       final code = await runDesktopLoopbackOAuth(
@@ -85,7 +112,8 @@ class GoogleCloudSyncService {
 
       if (code == null || code.isEmpty) {
         return const GoogleAuthResult(
-          errorMessage: 'Sign-in was cancelled or timed out in the browser.',
+          status: GoogleAuthStatus.cancelled,
+          friendlyMessage: 'Google sign-in was cancelled in your browser.',
         );
       }
 
@@ -97,7 +125,6 @@ class GoogleCloudSyncService {
         redirectUri: redirectUri,
       );
     } else {
-      // Mobile / Web external browser PKCE flow
       final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
         'client_id': effectiveClientId,
         'redirect_uri': redirectUri,
@@ -110,10 +137,12 @@ class GoogleCloudSyncService {
       });
       final ok = await launchUrl(authUri, mode: LaunchMode.externalApplication);
       return GoogleAuthResult(
-        launchedExternalFlow: ok,
-        errorMessage: ok
-            ? null
-            : 'Could not launch browser for Google Sign-In on this device.',
+        status: ok
+            ? GoogleAuthStatus.externalFlowLaunched
+            : GoogleAuthStatus.error,
+        friendlyMessage: ok
+            ? 'Opened Google sign-in in your browser. Complete login to return to AuraDay.'
+            : 'Could not launch browser for Google Sign-In on ${AppConfig.currentPlatformName}.',
       );
     }
   }
@@ -143,7 +172,10 @@ class GoogleCloudSyncService {
 
       if (tokenResp.statusCode != 200) {
         return GoogleAuthResult(
-          errorMessage: 'Google token exchange failed (${tokenResp.statusCode}).',
+          status: GoogleAuthStatus.error,
+          friendlyMessage:
+              'Google rejected the authorization exchange (HTTP ${tokenResp.statusCode}). '
+              'Verify your OAuth client type is "Desktop app" and redirect URI matches.',
         );
       }
 
@@ -153,7 +185,8 @@ class GoogleCloudSyncService {
       final expiresIn = (tokenJson['expires_in'] as num?)?.toInt() ?? 3600;
       if (accessToken.isEmpty) {
         return const GoogleAuthResult(
-          errorMessage: 'Google did not return an access token.',
+          status: GoogleAuthStatus.error,
+          friendlyMessage: 'Google did not return an access token.',
         );
       }
 
@@ -174,7 +207,10 @@ class GoogleCloudSyncService {
         photo = info['picture'] as String? ?? '';
       }
 
+      final verification = await verifyGoogleAccess(accessToken);
+
       return GoogleAuthResult(
+        status: GoogleAuthStatus.success,
         profile: UserProfile(
           id: id,
           displayName: name,
@@ -185,21 +221,82 @@ class GoogleCloudSyncService {
           refreshToken: refreshToken,
           tokenExpiresAt: DateTime.now().add(Duration(seconds: expiresIn)),
         ),
+        verification: verification,
+        friendlyMessage: verification.summary,
       );
     } catch (e) {
-      return GoogleAuthResult(errorMessage: 'Sign-in error: $e');
+      return GoogleAuthResult(
+        status: GoogleAuthStatus.error,
+        friendlyMessage: 'Network error during Google sign-in: $e',
+      );
     }
   }
 
-  /// Refreshes an expired Google access token silently using the stored refresh token.
+  /// Verifies Google Calendar, Google Tasks, and Google Drive AppData permissions
+  /// immediately after authentication so any missing Google Cloud API is caught clearly.
+  static Future<GoogleAccessVerification> verifyGoogleAccess(
+    String accessToken,
+  ) async {
+    bool calOk = false;
+    bool tasksOk = false;
+    bool driveOk = false;
+    final headers = {'Authorization': 'Bearer $accessToken'};
+
+    try {
+      final r = await http
+          .get(
+            Uri.https('www.googleapis.com', '/calendar/v3/users/me/calendarList',
+                {'maxResults': '1'}),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 8));
+      calOk = r.statusCode == 200;
+    } catch (_) {}
+
+    try {
+      final r = await http
+          .get(
+            Uri.https('tasks.googleapis.com', '/tasks/v1/users/@me/lists',
+                {'maxResults': '1'}),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 8));
+      tasksOk = r.statusCode == 200;
+    } catch (_) {}
+
+    try {
+      final r = await http
+          .get(
+            Uri.https('www.googleapis.com', '/drive/v3/files', {
+              'spaces': 'appDataFolder',
+              'pageSize': '1',
+            }),
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 8));
+      driveOk = r.statusCode == 200;
+    } catch (_) {}
+
+    final parts = <String>[
+      'Calendar ${calOk ? '✓' : '✗'}',
+      'Tasks ${tasksOk ? '✓' : '✗'}',
+      'Cloud Sync ${driveOk ? '✓' : '✗'}',
+    ];
+    return GoogleAccessVerification(
+      calendarVerified: calOk,
+      tasksVerified: tasksOk,
+      driveSyncVerified: driveOk,
+      summary: 'Verified Google access: ${parts.join(' · ')}',
+    );
+  }
+
   static Future<UserProfile?> refreshAccessToken({
     required UserProfile profile,
     required String clientId,
     String clientSecret = '',
   }) async {
     if (profile.refreshToken.isEmpty) return null;
-    final effectiveClientId =
-        clientId.trim().isNotEmpty ? clientId.trim() : AppConfig.googleClientId;
+    final effectiveClientId = resolveClientId(clientId);
     final effectiveSecret = clientSecret.trim().isNotEmpty
         ? clientSecret.trim()
         : AppConfig.googleClientSecret;
@@ -233,7 +330,6 @@ class GoogleCloudSyncService {
     }
   }
 
-  /// Finds the private cloud sync file ID inside Google Drive's `appDataFolder`.
   static Future<String?> _findCloudFileId(String accessToken) async {
     final uri = Uri.https('www.googleapis.com', '/drive/v3/files', {
       'spaces': 'appDataFolder',
@@ -253,7 +349,6 @@ class GoogleCloudSyncService {
     return (files.first as Map<String, dynamic>)['id'] as String?;
   }
 
-  /// Downloads the user's cloud snapshot from their private Google Drive `appDataFolder`.
   static Future<CloudSyncSnapshot?> pullCloudSnapshot(
     String accessToken,
   ) async {
@@ -279,7 +374,6 @@ class GoogleCloudSyncService {
     }
   }
 
-  /// Uploads (creates or updates) the user's snapshot inside Google Drive `appDataFolder`.
   static Future<bool> pushCloudSnapshot({
     required String accessToken,
     required CloudSyncSnapshot snapshot,
@@ -305,7 +399,6 @@ class GoogleCloudSyncService {
         return resp.statusCode == 200;
       }
 
-      // Initial multipart upload into hidden appDataFolder
       const boundary = 'auraday_cloud_sync_boundary_v1';
       final metadata = jsonEncode({
         'name': cloudFileName,
@@ -339,8 +432,6 @@ class GoogleCloudSyncService {
     }
   }
 
-  /// Merges a local snapshot with a remote cloud snapshot without losing data from
-  /// either device (union by ID, preferring remote when remote is newer).
   static CloudSyncSnapshot mergeSnapshots({
     required CloudSyncSnapshot local,
     required CloudSyncSnapshot remote,
@@ -378,7 +469,6 @@ class GoogleCloudSyncService {
       if (existing == null) {
         habitMap[h.id] = h;
       } else {
-        // Union all completed habit dates across both devices so streaks never drop!
         final unionDates = {...existing.completedDates, ...h.completedDates}.toList()
           ..sort();
         habitMap[h.id] = HabitItem(

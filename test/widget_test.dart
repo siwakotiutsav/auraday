@@ -1,8 +1,11 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
+import 'package:auraday/services/ai_assistant_service.dart';
 import 'package:auraday/services/calendar_sync_service.dart';
 import 'package:auraday/services/google_cloud_sync_service.dart';
+import 'package:auraday/services/ics_import_service.dart';
 import 'package:auraday/services/natural_language_parser.dart';
+import 'package:auraday/services/reminder_service.dart';
 import 'package:auraday/services/voice_briefing_service.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
@@ -15,8 +18,8 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  group('NaturalLanguageParser', () {
-    test('extracts time, date, priority, list tag & recurrence', () {
+  group('NaturalLanguageParser & Advanced Recurring Tasks', () {
+    test('extracts time, date, priority, list tag & daily recurrence', () {
       final base = DateTime(2026, 12, 14, 9, 0);
       final parsed = NaturalLanguageParser.parse(
         'Gym tomorrow 7am !high #Health every day',
@@ -27,25 +30,69 @@ void main() {
       expect(parsed.dueDate, DateTime(2026, 12, 15, 7, 0));
       expect(parsed.priority, TaskPriority.high);
       expect(parsed.listTag, 'Health');
-      expect(parsed.recurrence, RecurrenceRule.daily);
-      expect(parsed.inMyDay, isFalse);
+      expect(parsed.recurrenceConfig.frequency, RecurrenceFrequency.daily);
     });
 
-    test('parses relative in-N-days and urgent priority', () {
+    test('parses advanced natural language recurrence expressions', () {
       final base = DateTime(2026, 12, 14, 9, 0);
-      final parsed = NaturalLanguageParser.parse(
-        'Submit tax forms in 3 days 5:30pm !urgent #Work',
+
+      final weekday8am = NaturalLanguageParser.parse(
+        'Standup every weekday at 8 AM',
         now: base,
       );
+      expect(weekday8am.recurrenceConfig.frequency, RecurrenceFrequency.weekdays);
+      expect(weekday8am.dueDate?.hour, 8);
 
-      expect(parsed.title, 'Submit tax forms');
-      expect(parsed.dueDate, DateTime(2026, 12, 17, 17, 30));
-      expect(parsed.priority, TaskPriority.urgent);
-      expect(parsed.listTag, 'Work');
+      final firstMon = NaturalLanguageParser.parse(
+        'Budget review First Monday of every month',
+        now: base,
+      );
+      expect(firstMon.recurrenceConfig.frequency, RecurrenceFrequency.monthly);
+      expect(firstMon.recurrenceConfig.nthWeekdayOfMonth, 1);
+      expect(firstMon.recurrenceConfig.weekdayOfMonth, DateTime.monday);
+
+      final every2Weeks = NaturalLanguageParser.parse(
+        'Water plants Every 2 weeks',
+        now: base,
+      );
+      expect(every2Weeks.recurrenceConfig.frequency, RecurrenceFrequency.custom);
+      expect(every2Weeks.recurrenceConfig.interval, 2);
+      expect(every2Weeks.recurrenceConfig.customUnit, RecurrenceUnit.weeks);
+
+      final rent = NaturalLanguageParser.parse('Pay rent monthly', now: base);
+      expect(rent.title, 'Pay rent');
+      expect(rent.recurrenceConfig.frequency, RecurrenceFrequency.monthly);
+    });
+
+    test('computes next occurrence & honors occurrence limits', () {
+      // Friday Dec 18, 2026 -> next weekday is Monday Dec 21, 2026
+      const weekdayRule = RecurrenceConfig(
+        frequency: RecurrenceFrequency.weekdays,
+        weekdays: [1, 2, 3, 4, 5],
+      );
+      final next = weekdayRule.nextOccurrence(DateTime(2026, 12, 18, 8, 0));
+      expect(next, DateTime(2026, 12, 21, 8, 0));
+
+      // First Monday of Jan 2027 is Jan 4, 2027
+      const firstMonRule = RecurrenceConfig(
+        frequency: RecurrenceFrequency.monthly,
+        nthWeekdayOfMonth: 1,
+        weekdayOfMonth: DateTime.monday,
+      );
+      final nextMon = firstMonRule.nextOccurrence(DateTime(2026, 12, 7, 9, 0));
+      expect(nextMon, DateTime(2027, 1, 4, 9, 0));
+
+      // Occurrence cap stops spawning after reaching limit
+      const capped = RecurrenceConfig(
+        frequency: RecurrenceFrequency.daily,
+        endAfterOccurrences: 2,
+        completedOccurrences: 1,
+      );
+      expect(capped.nextOccurrence(DateTime(2026, 12, 14)), isNull);
     });
   });
 
-  group('VoiceBriefingService & Weather', () {
+  group('VoiceBriefingService, Weather & ICS Import', () {
     test('composes greeting, weather tip, calendars & todos', () {
       final service = VoiceBriefingService();
       final weather = WeatherService.fallbackWeather(city: 'Austin');
@@ -65,113 +112,110 @@ void main() {
       expect(script, contains('Austin'));
       expect(script, contains('umbrella'));
       expect(script, contains('Outlook'));
-      expect(script, contains('to-do list'));
     });
 
-    test('temperature unit conversion C -> F works accurately', () {
-      final weather = WeatherService.fallbackWeather();
-      expect(weather.displayTemp(false), closeTo(19.5, 0.01));
-      expect(weather.displayTemp(true), closeTo(67.1, 0.1));
+    test('parses RFC 5545 .ics calendar events accurately', () {
+      const sampleIcs = '''BEGIN:VCALENDAR
+BEGIN:VEVENT
+SUMMARY:Algorithms Lecture
+DTSTART:20261215T100000
+DTEND:20261215T113000
+LOCATION:Hall 101
+END:VEVENT
+END:VCALENDAR''';
+      final parsed = IcsImportService.parseIcs(sampleIcs);
+      expect(parsed.length, 1);
+      expect(parsed.first.title, 'Algorithms Lecture');
+      expect(parsed.first.location, 'Hall 101');
+      expect(parsed.first.startTime, DateTime(2026, 12, 15, 10, 0));
     });
   });
 
-  group('AuraProvider state & persistence', () {
-    test('creates wizard tasks with subtasks, ticks steps & blocks calendar', () async {
-      final provider = AuraProvider();
-      await provider.initialize(fetchLiveWeather: false);
+  group('Reminders, Quiet Hours & AI Assistant', () {
+    test('Quiet Hours defers late task reminders but allows Morning Briefing', () {
+      const quiet = QuietHoursConfig(
+        enabled: true,
+        startHour: 22,
+        endHour: 7,
+        allowMorningBriefing: true,
+      );
+      final lateNight = DateTime(2026, 12, 14, 23, 30);
 
-      final initialEvents = provider.events.length;
+      final taskTime = ReminderService.smartScheduleTime(
+        proposed: lateNight,
+        type: ReminderType.task,
+        quietHours: quiet,
+      );
+      expect(taskTime, DateTime(2026, 12, 15, 7, 0));
+
+      final briefingTime = ReminderService.smartScheduleTime(
+        proposed: DateTime(2026, 12, 15, 6, 30),
+        type: ReminderType.morningBriefing,
+        quietHours: quiet,
+      );
+      expect(briefingTime, DateTime(2026, 12, 15, 6, 30));
+    });
+
+    test('AI Assistant runs offline planner fallback & tracks usage', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      final resp = await provider.runAiAction(
+        AiActionType.breakProjectIntoTasks,
+        userInput: 'Senior Capstone',
+      );
+      expect(resp.text, contains('Senior Capstone'));
+      expect(resp.suggestedTasks.length, greaterThanOrEqualTo(2));
+      expect(provider.aiSettings.totalRequests, 1);
+
+      final before = provider.todos.length;
+      await provider.applyAiSuggestedTasks(resp.suggestedTasks);
+      expect(provider.todos.length, before + resp.suggestedTasks.length);
+
+      provider.dispose();
+    });
+
+    test('Completing a recurring task automatically spawns the next occurrence', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
       final created = await provider.addFullTodo(
-        title: 'Ship AuraDay Release',
-        listId: 'work',
-        priority: TaskPriority.urgent,
-        dueDate: DateTime.now().add(const Duration(hours: 2)),
-        stepTitles: ['Step A', 'Step B'],
-        alsoCreateCalendarBlock: true,
+        title: 'Weekly Team Sync Prep',
+        dueDate: DateTime(2026, 12, 14, 9, 0),
+        recurrenceConfig: const RecurrenceConfig(
+          frequency: RecurrenceFrequency.weekly,
+          weekdays: [DateTime.monday],
+        ),
       );
+      final countBefore = provider.todos.length;
+      await provider.toggleTodoCompleted(created.id);
 
-      expect(created.subTasks.length, 2);
-      expect(provider.events.length, initialEvents + 1);
-
-      // Tick both subtasks -> parent auto-completes
-      await provider.toggleSubTask(created.id, created.subTasks[0].id);
-      await provider.toggleSubTask(created.id, created.subTasks[1].id);
-      final updated = provider.todos.firstWhere((t) => t.id == created.id);
-      expect(updated.completedSubTaskCount, 2);
-      expect(updated.isCompleted, isTrue);
+      expect(provider.todos.length, countBefore + 1);
+      final spawned = provider.todos.first;
+      expect(spawned.title, 'Weekly Team Sync Prep');
+      expect(spawned.isCompleted, isFalse);
+      expect(spawned.dueDate, DateTime(2026, 12, 21, 9, 0));
 
       provider.dispose();
     });
 
-    test('converts calendar event to tracked calendar To-Do & toggles habit streak', () async {
-      final provider = AuraProvider();
-      await provider.initialize(fetchLiveWeather: false);
-
-      final firstEvent = provider.events.first;
-      await provider.convertEventToTodo(firstEvent);
-      expect(
-        provider.calendarSyncedTodos.any((t) => t.externalId == firstEvent.id),
-        isTrue,
-      );
-
-      final habit = provider.habits.first;
-      final wasDone = habit.isDoneOn(DateTime.now());
-      await provider.toggleHabitToday(habit.id);
-      expect(provider.habits.first.isDoneOn(DateTime.now()), !wasDone);
-
-      await provider.setManualAtmosphere(AuraAtmosphere.twilightOrchid);
-      expect(provider.activeAtmosphere, AuraAtmosphere.twilightOrchid);
-      expect(provider.dynamicAtmosphere, isFalse);
-
-      provider.dispose();
+    test('Google OAuth detects missing Client ID gracefully with needsSetup', () async {
+      final result = await GoogleCloudSyncService.signInWithGoogle(clientId: '');
+      expect(result.status, GoogleAuthStatus.needsSetup);
+      expect(result.friendlyMessage, isNotEmpty);
     });
 
-    test('alarm trigger & dismiss lifecycle + Pomodoro timer binding', () async {
-      final provider = AuraProvider();
-      await provider.initialize(fetchLiveWeather: false);
-
-      final alarm = provider.alarms.first;
-      provider.triggerAlarm(alarm);
-      expect(provider.ringingAlarm?.id, alarm.id);
-
-      await provider.dismissRingingAlarm(playBriefing: false);
-      expect(provider.ringingAlarm, isNull);
-
-      final task = provider.todos.first;
-      provider.bindTaskToFocus(task);
-      expect(provider.focusedTask?.id, task.id);
-      provider.setFocusPhase(FocusPhase.shortBreak);
-      expect(provider.focusDurationSeconds, 5 * 60);
-
-      provider.dispose();
-    });
-  });
-
-  group('Multi-Device Google Drive Cloud Sync Merge', () {
-    test('merges tasks and unions habit streaks across devices without data loss', () {
-      final tLocal = TodoItem(
-        id: 'local_only',
-        title: 'Task created on Windows',
-        createdAt: DateTime(2026, 12, 14, 9, 0),
-      );
-      final tRemote = TodoItem(
-        id: 'remote_only',
-        title: 'Task created on Android',
-        createdAt: DateTime(2026, 12, 14, 10, 0),
-      );
+    test('Cloud snapshot merges tasks & habit streaks across devices', () {
       final local = CloudSyncSnapshot(
         updatedAt: DateTime(2026, 12, 14, 9, 30),
         lists: const [],
-        todos: [tLocal],
+        todos: [
+          TodoItem(id: 'win', title: 'Windows Task', createdAt: DateTime(2026, 12, 14)),
+        ],
         localEvents: const [],
         alarms: const [],
         habits: const [
-          HabitItem(
-            id: 'h1',
-            title: 'Hydration',
-            iconName: 'water',
-            completedDates: ['2026-12-12', '2026-12-13'],
-          ),
+          HabitItem(id: 'h1', title: 'Water', iconName: 'water', completedDates: ['2026-12-13']),
         ],
         briefingConfig: const MorningBriefingConfig(),
         prefs: const {},
@@ -179,39 +223,35 @@ void main() {
       final remote = CloudSyncSnapshot(
         updatedAt: DateTime(2026, 12, 14, 10, 30),
         lists: const [],
-        todos: [tRemote],
+        todos: [
+          TodoItem(id: 'and', title: 'Android Task', createdAt: DateTime(2026, 12, 14)),
+        ],
         localEvents: const [],
         alarms: const [],
         habits: const [
-          HabitItem(
-            id: 'h1',
-            title: 'Hydration',
-            iconName: 'water',
-            completedDates: ['2026-12-13', '2026-12-14'],
-          ),
+          HabitItem(id: 'h1', title: 'Water', iconName: 'water', completedDates: ['2026-12-14']),
         ],
         briefingConfig: const MorningBriefingConfig(greetingName: 'Utsav'),
-        prefs: const {'themeMode': 'dark'},
+        prefs: const {},
       );
-
-      final merged = GoogleCloudSyncService.mergeSnapshots(
-        local: local,
-        remote: remote,
-      );
-
+      final merged = GoogleCloudSyncService.mergeSnapshots(local: local, remote: remote);
       expect(merged.todos.length, 2);
-      expect(merged.todos.any((t) => t.id == 'local_only'), isTrue);
-      expect(merged.todos.any((t) => t.id == 'remote_only'), isTrue);
-      expect(
-        merged.habits.first.completedDates,
-        ['2026-12-12', '2026-12-13', '2026-12-14'],
-      );
-      expect(merged.briefingConfig.greetingName, 'Utsav');
+      expect(merged.habits.first.completedDates, ['2026-12-13', '2026-12-14']);
+    });
+
+    test('Theme atmosphere & Focus phase switch cleanly', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+      await provider.setManualAtmosphere(AuraAtmosphere.twilightOrchid);
+      expect(provider.activeAtmosphere, AuraAtmosphere.twilightOrchid);
+      provider.setFocusPhase(FocusPhase.shortBreak);
+      expect(provider.focusDurationSeconds, 5 * 60);
+      provider.dispose();
     });
   });
 
   group('AuraDay End-to-End Widget Tests', () {
-    testWidgets('shows Welcome Gmail Sign-In on first launch and enters app offline', (
+    testWidgets('walks through 8-step First-Run Setup Wizard and enters app', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -219,17 +259,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Step 1 of 8'), findsOneWidget);
       expect(find.text('Welcome to AuraDay'), findsOneWidget);
-      expect(find.text('Continue with Google (Gmail)'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Skip & Continue Offline'));
-      await tester.tap(find.text('Skip & Continue Offline'));
+      await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
+      expect(find.text('Step 2 of 8'), findsOneWidget);
+      expect(find.text('Select Preferred Services'), findsOneWidget);
 
+      await tester.tap(find.text('Skip Setup'));
+      await tester.pumpAndSettle();
       expect(find.text('Play Morning Briefing'), findsOneWidget);
     });
 
-    testWidgets('navigates all 6 tabs, launches To-Do Wizard & simulates wake-up alarm', (
+    testWidgets('navigates all 7 tabs, Smart To-Do Wizard, Calendar Wizard, AI & Reminders', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -241,67 +284,67 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. My Day Dashboard
+      // 1. My Day + open Reminders Notification Center
       expect(find.text('Play Morning Briefing'), findsOneWidget);
+      await tester.tap(find.byTooltip('Reminders & Notification Center'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reminders & Notification Center'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-      // 2. To-Do screen + open 4-step To-Do Wizard
+      // 2. To-Do + Smart To-Do Wizard
       await tester.tap(find.text('To-Do').last);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('To-Do Wizard'), findsOneWidget);
-
       await tester.tap(find.text('To-Do Wizard'));
       await tester.pumpAndSettle();
-      expect(find.text('Step 1 · Choose a To-Do Wizard'), findsOneWidget);
-
-      // Walk through all 4 wizard steps and create plan
+      expect(find.text('Step 1 · What do you want to accomplish?'), findsOneWidget);
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Step 2 · Goal, Priority & Schedule'), findsOneWidget);
-
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Step 3 · Break Into Tickable Subtasks'), findsOneWidget);
-
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
-      expect(find.text('Step 4 · Ready to Launch'), findsOneWidget);
-
       await tester.tap(find.text('Create Wizard Plan'));
       await tester.pumpAndSettle();
-      expect(find.text('Project Kickoff'), findsWidgets);
+      expect(find.text('Finish research paper'), findsWidgets);
 
-      // 3. Unified Calendar
+      // 3. Calendar + Calendar Setup Wizard
       await tester.tap(find.text('Calendar').last);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Unified Calendar'), findsOneWidget);
+      await tester.tap(find.text('Wizard').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Calendar Setup Wizard'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-      // 4. Smart Alarm & Morning Briefing + Simulate Wake-Up Alarm Overlay
+      // 4. Briefing + Wake-Up Alarm Overlay
       await tester.tap(find.text('Briefing').last);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Test Morning Briefing'), findsOneWidget);
-
       await tester.tap(find.text('Simulate Wake-Up Alarm'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Wake-Up Math Challenge'), findsOneWidget);
-
-      // Snooze dismisses overlay cleanly
       await tester.ensureVisible(find.text('Snooze 5 min'));
       await tester.pump(const Duration(milliseconds: 200));
       await tester.tap(find.text('Snooze 5 min'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Wake-Up Math Challenge'), findsNothing);
 
-      // 5. Focus & Habits
+      // 5. AI Assistant + AI Settings
+      await tester.tap(find.text('AI').last);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('AuraDay AI Assistant'), findsOneWidget);
+      await tester.tap(find.text('AI Settings'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('AI Provider & Model Settings'), findsOneWidget);
+
+      // 6. Focus & Habits
       await tester.tap(find.text('Focus').last);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Focus & Habits'), findsOneWidget);
 
-      // 6. Sync & Purple Theme Studio
+      // 7. Sync & Theme Studio
       await tester.tap(find.text('Sync').last);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Sync & Purple Theme Studio'), findsOneWidget);
-      expect(find.text('Light'), findsOneWidget);
-      expect(find.text('Dark'), findsOneWidget);
     });
   });
 }

@@ -8,9 +8,11 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 
 | Platform | Direct Download | How to Install |
 | :--- | :--- | :--- |
+| **Windows ARM64 (Installer)** | [Download AuraDay-Setup-Windows-arm64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-arm64.exe) | Traditional Windows installer (`Program Files`, Start Menu, optional Desktop shortcut & Uninstaller) for Snapdragon/ARM64 PCs |
+| **Windows x64 (Installer)** | [Download AuraDay-Setup-Windows-x64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-x64.exe) | Traditional Windows installer for Intel / AMD PCs |
+| **Windows MSIX (Store-Ready)** | [x64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.msix) · [ARM64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.msix) | Microsoft Store / MSIX package format |
+| **Windows Portable ZIP** | [x64 .zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.zip) · [ARM64 .zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.zip) | Unzip and run `auraday.exe` without installing |
 | **Android (APK)** | [Download AuraDay-Android.apk](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Android.apk) | Tap the `.apk` on Android and allow "Install unknown apps" |
-| **Windows (x64)** | [Download AuraDay-Windows-x64.zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.zip) | Unzip and run `auraday.exe` (Intel / AMD PCs) |
-| **Windows (ARM64)** | [Download AuraDay-Windows-arm64.zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.zip) | Unzip and run `auraday.exe` (Snapdragon / ARM64 Windows PCs) |
 | **Ubuntu Linux (x64)** | [Download AuraDay-Ubuntu-x64.tar.gz](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Ubuntu-x64.tar.gz) | Extract (`tar -xzf AuraDay-Ubuntu-x64.tar.gz`) and run `./auraday` *(install `speech-dispatcher` or `espeak-ng` for voice briefing)* |
 | **macOS** | [Download AuraDay-macOS.zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-macOS.zip) | Unzip, drag `auraday.app` to Applications (right-click → Open on first launch) |
 | **iOS** | [Download AuraDay-iOS-unsigned.ipa](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |

@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'recurrence.dart';
+export 'recurrence.dart';
+export 'vnext_models.dart';
 
 enum TaskPriority { low, medium, high, urgent }
 
@@ -107,8 +110,10 @@ class TodoItem {
   final bool isImportant;
   final bool inMyDay;
   final DateTime? dueDate;
+  final DateTime? reminderAt;
   final TaskPriority priority;
   final RecurrenceRule recurrence;
+  final RecurrenceConfig recurrenceConfig;
   final List<SubTask> subTasks;
   final TaskSource source;
   final String? externalId;
@@ -125,8 +130,10 @@ class TodoItem {
     this.isImportant = false,
     this.inMyDay = true,
     this.dueDate,
+    this.reminderAt,
     this.priority = TaskPriority.medium,
     this.recurrence = RecurrenceRule.none,
+    this.recurrenceConfig = const RecurrenceConfig(),
     this.subTasks = const [],
     this.source = TaskSource.local,
     this.externalId,
@@ -142,6 +149,13 @@ class TodoItem {
       ? (isCompleted ? 1.0 : 0.0)
       : completedSubTaskCount / subTasks.length;
 
+  bool get isRecurring =>
+      recurrenceConfig.isRecurring || recurrence != RecurrenceRule.none;
+
+  String get recurrenceSummary => recurrenceConfig.isRecurring
+      ? recurrenceConfig.humanSummary
+      : recurrence.label;
+
   TodoItem copyWith({
     String? id,
     String? title,
@@ -152,8 +166,11 @@ class TodoItem {
     bool? inMyDay,
     DateTime? dueDate,
     bool clearDueDate = false,
+    DateTime? reminderAt,
+    bool clearReminderAt = false,
     TaskPriority? priority,
     RecurrenceRule? recurrence,
+    RecurrenceConfig? recurrenceConfig,
     List<SubTask>? subTasks,
     TaskSource? source,
     String? externalId,
@@ -171,8 +188,10 @@ class TodoItem {
       isImportant: isImportant ?? this.isImportant,
       inMyDay: inMyDay ?? this.inMyDay,
       dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
+      reminderAt: clearReminderAt ? null : (reminderAt ?? this.reminderAt),
       priority: priority ?? this.priority,
       recurrence: recurrence ?? this.recurrence,
+      recurrenceConfig: recurrenceConfig ?? this.recurrenceConfig,
       subTasks: subTasks ?? this.subTasks,
       source: source ?? this.source,
       externalId: externalId ?? this.externalId,
@@ -192,8 +211,10 @@ class TodoItem {
         'isImportant': isImportant,
         'inMyDay': inMyDay,
         'dueDate': dueDate?.toIso8601String(),
+        'reminderAt': reminderAt?.toIso8601String(),
         'priority': priority.name,
         'recurrence': recurrence.name,
+        'recurrenceConfig': recurrenceConfig.toJson(),
         'subTasks': subTasks.map((s) => s.toJson()).toList(),
         'source': source.name,
         'externalId': externalId,
@@ -202,41 +223,67 @@ class TodoItem {
         'completedAt': completedAt?.toIso8601String(),
       };
 
-  factory TodoItem.fromJson(Map<String, dynamic> json) => TodoItem(
-        id: json['id'] as String,
-        title: json['title'] as String,
-        notes: json['notes'] as String? ?? '',
-        listId: json['listId'] as String? ?? 'personal',
-        isCompleted: json['isCompleted'] as bool? ?? false,
-        isImportant: json['isImportant'] as bool? ?? false,
-        inMyDay: json['inMyDay'] as bool? ?? true,
-        dueDate: json['dueDate'] != null
-            ? DateTime.tryParse(json['dueDate'] as String)
-            : null,
-        priority: TaskPriority.values.firstWhere(
-          (e) => e.name == json['priority'],
-          orElse: () => TaskPriority.medium,
-        ),
-        recurrence: RecurrenceRule.values.firstWhere(
-          (e) => e.name == json['recurrence'],
-          orElse: () => RecurrenceRule.none,
-        ),
-        subTasks: (json['subTasks'] as List<dynamic>? ?? [])
-            .map((e) => SubTask.fromJson(e as Map<String, dynamic>))
-            .toList(),
-        source: TaskSource.values.firstWhere(
-          (e) => e.name == json['source'],
-          orElse: () => TaskSource.local,
-        ),
-        externalId: json['externalId'] as String?,
-        estimatedMinutes: json['estimatedMinutes'] as int? ?? 25,
-        createdAt: json['createdAt'] != null
-            ? DateTime.parse(json['createdAt'] as String)
-            : DateTime.now(),
-        completedAt: json['completedAt'] != null
-            ? DateTime.tryParse(json['completedAt'] as String)
-            : null,
-      );
+  factory TodoItem.fromJson(Map<String, dynamic> json) {
+    final legacyRule = RecurrenceRule.values.firstWhere(
+      (e) => e.name == json['recurrence'],
+      orElse: () => RecurrenceRule.none,
+    );
+    final parsedConfig = json['recurrenceConfig'] != null
+        ? RecurrenceConfig.fromJson(
+            json['recurrenceConfig'] as Map<String, dynamic>,
+          )
+        : switch (legacyRule) {
+            RecurrenceRule.none => const RecurrenceConfig(),
+            RecurrenceRule.daily => const RecurrenceConfig(
+                frequency: RecurrenceFrequency.daily,
+              ),
+            RecurrenceRule.weekdays => const RecurrenceConfig(
+                frequency: RecurrenceFrequency.weekdays,
+              ),
+            RecurrenceRule.weekly => const RecurrenceConfig(
+                frequency: RecurrenceFrequency.weekly,
+              ),
+            RecurrenceRule.monthly => const RecurrenceConfig(
+                frequency: RecurrenceFrequency.monthly,
+              ),
+          };
+    return TodoItem(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      notes: json['notes'] as String? ?? '',
+      listId: json['listId'] as String? ?? 'personal',
+      isCompleted: json['isCompleted'] as bool? ?? false,
+      isImportant: json['isImportant'] as bool? ?? false,
+      inMyDay: json['inMyDay'] as bool? ?? true,
+      dueDate: json['dueDate'] != null
+          ? DateTime.tryParse(json['dueDate'] as String)
+          : null,
+      reminderAt: json['reminderAt'] != null
+          ? DateTime.tryParse(json['reminderAt'] as String)
+          : null,
+      priority: TaskPriority.values.firstWhere(
+        (e) => e.name == json['priority'],
+        orElse: () => TaskPriority.medium,
+      ),
+      recurrence: legacyRule,
+      recurrenceConfig: parsedConfig,
+      subTasks: (json['subTasks'] as List<dynamic>? ?? [])
+          .map((e) => SubTask.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      source: TaskSource.values.firstWhere(
+        (e) => e.name == json['source'],
+        orElse: () => TaskSource.local,
+      ),
+      externalId: json['externalId'] as String?,
+      estimatedMinutes: json['estimatedMinutes'] as int? ?? 25,
+      createdAt: json['createdAt'] != null
+          ? DateTime.parse(json['createdAt'] as String)
+          : DateTime.now(),
+      completedAt: json['completedAt'] != null
+          ? DateTime.tryParse(json['completedAt'] as String)
+          : null,
+    );
+  }
 }
 
 class TodoListModel {

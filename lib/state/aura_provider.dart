@@ -3,10 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 import '../config/app_config.dart';
 import '../models/models.dart';
+import '../services/ai_assistant_service.dart';
 import '../services/calendar_sync_service.dart';
 import '../services/google_cloud_sync_service.dart';
+import '../services/ics_import_service.dart';
 import '../services/natural_language_parser.dart';
+import '../services/reminder_service.dart';
 import '../services/storage_service.dart';
+import '../services/update_service.dart';
 import '../services/voice_briefing_service.dart';
 import '../services/weather_service.dart';
 import '../theme/aura_theme.dart';
@@ -56,7 +60,19 @@ class AuraProvider extends ChangeNotifier {
   bool _autoCloudSync = true;
   bool _isCloudSyncing = false;
   String _cloudSyncStatus = 'Local device only · Sign in with Gmail to sync';
+  GoogleAccessVerification? _googleVerification;
   Timer? _cloudSyncDebounce;
+
+  // vNext: 8-Step Onboarding, Reminders, Quiet Hours, AI, Calendar Colors, Auto-Update
+  OnboardingProgress _onboardingProgress = const OnboardingProgress();
+  List<ReminderItem> _reminders = [];
+  QuietHoursConfig _quietHours = const QuietHoursConfig();
+  AiSettings _aiSettings = const AiSettings();
+  CalendarColorPrefs _calendarColors = const CalendarColorPrefs();
+  AppUpdateInfo? _availableUpdate;
+  bool _isAiBusy = false;
+  AiAssistantResponse? _lastAiResponse;
+  final Set<String> _dispatchedReminderIds = {};
 
   // Live Alarm ringing state
   AlarmModel? _ringingAlarm;
@@ -92,6 +108,20 @@ class AuraProvider extends ChangeNotifier {
   bool get autoCloudSync => _autoCloudSync;
   bool get isCloudSyncing => _isCloudSyncing;
   String get cloudSyncStatus => _cloudSyncStatus;
+  GoogleAccessVerification? get googleVerification => _googleVerification;
+
+  OnboardingProgress get onboardingProgress => _onboardingProgress;
+  List<ReminderItem> get reminders => List.unmodifiable(_reminders);
+  List<ReminderItem> get activeReminders =>
+      _reminders.where((r) => !r.isCompleted && !r.isDismissed).toList();
+  List<ReminderItem> get dueReminders =>
+      _reminders.where((r) => r.isDueNow).toList();
+  QuietHoursConfig get quietHours => _quietHours;
+  AiSettings get aiSettings => _aiSettings;
+  CalendarColorPrefs get calendarColors => _calendarColors;
+  AppUpdateInfo? get availableUpdate => _availableUpdate;
+  bool get isAiBusy => _isAiBusy;
+  AiAssistantResponse? get lastAiResponse => _lastAiResponse;
 
   FocusPhase get focusPhase => _focusPhase;
   int get focusDurationSeconds => _focusDurationSeconds;
@@ -203,6 +233,7 @@ class AuraProvider extends ChangeNotifier {
 
     if (fetchLiveWeather) {
       unawaited(refreshWeather());
+      unawaited(checkForAppUpdates());
     }
 
     if (_userProfile.isSignedIn && _autoCloudSync) {
@@ -284,11 +315,40 @@ class AuraProvider extends ChangeNotifier {
         _cloudSyncStatus = 'Signed in as ${_userProfile.email}';
       }
     }
+    final savedOnboarding = await _storage.loadOnboardingProgress();
+    if (savedOnboarding != null) {
+      _onboardingProgress = OnboardingProgress.fromJson(savedOnboarding);
+    }
     _hasCompletedWelcome =
-        await _storage.isOnboardingDone() || _userProfile.isSignedIn;
+        _onboardingProgress.completed ||
+        await _storage.isOnboardingDone() ||
+        _userProfile.isSignedIn;
     if (prefs != null) {
       _autoCloudSync = prefs['autoCloudSync'] as bool? ?? true;
     }
+
+    final savedQuiet = await _storage.loadQuietHours();
+    if (savedQuiet != null) {
+      _quietHours = QuietHoursConfig.fromJson(savedQuiet);
+    }
+
+    final savedAi = await _storage.loadAiSettings();
+    if (savedAi != null) {
+      _aiSettings = AiSettings.fromJson(savedAi);
+    }
+
+    final savedCalColors = await _storage.loadCalendarColors();
+    if (savedCalColors != null) {
+      _calendarColors = CalendarColorPrefs.fromJson(savedCalColors);
+    }
+
+    final savedReminders = await _storage.loadReminders();
+    if (savedReminders != null && savedReminders.isNotEmpty) {
+      _reminders = savedReminders
+          .map((e) => ReminderItem.fromJson(e as Map<String, dynamic>))
+          .toList();
+    }
+    _refreshSmartReminders();
 
     final savedWeather = await _storage.loadWeather();
     if (savedWeather != null) {
@@ -550,9 +610,11 @@ class AuraProvider extends ChangeNotifier {
       priority: parsed.priority,
       isImportant: parsed.priority == TaskPriority.urgent,
       recurrence: parsed.recurrence,
+      recurrenceConfig: parsed.recurrenceConfig,
       createdAt: DateTime.now(),
     );
     _todos.insert(0, item);
+    _refreshSmartReminders();
     notifyListeners();
     await _persistTodos();
     return item;
@@ -565,12 +627,28 @@ class AuraProvider extends ChangeNotifier {
     bool inMyDay = true,
     bool isImportant = false,
     DateTime? dueDate,
+    DateTime? reminderAt,
     TaskPriority priority = TaskPriority.medium,
     RecurrenceRule recurrence = RecurrenceRule.none,
+    RecurrenceConfig? recurrenceConfig,
     List<String> stepTitles = const [],
     int estimatedMinutes = 25,
     bool alsoCreateCalendarBlock = false,
   }) async {
+    final resolvedConfig = recurrenceConfig ??
+        switch (recurrence) {
+          RecurrenceRule.none => const RecurrenceConfig(),
+          RecurrenceRule.daily =>
+            const RecurrenceConfig(frequency: RecurrenceFrequency.daily),
+          RecurrenceRule.weekdays => const RecurrenceConfig(
+              frequency: RecurrenceFrequency.weekdays,
+              weekdays: [1, 2, 3, 4, 5],
+            ),
+          RecurrenceRule.weekly =>
+            const RecurrenceConfig(frequency: RecurrenceFrequency.weekly),
+          RecurrenceRule.monthly =>
+            const RecurrenceConfig(frequency: RecurrenceFrequency.monthly),
+        };
     final item = TodoItem(
       id: _uuid.v4(),
       title: title.trim(),
@@ -579,8 +657,10 @@ class AuraProvider extends ChangeNotifier {
       inMyDay: inMyDay,
       isImportant: isImportant,
       dueDate: dueDate,
+      reminderAt: reminderAt,
       priority: priority,
       recurrence: recurrence,
+      recurrenceConfig: resolvedConfig,
       estimatedMinutes: estimatedMinutes,
       subTasks: stepTitles
           .where((s) => s.trim().isNotEmpty)
@@ -606,6 +686,7 @@ class AuraProvider extends ChangeNotifier {
       await _persistEvents();
     }
 
+    _refreshSmartReminders();
     notifyListeners();
     await _persistTodos();
     return item;
@@ -629,6 +710,43 @@ class AuraProvider extends ChangeNotifier {
       completedAt: nextDone ? DateTime.now() : null,
       clearCompletedAt: !nextDone,
     );
+
+    // Automatically spawn next occurrence for recurring tasks when ticked off
+    if (nextDone && current.recurrenceConfig.isRecurring) {
+      final baseDue = current.dueDate ?? DateTime.now();
+      final nextDate = current.recurrenceConfig.nextOccurrence(baseDue);
+      if (nextDate != null) {
+        final nextRecurrence = current.recurrenceConfig.copyWith(
+          completedOccurrences:
+              current.recurrenceConfig.completedOccurrences + 1,
+        );
+        final nextTask = TodoItem(
+          id: _uuid.v4(),
+          title: current.title,
+          notes: current.notes,
+          listId: current.listId,
+          isImportant: current.isImportant,
+          inMyDay: _isSameDay(nextDate, DateTime.now()),
+          dueDate: nextDate,
+          reminderAt: current.reminderAt != null && current.dueDate != null
+              ? nextDate.subtract(
+                  current.dueDate!.difference(current.reminderAt!),
+                )
+              : null,
+          priority: current.priority,
+          recurrence: current.recurrence,
+          recurrenceConfig: nextRecurrence,
+          estimatedMinutes: current.estimatedMinutes,
+          subTasks: current.subTasks
+              .map((s) => SubTask(id: _uuid.v4(), title: s.title))
+              .toList(),
+          createdAt: DateTime.now(),
+        );
+        _todos.insert(0, nextTask);
+      }
+    }
+
+    _refreshSmartReminders();
     notifyListeners();
     await _persistTodos();
   }
@@ -909,15 +1027,31 @@ class AuraProvider extends ChangeNotifier {
       final now = DateTime.now();
       final minuteKey =
           '${now.year}-${now.month}-${now.day}-${now.hour}:${now.minute}';
-      if (_lastTriggeredAlarmMinuteKey == minuteKey) return;
-      for (final alarm in _alarms) {
-        if (!alarm.enabled) continue;
-        final matchesDay =
-            alarm.weekdays.isEmpty || alarm.weekdays.contains(now.weekday);
-        if (matchesDay && alarm.hour == now.hour && alarm.minute == now.minute) {
-          _lastTriggeredAlarmMinuteKey = minuteKey;
-          triggerAlarm(alarm);
-          break;
+      if (_lastTriggeredAlarmMinuteKey != minuteKey) {
+        for (final alarm in _alarms) {
+          if (!alarm.enabled) continue;
+          final matchesDay =
+              alarm.weekdays.isEmpty || alarm.weekdays.contains(now.weekday);
+          if (matchesDay &&
+              alarm.hour == now.hour &&
+              alarm.minute == now.minute) {
+            _lastTriggeredAlarmMinuteKey = minuteKey;
+            triggerAlarm(alarm);
+            break;
+          }
+        }
+      }
+      // Dispatch any newly due cross-platform reminders (honoring Quiet Hours)
+      for (final rem in _reminders) {
+        if (rem.isDueNow && !_dispatchedReminderIds.contains(rem.id)) {
+          _dispatchedReminderIds.add(rem.id);
+          unawaited(
+            ReminderService.notifyOsIfAllowed(
+              reminder: rem,
+              quietHours: _quietHours,
+            ),
+          );
+          notifyListeners();
         }
       }
     });
@@ -1223,7 +1357,7 @@ class AuraProvider extends ChangeNotifier {
     });
   }
 
-  Future<String?> signInWithGmail() async {
+  Future<GoogleAuthResult> signInWithGmailDetailed() async {
     _isCloudSyncing = true;
     _cloudSyncStatus = 'Waiting for Google sign-in...';
     notifyListeners();
@@ -1233,20 +1367,20 @@ class AuraProvider extends ChangeNotifier {
         clientId: _oauth.googleClientId,
       );
 
-      if (result.profile == null) {
-        _cloudSyncStatus = result.launchedExternalFlow
-            ? 'Opened browser for Google sign-in'
-            : (result.errorMessage ?? 'Google sign-in failed');
+      if (!result.isSuccess) {
+        _cloudSyncStatus = result.friendlyMessage ?? 'Google sign-in not completed';
         notifyListeners();
-        return result.errorMessage;
+        return result;
       }
 
       _userProfile = result.profile!;
+      _googleVerification = result.verification;
       _hasCompletedWelcome = true;
+      _onboardingProgress = _onboardingProgress.copyWith(completed: true);
       await _storage.setOnboardingDone(true);
+      await _storage.saveOnboardingProgress(_onboardingProgress.toJson());
       await _storage.saveUserProfile(_userProfile.toJson());
 
-      // Auto-personalize Morning Voice Briefing greeting name from Gmail profile
       if (_briefingConfig.greetingName == 'there' &&
           _userProfile.firstName.isNotEmpty) {
         _briefingConfig = _briefingConfig.copyWith(
@@ -1255,7 +1389,6 @@ class AuraProvider extends ChangeNotifier {
         await _storage.saveBriefing(_briefingConfig.toJson());
       }
 
-      // Also link Google Calendar & Tasks automatically with the same sign-in!
       _oauth = _oauth.copyWith(
         demoMode: false,
         googleConnected: true,
@@ -1266,14 +1399,221 @@ class AuraProvider extends ChangeNotifier {
 
       notifyListeners();
 
-      // Pull & merge cloud data across devices, plus sync Google Calendar
       await syncCloudNow(silent: false);
       unawaited(syncCalendars());
-      return null;
+      return result;
     } finally {
       _isCloudSyncing = false;
       notifyListeners();
     }
+  }
+
+  Future<String?> signInWithGmail() async {
+    final result = await signInWithGmailDetailed();
+    return result.isSuccess ? null : result.friendlyMessage;
+  }
+
+  Future<GoogleAccessVerification?> verifyGoogleConnectionNow() async {
+    final token = _userProfile.accessToken.isNotEmpty
+        ? _userProfile.accessToken
+        : _oauth.googleAccessToken;
+    if (token.isEmpty) return null;
+    final v = await GoogleCloudSyncService.verifyGoogleAccess(token);
+    _googleVerification = v;
+    notifyListeners();
+    return v;
+  }
+
+  // --- 8-Step Resumable First-Run Onboarding ---
+
+  Future<void> updateOnboardingProgress(OnboardingProgress next) async {
+    _onboardingProgress = next;
+    if (next.completed) {
+      _hasCompletedWelcome = true;
+      await _storage.setOnboardingDone(true);
+    }
+    notifyListeners();
+    await _storage.saveOnboardingProgress(_onboardingProgress.toJson());
+  }
+
+  Future<void> reopenOnboardingWizard() async {
+    _hasCompletedWelcome = false;
+    _onboardingProgress = _onboardingProgress.copyWith(completed: false);
+    notifyListeners();
+    await _storage.setOnboardingDone(false);
+    await _storage.saveOnboardingProgress(_onboardingProgress.toJson());
+  }
+
+  // --- Calendar Wizard: ICS Import & Calendar Colors ---
+
+  Future<int> importIcsCalendar(String icsText) async {
+    final parsed = IcsImportService.parseIcs(icsText);
+    if (parsed.isEmpty) return 0;
+    _events.addAll(parsed);
+    _refreshSmartReminders();
+    notifyListeners();
+    await _persistEvents();
+    return parsed.length;
+  }
+
+  Future<void> updateCalendarColors(CalendarColorPrefs colors) async {
+    _calendarColors = colors;
+    notifyListeners();
+    await _storage.saveCalendarColors(_calendarColors.toJson());
+  }
+
+  // --- Cross-Platform Reminder System & Quiet Hours ---
+
+  void _refreshSmartReminders() {
+    _reminders = ReminderService.syncSmartReminders(
+      existing: _reminders,
+      todos: _todos,
+      events: _events,
+      habits: _habits,
+      alarms: _alarms,
+      quietHours: _quietHours,
+    );
+  }
+
+  Future<void> addCustomReminder({
+    required String title,
+    String body = '',
+    required ReminderType type,
+    required DateTime scheduledAt,
+  }) async {
+    final adjusted = ReminderService.smartScheduleTime(
+      proposed: scheduledAt,
+      type: type,
+      quietHours: _quietHours,
+    );
+    _reminders.add(
+      ReminderItem(
+        id: _uuid.v4(),
+        title: title.trim(),
+        body: body.trim(),
+        type: type,
+        scheduledAt: adjusted,
+      ),
+    );
+    _reminders.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+    notifyListeners();
+    await _storage.saveReminders(_reminders.map((r) => r.toJson()).toList());
+  }
+
+  Future<void> snoozeReminder(String id, Duration duration) async {
+    final idx = _reminders.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    final rem = _reminders[idx];
+    final nextTime = ReminderService.smartScheduleTime(
+      proposed: DateTime.now().add(duration),
+      type: rem.type,
+      quietHours: _quietHours,
+    );
+    _reminders[idx] = rem.copyWith(
+      scheduledAt: nextTime,
+      snoozeCount: rem.snoozeCount + 1,
+    );
+    _dispatchedReminderIds.remove(id);
+    notifyListeners();
+    await _storage.saveReminders(_reminders.map((r) => r.toJson()).toList());
+  }
+
+  Future<void> completeReminder(String id) async {
+    final idx = _reminders.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    final rem = _reminders[idx];
+    _reminders[idx] = rem.copyWith(isCompleted: true);
+    if (rem.linkedEntityId != null) {
+      if (rem.linkedEntityId!.startsWith('task_')) {
+        await toggleTodoCompleted(rem.linkedEntityId!.substring(5));
+      } else if (rem.linkedEntityId!.startsWith('evt_')) {
+        await toggleCalendarEventCompleted(rem.linkedEntityId!.substring(4));
+      }
+    }
+    notifyListeners();
+    await _storage.saveReminders(_reminders.map((r) => r.toJson()).toList());
+  }
+
+  Future<void> dismissReminder(String id) async {
+    final idx = _reminders.indexWhere((r) => r.id == id);
+    if (idx == -1) return;
+    _reminders[idx] = _reminders[idx].copyWith(isDismissed: true);
+    notifyListeners();
+    await _storage.saveReminders(_reminders.map((r) => r.toJson()).toList());
+  }
+
+  Future<void> updateQuietHours(QuietHoursConfig config) async {
+    _quietHours = config;
+    _refreshSmartReminders();
+    notifyListeners();
+    await _storage.saveQuietHours(_quietHours.toJson());
+  }
+
+  // --- Multi-Provider AI Assistant ---
+
+  Future<void> updateAiSettings(AiSettings next) async {
+    _aiSettings = next;
+    notifyListeners();
+    await _storage.saveAiSettings(_aiSettings.toJson());
+  }
+
+  Future<AiAssistantResponse> runAiAction(
+    AiActionType action, {
+    String userInput = '',
+  }) async {
+    _isAiBusy = true;
+    notifyListeners();
+    try {
+      final resp = await AiAssistantService.runAction(
+        action: action,
+        userInput: userInput,
+        settings: _aiSettings,
+        todos: _todos,
+        events: _events,
+        habits: _habits,
+      );
+      _lastAiResponse = resp;
+      _aiSettings = _aiSettings.copyWith(
+        totalRequests: _aiSettings.totalRequests + 1,
+        estimatedTokensUsed:
+            _aiSettings.estimatedTokensUsed + resp.estimatedTokens,
+        lastUsedAt: DateTime.now(),
+      );
+      await _storage.saveAiSettings(_aiSettings.toJson());
+      return resp;
+    } finally {
+      _isAiBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<int> applyAiSuggestedTasks(List<AiSuggestedTask> suggested) async {
+    int count = 0;
+    final now = DateTime.now();
+    for (final s in suggested) {
+      await addFullTodo(
+        title: s.title,
+        priority: s.priority,
+        dueDate: DateTime(now.year, now.month, now.day, 10, 0)
+            .add(Duration(days: s.daysFromNow)),
+        recurrenceConfig: s.recurrence,
+        stepTitles: s.subtasks,
+        inMyDay: s.daysFromNow == 0,
+      );
+      count++;
+    }
+    return count;
+  }
+
+  // --- GitHub Releases Auto-Update Checker ---
+
+  Future<AppUpdateInfo?> checkForAppUpdates() async {
+    final info = await UpdateService.checkForUpdate();
+    if (info != null) {
+      _availableUpdate = info;
+      notifyListeners();
+    }
+    return info;
   }
 
   Future<bool> syncCloudNow({bool silent = false}) async {

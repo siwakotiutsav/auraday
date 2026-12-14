@@ -13,6 +13,11 @@ class StorageService {
   static const _kPrefs = 'auraday_prefs_v1';
   static const _kUserProfile = 'auraday_user_profile_v1';
   static const _kOnboardingDone = 'auraday_onboarding_done_v1';
+  static const _kOnboardingProgress = 'auraday_onboarding_progress_v2';
+  static const _kReminders = 'auraday_reminders_v2';
+  static const _kQuietHours = 'auraday_quiet_hours_v2';
+  static const _kAiSettings = 'auraday_ai_settings_v2';
+  static const _kCalendarColors = 'auraday_calendar_colors_v2';
 
   SharedPreferences? _prefs;
 
@@ -96,4 +101,29 @@ class StorageService {
     final p = await _instance();
     return p.getBool(_kOnboardingDone) ?? false;
   }
+
+  Future<void> saveOnboardingProgress(Map<String, dynamic> data) =>
+      saveJson(_kOnboardingProgress, data);
+  Future<Map<String, dynamic>?> loadOnboardingProgress() async =>
+      (await loadJson(_kOnboardingProgress)) as Map<String, dynamic>?;
+
+  Future<void> saveReminders(List<Map<String, dynamic>> data) =>
+      saveJson(_kReminders, data);
+  Future<List<dynamic>?> loadReminders() async =>
+      (await loadJson(_kReminders)) as List<dynamic>?;
+
+  Future<void> saveQuietHours(Map<String, dynamic> data) =>
+      saveJson(_kQuietHours, data);
+  Future<Map<String, dynamic>?> loadQuietHours() async =>
+      (await loadJson(_kQuietHours)) as Map<String, dynamic>?;
+
+  Future<void> saveAiSettings(Map<String, dynamic> data) =>
+      saveJson(_kAiSettings, data);
+  Future<Map<String, dynamic>?> loadAiSettings() async =>
+      (await loadJson(_kAiSettings)) as Map<String, dynamic>?;
+
+  Future<void> saveCalendarColors(Map<String, dynamic> data) =>
+      saveJson(_kCalendarColors, data);
+  Future<Map<String, dynamic>?> loadCalendarColors() async =>
+      (await loadJson(_kCalendarColors)) as Map<String, dynamic>?;
 }

@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/shared_widgets.dart';
+import 'calendar_wizard_screen.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -326,6 +327,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ],
                 ),
               ),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const CalendarWizardScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                label: const Text('Wizard'),
+              ),
+              const SizedBox(width: 8),
               FilledButton.tonalIcon(
                 onPressed: provider.isSyncingCalendar
                     ? null

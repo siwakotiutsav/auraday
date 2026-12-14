@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../config/app_config.dart';
 import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
+import '../widgets/google_setup_dialog.dart';
 
 class SettingsSyncScreen extends StatefulWidget {
   const SettingsSyncScreen({super.key});
@@ -264,23 +267,8 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   Row(
                     children: [
                       FilledButton.icon(
-                        onPressed: oauth.googleClientId.trim().isEmpty
-                            ? null
-                            : () async {
-                                final ok =
-                                    await provider.connectGoogleAccount();
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        ok
-                                            ? 'Google Calendar & Tasks connected!'
-                                            : 'Opened Google OAuth flow (check browser)',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
+                        onPressed: () =>
+                            handleGoogleSignInWithFriendlyPrompt(context),
                         icon: const Icon(Icons.login_rounded, size: 18),
                         label: const Text('Sign in with Google'),
                       ),
@@ -374,19 +362,51 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
           const SizedBox(height: 20),
 
           Card(
-            child: ListTile(
-              leading: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  'assets/icon/auraday_icon.png',
-                  width: 44,
-                  height: 44,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/icon/auraday_icon.png',
+                      width: 44,
+                      height: 44,
+                    ),
+                  ),
+                  title: const Text('AuraDay v${AppConfig.appVersion}'),
+                  subtitle: Text(
+                    provider.availableUpdate?.hasUpdate == true
+                        ? 'Update available: v${provider.availableUpdate!.latestVersion}'
+                        : 'Cross-platform · GNU GPL v3.0 · Automatic updates enabled',
+                  ),
+                  trailing: FilledButton.tonal(
+                    onPressed: () async {
+                      final info = await provider.checkForAppUpdates();
+                      if (!context.mounted) return;
+                      if (info != null && info.hasUpdate) {
+                        await launchUrl(
+                          Uri.parse(info.releaseUrl),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('AuraDay is up to date!'),
+                          ),
+                        );
+                      }
+                    },
+                    child: const Text('Check Updates'),
+                  ),
                 ),
-              ),
-              title: const Text('AuraDay v1.1.1'),
-              subtitle: const Text(
-                'Cross-platform for Android · iOS · Windows · macOS · Ubuntu Linux',
-              ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.auto_fix_high_rounded),
+                  title: const Text('Re-run 8-Step Setup Wizard'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: provider.reopenOnboardingWizard,
+                ),
+              ],
             ),
           ),
         ],
