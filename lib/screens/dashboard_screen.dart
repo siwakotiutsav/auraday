@@ -430,6 +430,11 @@ class DashboardScreen extends StatelessWidget {
                               ?.copyWith(color: aura.primaryAccent),
                         ),
                         IconButton(
+                          icon: const Icon(Icons.volume_up_rounded),
+                          tooltip: 'Read weather summary (${provider.activeVoiceProfile.name})',
+                          onPressed: provider.speakWeatherSummary,
+                        ),
+                        IconButton(
                           icon: provider.isLoadingWeather
                               ? const SizedBox(
                                   width: 18,

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/alarm_ring_overlay.dart';
+import '../widgets/voice_command_sheet.dart';
 import 'ai_assistant_screen.dart';
 import 'alarm_briefing_screen.dart';
 import 'calendar_screen.dart';
@@ -169,6 +170,22 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
           ),
+
+        // Floating Unified Voice Assistant Mic Button (accessible from any tab)
+        Positioned(
+          left: wide ? 92 : 16,
+          bottom: wide ? 22 : 84,
+          child: Semantics(
+            button: true,
+            label: 'Open AuraDay Voice Assistant',
+            child: FloatingActionButton.small(
+              heroTag: 'global_voice_assistant_fab',
+              tooltip: 'Voice Assistant (${provider.activeVoiceProfile.name})',
+              onPressed: () => showVoiceAssistantSheet(context),
+              child: const Icon(Icons.mic_rounded),
+            ),
+          ),
+        ),
 
         // Full-Screen Smart Wake-Up Alarm Overlay
         if (provider.ringingAlarm != null)

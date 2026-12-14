@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
+import 'voice_studio_screen.dart';
 
 class AlarmBriefingScreen extends StatefulWidget {
   const AlarmBriefingScreen({super.key});
@@ -324,9 +325,22 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
 
           const SizedBox(height: 20),
 
-          Text(
-            'Morning Voice Briefing Studio',
-            style: Theme.of(context).textTheme.titleLarge,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Morning Voice Briefing Studio',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const VoiceStudioScreen()),
+                ),
+                icon: const Icon(Icons.record_voice_over_rounded, size: 18),
+                label: Text('Voice: ${provider.activeVoiceProfile.name}'),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           Card(

@@ -7,6 +7,7 @@ import 'package:auraday/services/ics_import_service.dart';
 import 'package:auraday/services/natural_language_parser.dart';
 import 'package:auraday/services/reminder_service.dart';
 import 'package:auraday/services/voice_briefing_service.dart';
+import 'package:auraday/services/voice_command_engine.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
 import 'package:auraday/theme/aura_theme.dart';
@@ -250,6 +251,150 @@ END:VCALENDAR''';
     });
   });
 
+  group('Natural Voice Profiles, Voice Commands & Privacy Modes', () {
+    test('defines Sita (default), Rabina, Utsav, and Ram profiles & cache keys', () {
+      expect(AuraVoiceProfile.builtInProfiles.length, 4);
+      expect(const VoiceSystemSettings().activeProfile.id, 'sita');
+      expect(AuraVoiceProfile.byId('rabina').name, 'Rabina');
+      expect(AuraVoiceProfile.byId('utsav').name, 'Utsav');
+      expect(AuraVoiceProfile.byId('ram').name, 'Ram');
+
+      final k1 = VoiceBriefingService.computeCacheKey(
+        engine: 'kokoro',
+        profileId: 'sita',
+        speed: 1.0,
+        text: 'Good morning',
+      );
+      final k2 = VoiceBriefingService.computeCacheKey(
+        engine: 'kokoro',
+        profileId: 'utsav',
+        speed: 1.0,
+        text: 'Good morning',
+      );
+      expect(k1, isNot(equals(k2)));
+      expect(
+        VoiceBriefingService.sanitizeForSpeech('### **Plan** • Item 1'),
+        'Plan . Item 1',
+      );
+    });
+
+    test('parses and executes all core spoken assistant commands', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // 1. Create task tomorrow
+      final r1 = await provider.executeVoiceCommand(
+        'Create a task to finish my physics report tomorrow.',
+        speakConfirmation: false,
+      );
+      expect(r1.succeeded, isTrue);
+      expect(r1.command.intent, VoiceIntentType.createTask);
+      expect(
+        provider.todos.any((t) => t.title.toLowerCase().contains('physics report')),
+        isTrue,
+      );
+
+      // 2. Create reminder
+      final r2 = await provider.executeVoiceCommand(
+        'Remind me to call Rabina at 6 PM.',
+        speakConfirmation: false,
+      );
+      expect(r2.succeeded, isTrue);
+      expect(r2.command.intent, VoiceIntentType.createReminder);
+
+      // 3. Complete task
+      await provider.addFullTodo(title: 'Grocery shopping');
+      final r3 = await provider.executeVoiceCommand(
+        'Mark grocery shopping complete.',
+        speakConfirmation: false,
+      );
+      expect(r3.succeeded, isTrue);
+      expect(
+        provider.todos.firstWhere((t) => t.title == 'Grocery shopping').isCompleted,
+        isTrue,
+      );
+
+      // 4. Recurring task via voice
+      final r4 = await provider.executeVoiceCommand(
+        'Add a study session every weekday at 7 PM.',
+        speakConfirmation: false,
+      );
+      expect(r4.succeeded, isTrue);
+      expect(r4.command.recurrence.frequency, RecurrenceFrequency.weekdays);
+
+      // 5. Move calendar event
+      final r5 = await provider.executeVoiceCommand(
+        'Move my dentist appointment to Friday.',
+        speakConfirmation: false,
+      );
+      expect(r5.succeeded, isTrue);
+      expect(r5.command.intent, VoiceIntentType.moveCalendarEvent);
+
+      // 6. Create, pause & resume habit via voice
+      final r6 = await provider.executeVoiceCommand(
+        'Create a habit for walking 30 minutes daily.',
+        speakConfirmation: false,
+      );
+      expect(r6.succeeded, isTrue);
+      final rPause = await provider.executeVoiceCommand(
+        'Pause habit walking',
+        speakConfirmation: false,
+      );
+      expect(rPause.succeeded, isTrue);
+      expect(
+        provider.habits
+            .firstWhere((h) => h.title.toLowerCase().contains('walking'))
+            .isPaused,
+        isTrue,
+      );
+      final rResume = await provider.executeVoiceCommand(
+        'Resume habit walking',
+        speakConfirmation: false,
+      );
+      expect(rResume.succeeded, isTrue);
+      expect(
+        provider.habits
+            .firstWhere((h) => h.title.toLowerCase().contains('walking'))
+            .isPaused,
+        isFalse,
+      );
+
+      // 7. Queries & AI Planning
+      final rToday = await provider.executeVoiceCommand(
+        'What meetings do I have today?',
+        speakConfirmation: false,
+      );
+      expect(rToday.succeeded, isTrue);
+
+      final rOverdue = await provider.executeVoiceCommand(
+        'How many tasks are overdue?',
+        speakConfirmation: false,
+      );
+      expect(rOverdue.succeeded, isTrue);
+
+      final rPlan = await provider.executeVoiceCommand(
+        'Plan my week.',
+        speakConfirmation: false,
+      );
+      expect(rPlan.succeeded, isTrue);
+      expect(rPlan.confirmationSpeech, contains('Weekly Focus Plan'));
+
+      // 8. Local Only Privacy Mode blocks cloud LLM calls cleanly
+      await provider.updateVoiceSettings(
+        provider.voiceSettings.copyWith(
+          privacyMode: ExecutionPrivacyMode.localOnly,
+        ),
+      );
+      final aiLocal = await provider.runAiAction(
+        AiActionType.suggestPriorities,
+        speakResponse: false,
+      );
+      expect(aiLocal.providerUsed, contains('Local Only'));
+
+      provider.dispose();
+    });
+  });
+
   group('AuraDay End-to-End Widget Tests', () {
     testWidgets('walks through 8-step First-Run Setup Wizard and enters app', (
       WidgetTester tester,
@@ -328,13 +473,35 @@ END:VCALENDAR''';
       await tester.tap(find.text('Snooze 5 min'));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // 5. AI Assistant + AI Settings
+      // 5. AI Assistant + AI Voice Controls + AI Settings
       await tester.tap(find.text('AI').last);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('AuraDay AI Assistant'), findsOneWidget);
+      expect(find.text('Voice: Sita'), findsOneWidget);
+
+      // Open Voice & Privacy Studio and switch profile to Rabina
+      await tester.tap(find.text('Voice: Sita'));
+      await tester.pumpAndSettle();
+      expect(find.text('AuraDay Voice & Privacy Studio'), findsOneWidget);
+      expect(find.text('Sita'), findsOneWidget);
+      expect(find.text('Rabina'), findsOneWidget);
+      await tester.dragFrom(const Offset(400, 450), const Offset(0, -320));
+      await tester.pumpAndSettle();
+      expect(find.text('Utsav'), findsOneWidget);
+      expect(find.text('Ram'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('AI Settings'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('AI Provider & Model Settings'), findsOneWidget);
+
+      // Open Global Voice Assistant Sheet via floating mic button
+      await tester.tap(find.byTooltip('Voice Assistant (Sita)'));
+      await tester.pumpAndSettle();
+      expect(find.text('AuraDay Voice Assistant'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
 
       // 6. Focus & Habits
       await tester.tap(find.text('Focus').last);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 import '../config/app_config.dart';
@@ -8,10 +9,12 @@ import '../services/calendar_sync_service.dart';
 import '../services/google_cloud_sync_service.dart';
 import '../services/ics_import_service.dart';
 import '../services/natural_language_parser.dart';
+import '../services/platform_audio_player.dart';
 import '../services/reminder_service.dart';
 import '../services/storage_service.dart';
 import '../services/update_service.dart';
 import '../services/voice_briefing_service.dart';
+import '../services/voice_command_engine.dart';
 import '../services/weather_service.dart';
 import '../theme/aura_theme.dart';
 
@@ -74,6 +77,11 @@ class AuraProvider extends ChangeNotifier {
   AiAssistantResponse? _lastAiResponse;
   final Set<String> _dispatchedReminderIds = {};
 
+  // v2.1: Unified Natural Voice System, Voice Profiles & Voice Commands
+  VoiceSystemSettings _voiceSettings = const VoiceSystemSettings();
+  VoiceCommandOutcome? _lastVoiceCommandOutcome;
+  bool _isListeningForVoice = false;
+
   // Live Alarm ringing state
   AlarmModel? _ringingAlarm;
   String? _lastTriggeredAlarmMinuteKey;
@@ -122,6 +130,12 @@ class AuraProvider extends ChangeNotifier {
   AppUpdateInfo? get availableUpdate => _availableUpdate;
   bool get isAiBusy => _isAiBusy;
   AiAssistantResponse? get lastAiResponse => _lastAiResponse;
+
+  VoiceSystemSettings get voiceSettings => _voiceSettings;
+  AuraVoiceProfile get activeVoiceProfile => _voiceSettings.activeProfile;
+  VoiceCommandOutcome? get lastVoiceCommandOutcome => _lastVoiceCommandOutcome;
+  bool get isListeningForVoice => _isListeningForVoice;
+  String get lastVoiceEngineUsed => voiceService.lastEngineUsed;
 
   FocusPhase get focusPhase => _focusPhase;
   int get focusDurationSeconds => _focusDurationSeconds;
@@ -340,6 +354,11 @@ class AuraProvider extends ChangeNotifier {
     final savedCalColors = await _storage.loadCalendarColors();
     if (savedCalColors != null) {
       _calendarColors = CalendarColorPrefs.fromJson(savedCalColors);
+    }
+
+    final savedVoice = await _storage.loadVoiceSettings();
+    if (savedVoice != null) {
+      _voiceSettings = VoiceSystemSettings.fromJson(savedVoice);
     }
 
     final savedReminders = await _storage.loadReminders();
@@ -1085,13 +1104,436 @@ class AuraProvider extends ChangeNotifier {
       );
 
   Future<void> speakMorningBriefing() async {
-    await voiceService.speak(
-      script: currentBriefingScript,
-      config: _briefingConfig,
+    await voiceService.speakUnified(
+      text: currentBriefingScript,
+      settings: _voiceSettings,
     );
   }
 
   Future<void> stopMorningBriefing() => voiceService.stop();
+
+  // --- Unified Assistant Voice System (Sita / Rabina / Utsav / Ram) ---
+
+  Future<void> updateVoiceSettings(VoiceSystemSettings next) async {
+    _voiceSettings = next;
+    notifyListeners();
+    await _storage.saveVoiceSettings(_voiceSettings.toJson());
+    _scheduleCloudPush();
+  }
+
+  Future<void> selectVoiceProfile(String profileId) =>
+      updateVoiceSettings(_voiceSettings.copyWith(selectedProfileId: profileId));
+
+  Future<void> previewVoiceProfile(AuraVoiceProfile profile) =>
+      voiceService.speakUnified(
+        text: profile.previewSample,
+        settings: _voiceSettings,
+        overrideProfile: profile,
+      );
+
+  Future<void> speakText(String text) => voiceService.speakUnified(
+        text: text,
+        settings: _voiceSettings,
+      );
+
+  Future<void> replayLastSpoken() async {
+    if (voiceService.lastSpokenText.isEmpty) return;
+    await voiceService.speakUnified(
+      text: voiceService.lastSpokenText,
+      settings: _voiceSettings,
+    );
+  }
+
+  Future<void> speakWeatherSummary() async {
+    final unit = _useFahrenheit ? 'degrees Fahrenheit' : 'degrees Celsius';
+    final text =
+        'Weather update for ${_weather.city}: currently ${_weather.displayTemp(_useFahrenheit).round()} $unit '
+        'and ${_weather.condition.toLowerCase()}, with a high of ${_weather.displayHigh(_useFahrenheit).round()} '
+        'and a low of ${_weather.displayLow(_useFahrenheit).round()}. ${_weather.weatherAwareTip}';
+    await speakText(text);
+  }
+
+  Future<void> speakCalendarSummary(DateTime day) async {
+    final dayEvents = eventsForDay(day);
+    final label = DateFormat('EEEE, MMMM d').format(day);
+    if (dayEvents.isEmpty) {
+      await speakText('Your calendar is completely clear on $label.');
+      return;
+    }
+    final summary = dayEvents
+        .take(5)
+        .map((e) => '${e.title} at ${DateFormat('h:mm a').format(e.startTime)}')
+        .join(', ');
+    await speakText(
+      'You have ${dayEvents.length} ${dayEvents.length == 1 ? 'event' : 'events'} on $label: $summary.',
+    );
+  }
+
+  Future<void> speakReminder(ReminderItem reminder) => speakText(
+        '${reminder.type.label} reminder: ${reminder.title}. ${reminder.body}',
+      );
+
+  Future<int> clearVoiceCache() => clearVoiceAudioCache();
+  Future<int> voiceCacheFileCount() => getVoiceAudioCacheCount();
+
+  // --- Habits Pause / Resume & Calendar Edit / Delete ---
+
+  Future<void> setHabitPaused(String habitId, bool paused) async {
+    final idx = _habits.indexWhere((h) => h.id == habitId);
+    if (idx == -1) return;
+    _habits[idx] = _habits[idx].copyWith(isPaused: paused);
+    notifyListeners();
+    await _storage.saveHabits(_habits.map((h) => h.toJson()).toList());
+    _scheduleCloudPush();
+  }
+
+  Future<void> moveCalendarEvent(String eventId, DateTime newStart) async {
+    final idx = _events.indexWhere((e) => e.id == eventId);
+    if (idx == -1) return;
+    final evt = _events[idx];
+    final duration = evt.endTime.difference(evt.startTime);
+    _events[idx] = evt.copyWith(
+      startTime: newStart,
+      endTime: newStart.add(duration),
+    );
+    _refreshSmartReminders();
+    notifyListeners();
+    await _persistEvents();
+  }
+
+  Future<void> deleteCalendarEvent(String eventId) async {
+    _events.removeWhere((e) => e.id == eventId);
+    _refreshSmartReminders();
+    notifyListeners();
+    await _persistEvents();
+  }
+
+  // --- Voice Assistant Command Pipeline (STT -> Intent -> Execute -> Confirm) ---
+
+  Future<String?> listenWithMicrophone({int timeoutSeconds = 6}) async {
+    _isListeningForVoice = true;
+    notifyListeners();
+    try {
+      return await captureLocalSpeechToText(timeoutSeconds: timeoutSeconds);
+    } finally {
+      _isListeningForVoice = false;
+      notifyListeners();
+    }
+  }
+
+  Future<VoiceCommandOutcome> executeVoiceCommand(
+    String rawSpokenText, {
+    bool speakConfirmation = true,
+  }) async {
+    final cmd = VoiceCommandParser.parse(rawSpokenText);
+    String speech = '';
+    bool ok = true;
+
+    switch (cmd.intent) {
+      case VoiceIntentType.createTask:
+        final created = await addFullTodo(
+          title: cmd.targetTitle.isEmpty ? rawSpokenText : cmd.targetTitle,
+          dueDate: cmd.targetDate,
+          priority: cmd.priority ?? TaskPriority.medium,
+          recurrenceConfig: cmd.recurrence,
+          inMyDay: cmd.targetDate == null ||
+              _isSameDay(cmd.targetDate!, DateTime.now()),
+        );
+        final dueDesc = created.dueDate != null
+            ? ' for ${DateFormat('EEEE, MMM d at h:mm a').format(created.dueDate!)}'
+            : '';
+        final recDesc = created.isRecurring
+            ? ', repeating ${created.recurrenceSummary.toLowerCase()}'
+            : '';
+        speech = 'Got it. I created the task ${created.title}$dueDesc$recDesc.';
+
+      case VoiceIntentType.completeTask:
+        final match = _findMatchingTodo(cmd.targetTitle);
+        if (match != null) {
+          if (!match.isCompleted) await toggleTodoCompleted(match.id);
+          speech = 'Done! I marked ${match.title} as complete.';
+        } else {
+          ok = false;
+          speech =
+              'I could not find an open task matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.deleteTask:
+        final match = _findMatchingTodo(cmd.targetTitle);
+        if (match != null) {
+          await deleteTodo(match.id);
+          speech = 'Deleted task ${match.title}.';
+        } else {
+          ok = false;
+          speech = 'I could not find a task matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.rescheduleTask:
+        final match = _findMatchingTodo(cmd.targetTitle);
+        if (match != null && cmd.targetDate != null) {
+          await updateTodo(match.copyWith(dueDate: cmd.targetDate));
+          speech =
+              'Rescheduled ${match.title} to ${DateFormat('EEEE, MMM d').format(cmd.targetDate!)}.';
+        } else {
+          ok = false;
+          speech = 'I could not reschedule ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.prioritizeTask:
+        final match = _findMatchingTodo(cmd.targetTitle);
+        if (match != null && cmd.priority != null) {
+          await updateTodo(
+            match.copyWith(
+              priority: cmd.priority,
+              isImportant: cmd.priority == TaskPriority.urgent ||
+                  cmd.priority == TaskPriority.high,
+            ),
+          );
+          speech =
+              'Updated ${match.title} to ${cmd.priority!.label} priority.';
+        } else {
+          ok = false;
+          speech = 'I could not find a task matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.queryOverdueTasks:
+        final now = DateTime.now();
+        final overdue = _todos
+            .where((t) =>
+                !t.isCompleted &&
+                t.dueDate != null &&
+                t.dueDate!.isBefore(now))
+            .toList();
+        speech = overdue.isEmpty
+            ? 'Great news! You have zero overdue tasks right now.'
+            : 'You have ${overdue.length} overdue ${overdue.length == 1 ? 'task' : 'tasks'}, starting with ${overdue.first.title}.';
+
+      case VoiceIntentType.createCalendarEvent:
+        final start = cmd.targetDate ?? DateTime.now().add(const Duration(hours: 2));
+        await addCalendarEvent(
+          title: cmd.targetTitle.isEmpty ? 'Scheduled Event' : cmd.targetTitle,
+          startTime: start,
+          endTime: start.add(const Duration(hours: 1)),
+        );
+        speech =
+            'Scheduled ${cmd.targetTitle} on ${DateFormat('EEEE, MMM d at h:mm a').format(start)}.';
+
+      case VoiceIntentType.moveCalendarEvent:
+        final evt = _findMatchingEvent(cmd.targetTitle);
+        if (evt != null && cmd.targetDate != null) {
+          final target = DateTime(
+            cmd.targetDate!.year,
+            cmd.targetDate!.month,
+            cmd.targetDate!.day,
+            evt.startTime.hour,
+            evt.startTime.minute,
+          );
+          await moveCalendarEvent(evt.id, target);
+          speech =
+              'Moved ${evt.title} to ${DateFormat('EEEE, MMM d at h:mm a').format(target)}.';
+        } else {
+          ok = false;
+          speech =
+              'I could not find a calendar event matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.deleteCalendarEvent:
+        final evt = _findMatchingEvent(cmd.targetTitle);
+        if (evt != null) {
+          await deleteCalendarEvent(evt.id);
+          speech = 'Removed ${evt.title} from your calendar.';
+        } else {
+          ok = false;
+          speech = 'I could not find a calendar event matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.viewScheduleToday:
+        final list = todayEvents;
+        if (list.isEmpty) {
+          speech = 'You have no meetings or events scheduled for today.';
+        } else {
+          final items = list
+              .take(4)
+              .map((e) => '${e.title} at ${DateFormat('h:mm a').format(e.startTime)}')
+              .join(', ');
+          speech = 'Today you have ${list.length} ${list.length == 1 ? 'event' : 'events'}: $items.';
+        }
+
+      case VoiceIntentType.viewScheduleTomorrow:
+        final tmr = DateTime.now().add(const Duration(days: 1));
+        final list = eventsForDay(tmr);
+        if (list.isEmpty) {
+          speech = 'Your calendar is clear tomorrow.';
+        } else {
+          final items = list
+              .take(4)
+              .map((e) => '${e.title} at ${DateFormat('h:mm a').format(e.startTime)}')
+              .join(', ');
+          speech = 'Tomorrow you have ${list.length} ${list.length == 1 ? 'event' : 'events'}: $items.';
+        }
+
+      case VoiceIntentType.createHabit:
+        final title = cmd.targetTitle.isEmpty ? 'Daily Habit' : cmd.targetTitle;
+        await addHabit(title, 'fitness');
+        speech = 'Created a new habit for $title.';
+
+      case VoiceIntentType.completeHabit:
+        final h = _findMatchingHabit(cmd.targetTitle);
+        if (h != null) {
+          if (!h.isDoneOn(DateTime.now())) await toggleHabitToday(h.id);
+          speech = 'Checked in on your ${h.title} habit! Keep the streak going.';
+        } else {
+          ok = false;
+          speech = 'I could not find a habit matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.pauseHabit:
+        final h = _findMatchingHabit(cmd.targetTitle);
+        if (h != null) {
+          await setHabitPaused(h.id, true);
+          speech = 'Paused your ${h.title} habit until you resume it.';
+        } else {
+          ok = false;
+          speech = 'I could not find a habit matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.resumeHabit:
+        final h = _findMatchingHabit(cmd.targetTitle);
+        if (h != null) {
+          await setHabitPaused(h.id, false);
+          speech = 'Resumed your ${h.title} habit.';
+        } else {
+          ok = false;
+          speech = 'I could not find a habit matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.viewHabitProgress:
+        final active = _habits.where((h) => !h.isPaused).toList();
+        final doneCount = active.where((h) => h.isDoneOn(DateTime.now())).length;
+        speech =
+            'You have completed $doneCount of ${active.length} active habits today, with a top streak of $topHabitStreak days.';
+
+      case VoiceIntentType.createReminder:
+        final when = cmd.targetDate ?? DateTime.now().add(const Duration(hours: 1));
+        await addCustomReminder(
+          title: cmd.targetTitle.isEmpty ? 'Reminder' : cmd.targetTitle,
+          type: ReminderType.task,
+          scheduledAt: when,
+        );
+        speech =
+            'I will remind you to ${cmd.targetTitle} at ${DateFormat('h:mm a').format(when)}.';
+
+      case VoiceIntentType.deleteReminder:
+        final matches = _reminders.where(
+          (r) => r.title.toLowerCase().contains(cmd.targetTitle.toLowerCase()),
+        );
+        if (matches.isNotEmpty) {
+          await dismissReminder(matches.first.id);
+          speech = 'Removed reminder ${matches.first.title}.';
+        } else {
+          ok = false;
+          speech = 'I could not find a reminder matching ${cmd.targetTitle}.';
+        }
+
+      case VoiceIntentType.aiPlanWeek:
+        final r = await runAiAction(AiActionType.planMyWeek,
+            userInput: cmd.targetTitle, speakResponse: false);
+        speech = r.text;
+
+      case VoiceIntentType.aiPlanDay:
+        final r = await runAiAction(AiActionType.suggestPriorities,
+            userInput: 'Plan my day', speakResponse: false);
+        speech = r.text;
+
+      case VoiceIntentType.aiBreakProject:
+        final r = await runAiAction(AiActionType.breakProjectIntoTasks,
+            userInput: cmd.targetTitle, speakResponse: false);
+        speech = r.text;
+
+      case VoiceIntentType.aiStudySchedule:
+        final r = await runAiAction(AiActionType.generateStudySchedule,
+            userInput: cmd.targetTitle, speakResponse: false);
+        speech = r.text;
+
+      case VoiceIntentType.aiSuggestPriorities:
+        final r = await runAiAction(AiActionType.suggestPriorities,
+            speakResponse: false);
+        speech = r.text;
+
+      case VoiceIntentType.aiSummarizeTomorrow:
+        final r = await runAiAction(AiActionType.summarizeTomorrowsAgenda,
+            speakResponse: false);
+        speech = r.text;
+
+      case VoiceIntentType.readWeather:
+        final unit = _useFahrenheit ? 'degrees Fahrenheit' : 'degrees Celsius';
+        speech =
+            'In ${_weather.city}, it is ${_weather.displayTemp(_useFahrenheit).round()} $unit and ${_weather.condition.toLowerCase()}. ${_weather.weatherAwareTip}';
+
+      case VoiceIntentType.readMorningBriefing:
+        speech = currentBriefingScript;
+
+      case VoiceIntentType.unknown:
+        ok = false;
+        speech =
+            'I heard "$rawSpokenText". Try saying "Create a task", "Remind me to...", "What meetings do I have today?", or "Plan my week".';
+    }
+
+    final outcome = VoiceCommandOutcome(
+      command: cmd,
+      confirmationSpeech: speech,
+      succeeded: ok,
+    );
+    _lastVoiceCommandOutcome = outcome;
+    notifyListeners();
+
+    if (speakConfirmation) {
+      await speakText(speech);
+    }
+    return outcome;
+  }
+
+  TodoItem? _findMatchingTodo(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return null;
+    for (final t in _todos) {
+      if (t.title.toLowerCase().contains(q)) return t;
+    }
+    // Fuzzy word overlap fallback (e.g. "grocery shopping" -> "groceries")
+    final words = q.split(RegExp(r'\s+')).where((w) => w.length >= 4).toList();
+    for (final t in _todos) {
+      final tl = t.title.toLowerCase();
+      final listMatch = _lists
+          .where((l) => l.id == t.listId)
+          .any((l) => words.any((w) => l.name.toLowerCase().contains(w.substring(0, 4))));
+      if (words.any((w) => tl.contains(w.substring(0, 4))) || listMatch) {
+        return t;
+      }
+    }
+    return null;
+  }
+
+  CalendarEvent? _findMatchingEvent(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return null;
+    for (final e in _events) {
+      if (e.title.toLowerCase().contains(q)) return e;
+    }
+    final words = q.split(RegExp(r'\s+')).where((w) => w.length >= 4).toList();
+    for (final e in _events) {
+      if (words.any((w) => e.title.toLowerCase().contains(w))) return e;
+    }
+    return null;
+  }
+
+  HabitItem? _findMatchingHabit(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return null;
+    for (final h in _habits) {
+      if (h.title.toLowerCase().contains(q)) return h;
+    }
+    return null;
+  }
 
   Future<void> saveAlarm(AlarmModel alarm) async {
     final idx = _alarms.indexWhere((a) => a.id == alarm.id);
@@ -1560,6 +2002,7 @@ class AuraProvider extends ChangeNotifier {
   Future<AiAssistantResponse> runAiAction(
     AiActionType action, {
     String userInput = '',
+    bool speakResponse = true,
   }) async {
     _isAiBusy = true;
     notifyListeners();
@@ -1568,6 +2011,7 @@ class AuraProvider extends ChangeNotifier {
         action: action,
         userInput: userInput,
         settings: _aiSettings,
+        privacyMode: _voiceSettings.privacyMode,
         todos: _todos,
         events: _events,
         habits: _habits,
@@ -1580,6 +2024,11 @@ class AuraProvider extends ChangeNotifier {
         lastUsedAt: DateTime.now(),
       );
       await _storage.saveAiSettings(_aiSettings.toJson());
+      if (speakResponse &&
+          _voiceSettings.aiVoiceEnabled &&
+          !_voiceSettings.aiMuted) {
+        unawaited(speakText(resp.text));
+      }
       return resp;
     } finally {
       _isAiBusy = false;

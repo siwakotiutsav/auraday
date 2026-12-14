@@ -212,6 +212,11 @@ class _RemindersScreenState extends State<RemindersScreen> {
                                 .format(rem.scheduledAt),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
+                          IconButton(
+                            icon: const Icon(Icons.volume_up_rounded, size: 18),
+                            tooltip: 'Read reminder aloud',
+                            onPressed: () => provider.speakReminder(rem),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 6),

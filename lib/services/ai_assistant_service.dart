@@ -255,10 +255,31 @@ class AiAssistantService {
     required AiActionType action,
     required String userInput,
     required AiSettings settings,
+    ExecutionPrivacyMode privacyMode = ExecutionPrivacyMode.hybrid,
     required List<TodoItem> todos,
     required List<CalendarEvent> events,
     required List<HabitItem> habits,
   }) async {
+    final localPlan = _buildSmartLocalResponse(
+      action: action,
+      userInput: userInput,
+      todos: todos,
+      events: events,
+      habits: habits,
+    );
+
+    // Enforce Local Only privacy mode: never send data to cloud LLM providers.
+    if (privacyMode == ExecutionPrivacyMode.localOnly &&
+        settings.provider != AiProviderType.ollama) {
+      return AiAssistantResponse(
+        text: localPlan.text,
+        suggestedTasks: localPlan.suggestedTasks,
+        providerUsed: 'Local Only Mode (Offline Smart Planner)',
+        estimatedTokens: 0,
+        usedOfflineFallback: true,
+      );
+    }
+
     final apiKey = settings.activeApiKey.isNotEmpty
         ? settings.activeApiKey
         : (settings.provider == AiProviderType.gemini
@@ -267,14 +288,6 @@ class AiAssistantService {
 
     final canCallRemote =
         !settings.provider.requiresApiKey || apiKey.trim().isNotEmpty;
-
-    final localPlan = _buildSmartLocalResponse(
-      action: action,
-      userInput: userInput,
-      todos: todos,
-      events: events,
-      habits: habits,
-    );
 
     if (!canCallRemote) {
       return localPlan;

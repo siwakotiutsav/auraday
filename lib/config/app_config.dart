@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 /// Platform-aware compile-time OAuth & app configuration injected via
 /// `--dart-define` in GitHub Actions or local builds.
 class AppConfig {
-  static const String appVersion = '2.0.0';
+  static const String appVersion = '2.1.0';
   static const String githubRepo = 'siwakotiutsav/auraday';
 
   static const String googleClientId = String.fromEnvironment(

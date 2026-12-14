@@ -7,6 +7,7 @@ import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
 import '../widgets/google_setup_dialog.dart';
+import 'voice_studio_screen.dart';
 
 class SettingsSyncScreen extends StatefulWidget {
   const SettingsSyncScreen({super.key});
@@ -397,6 +398,22 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                       }
                     },
                     child: const Text('Check Updates'),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.record_voice_over_rounded),
+                  title: Text(
+                    'Voice & Privacy Studio (${provider.activeVoiceProfile.name})',
+                  ),
+                  subtitle: Text(
+                    '${provider.voiceSettings.preferredEngine.label} · ${provider.voiceSettings.privacyMode.label}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const VoiceStudioScreen(),
+                    ),
                   ),
                 ),
                 const Divider(height: 1),

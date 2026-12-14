@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'recurrence.dart';
 export 'recurrence.dart';
 export 'vnext_models.dart';
+export 'voice_models.dart';
 
 enum TaskPriority { low, medium, high, urgent }
 
@@ -674,13 +675,30 @@ class HabitItem {
   final String title;
   final String iconName;
   final List<String> completedDates; // yyyy-MM-dd
+  final bool isPaused;
 
   const HabitItem({
     required this.id,
     required this.title,
     required this.iconName,
     this.completedDates = const [],
+    this.isPaused = false,
   });
+
+  HabitItem copyWith({
+    String? id,
+    String? title,
+    String? iconName,
+    List<String>? completedDates,
+    bool? isPaused,
+  }) =>
+      HabitItem(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        iconName: iconName ?? this.iconName,
+        completedDates: completedDates ?? this.completedDates,
+        isPaused: isPaused ?? this.isPaused,
+      );
 
   bool isDoneOn(DateTime date) => completedDates.contains(_isoDay(date));
 
@@ -710,6 +728,7 @@ class HabitItem {
       title: title,
       iconName: iconName,
       completedDates: updated,
+      isPaused: isPaused,
     );
   }
 
@@ -721,6 +740,7 @@ class HabitItem {
         'title': title,
         'iconName': iconName,
         'completedDates': completedDates,
+        'isPaused': isPaused,
       };
 
   factory HabitItem.fromJson(Map<String, dynamic> json) => HabitItem(
@@ -729,6 +749,7 @@ class HabitItem {
         iconName: json['iconName'] as String? ?? 'bolt',
         completedDates: (json['completedDates'] as List<dynamic>? ?? [])
             .cast<String>(),
+        isPaused: json['isPaused'] as bool? ?? false,
       );
 }
 

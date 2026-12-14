@@ -322,14 +322,31 @@ class FocusHabitsScreen extends StatelessWidget {
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               Text(
-                                '🔥 $streak day streak',
+                                habit.isPaused
+                                    ? 'Paused · 🔥 $streak day streak'
+                                    : '🔥 $streak day streak',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],
                           ),
                         ),
+                        IconButton(
+                          tooltip: habit.isPaused ? 'Resume habit' : 'Pause habit',
+                          icon: Icon(
+                            habit.isPaused
+                                ? Icons.play_circle_outline_rounded
+                                : Icons.pause_circle_outline_rounded,
+                            size: 20,
+                          ),
+                          onPressed: () => provider.setHabitPaused(
+                            habit.id,
+                            !habit.isPaused,
+                          ),
+                        ),
                         FilledButton.tonal(
-                          onPressed: () => provider.toggleHabitToday(habit.id),
+                          onPressed: habit.isPaused
+                              ? null
+                              : () => provider.toggleHabitToday(habit.id),
                           child: Text(doneToday ? 'Done ✓' : 'Check In'),
                         ),
                         IconButton(

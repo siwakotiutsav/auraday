@@ -2,6 +2,15 @@
 
 All notable changes to **AuraDay** are documented here.
 
+## [2.1.0] - 2026-12-14
+### Added
+- **Natural Voice System (Kokoro TTS + Piper TTS + OS Neural Fallback):** Offline-first synthesis pipeline with SHA-256 WAV audio caching, speed & volume sliders, voice preview, and cross-platform playback (`docs/NATURAL_VOICE_SETUP.md`).
+- **AuraDay Voice Profiles:** Added **Sita** *(Female Warm, Default)*, **Rabina** *(Female Professional)*, **Utsav** *(Male Professional)*, and **Ram** *(Male Friendly)* with descriptions, preview buttons, and one-tap switching.
+- **Unified Assistant Voice:** Single voice engine now powers Morning Briefings, AI Assistant responses, Calendar announcements, Meeting/Task/Habit reminders, Weather summaries, and Notification readouts.
+- **Voice Assistant Actions (STT → Intent → Execute → Confirm):** Global floating microphone button & Voice Command Engine supporting Tasks, Calendar (move/create/delete/view), Habits (create/complete/pause/resume/progress), Reminders, and AI Planning with spoken confirmations.
+- **AI Voice Integration:** Text-only vs Voice-enabled AI mode toggle, Mute control, Listen/Replay buttons, and spoken AI prompts using the active AuraDay voice profile.
+- **Privacy & Execution Modes:** Clear **Local Only**, **Hybrid**, and **Cloud Enhanced** execution modes enforcing local-only AI/voice when selected.
+
 ## [2.0.0] - 2026-12-14
 ### Added
 - **All-Platform Google OAuth Fix:** Platform-aware Client IDs (`Android`, `iOS`, `Windows`, `macOS`, `Linux`, `Web`), friendly guided setup modal (no raw technical errors), Android/iOS custom URL redirect schemes (`com.auraday.app:/oauthredirect`), post-auth Google Calendar/Tasks/Drive verification, and full setup guide (`docs/GOOGLE_OAUTH_ALL_PLATFORMS.md`).
