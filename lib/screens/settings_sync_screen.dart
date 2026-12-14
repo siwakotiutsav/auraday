@@ -383,7 +383,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   height: 44,
                 ),
               ),
-              title: const Text('AuraDay v1.1.0'),
+              title: const Text('AuraDay v1.1.1'),
               subtitle: const Text(
                 'Cross-platform for Android · iOS · Windows · macOS · Ubuntu Linux',
               ),
