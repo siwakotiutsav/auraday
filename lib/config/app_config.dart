@@ -2,13 +2,22 @@ import 'package:flutter/foundation.dart';
 
 /// Platform-aware compile-time OAuth & app configuration injected via
 /// `--dart-define` in GitHub Actions or local builds.
+///
+/// OAuth Client IDs are public identifiers (safe to bundle in builds so users
+/// get one-click "Sign in with Google" with zero manual configuration).
+/// OAuth Client Secrets are NEVER stored in source code—inject them strictly
+/// via GitHub Actions Secrets (`--dart-define=GOOGLE_CLIENT_SECRET=...`).
 class AppConfig {
   static const String appVersion = '2.1.0';
   static const String githubRepo = 'siwakotiutsav/auraday';
 
+  /// Default Desktop (Windows / macOS / Linux) Google OAuth Client ID.
+  static const String defaultDesktopGoogleClientId =
+      '905343575740-au33pkgac5o5n3gdmvpmv13d84i5ecpr.apps.googleusercontent.com';
+
   static const String googleClientId = String.fromEnvironment(
     'GOOGLE_CLIENT_ID',
-    defaultValue: '',
+    defaultValue: defaultDesktopGoogleClientId,
   );
 
   static const String googleClientIdAndroid = String.fromEnvironment(
@@ -23,7 +32,7 @@ class AppConfig {
 
   static const String googleClientIdDesktop = String.fromEnvironment(
     'GOOGLE_CLIENT_ID_DESKTOP',
-    defaultValue: '',
+    defaultValue: defaultDesktopGoogleClientId,
   );
 
   static const String googleClientIdWeb = String.fromEnvironment(
@@ -58,7 +67,7 @@ class AppConfig {
     };
   }
 
-  /// Resolves the best bundled Google OAuth Client ID for the active platform.
+  /// Resolves the bundled Google OAuth Client ID for the active platform.
   static String get platformGoogleClientId {
     if (kIsWeb) {
       return googleClientIdWeb.isNotEmpty ? googleClientIdWeb : googleClientId;
@@ -77,11 +86,25 @@ class AppConfig {
     };
   }
 
+  /// Derives the Google reversed-client-ID URL scheme required by iOS/Android
+  /// native OAuth redirects when a mobile Client ID is configured.
+  static String reversedClientIdScheme(String clientId) {
+    final trimmed = clientId.trim();
+    const suffix = '.apps.googleusercontent.com';
+    if (trimmed.endsWith(suffix)) {
+      final prefix = trimmed.substring(0, trimmed.length - suffix.length);
+      return 'com.googleusercontent.apps.$prefix';
+    }
+    return 'com.auraday.app';
+  }
+
   static String get platformGoogleRedirectUri {
     if (kIsWeb) return 'https://siwakotiutsav.github.io/auraday/auth/callback';
     return switch (defaultTargetPlatform) {
-      TargetPlatform.android || TargetPlatform.iOS =>
-        'com.auraday.app:/oauthredirect',
+      TargetPlatform.iOS =>
+        '${reversedClientIdScheme(googleClientIdIos)}:/oauthredirect',
+      TargetPlatform.android =>
+        '${reversedClientIdScheme(googleClientIdAndroid)}:/oauthredirect',
       _ => 'http://127.0.0.1:<dynamic-port>/auraday/callback',
     };
   }

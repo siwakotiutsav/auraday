@@ -234,7 +234,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   ),
                   const Divider(height: 24),
 
-                  // Google Calendar & Tasks
+                  // Google Calendar & Tasks (Zero-Config 1-Click Sign-In)
                   Row(
                     children: [
                       Icon(Icons.event_available_rounded,
@@ -248,21 +248,17 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                       ),
                       Chip(
                         label: Text(
-                          oauth.googleConnected ? 'Connected' : 'Not linked',
+                          oauth.googleConnected ? 'Connected' : 'Ready',
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _googleCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Google Cloud OAuth 2.0 Client ID',
-                      hintText: 'xxxx.apps.googleusercontent.com',
-                      isDense: true,
-                    ),
-                    onChanged: (v) =>
-                        provider.updateOAuthConfig(googleClientId: v),
+                  const SizedBox(height: 6),
+                  Text(
+                    oauth.googleConnected
+                        ? 'Signed in as ${oauth.googleEmail} · Calendar, Tasks & Drive Sync active.'
+                        : 'One-click Google Sign-In is pre-configured for ${AppConfig.currentPlatformName}.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 10),
                   Row(
@@ -271,7 +267,11 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                         onPressed: () =>
                             handleGoogleSignInWithFriendlyPrompt(context),
                         icon: const Icon(Icons.login_rounded, size: 18),
-                        label: const Text('Sign in with Google'),
+                        label: Text(
+                          oauth.googleConnected
+                              ? 'Reconnect Google'
+                              : 'Sign in with Google',
+                        ),
                       ),
                       if (oauth.googleConnected) ...[
                         const SizedBox(width: 8),
@@ -281,6 +281,26 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                           child: const Text('Disconnect'),
                         ),
                       ],
+                    ],
+                  ),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Advanced: Custom Google OAuth Override',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                    children: [
+                      TextField(
+                        controller: _googleCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Custom Google OAuth Client ID (Optional)',
+                          hintText: 'Leave blank to use built-in AuraDay OAuth',
+                          isDense: true,
+                        ),
+                        onChanged: (v) =>
+                            provider.updateOAuthConfig(googleClientId: v),
+                      ),
+                      const SizedBox(height: 8),
                     ],
                   ),
 

@@ -50,6 +50,25 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Configure persistent Android release keystore (if secrets are set)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/auraday-release.jks
+            cat <<EOF > android/key.properties
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=auraday-release.jks
+          EOF
+            echo "Configured persistent Android release keystore."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret configured; signing with default debug keystore."
+          fi
       - run: flutter build apk --release $DART_DEFINES
       - name: Prepare Android release APK
         run: |

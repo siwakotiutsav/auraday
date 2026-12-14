@@ -72,8 +72,11 @@ class GoogleCloudSyncService {
   static Future<GoogleAuthResult> signInWithGoogle({
     required String clientId,
     String clientSecret = '',
+    bool allowBundledFallback = true,
   }) async {
-    final effectiveClientId = resolveClientId(clientId);
+    final effectiveClientId = clientId.trim().isNotEmpty
+        ? clientId.trim()
+        : (allowBundledFallback ? AppConfig.platformGoogleClientId.trim() : '');
     final effectiveSecret = clientSecret.trim().isNotEmpty
         ? clientSecret.trim()
         : AppConfig.googleClientSecret;

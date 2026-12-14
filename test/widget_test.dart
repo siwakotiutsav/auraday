@@ -201,7 +201,10 @@ END:VCALENDAR''';
     });
 
     test('Google OAuth detects missing Client ID gracefully with needsSetup', () async {
-      final result = await GoogleCloudSyncService.signInWithGoogle(clientId: '');
+      final result = await GoogleCloudSyncService.signInWithGoogle(
+        clientId: '',
+        allowBundledFallback: false,
+      );
       expect(result.status, GoogleAuthStatus.needsSetup);
       expect(result.friendlyMessage, isNotEmpty);
     });
