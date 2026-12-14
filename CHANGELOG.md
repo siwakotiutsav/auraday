@@ -2,6 +2,12 @@
 
 All notable changes to **AuraDay** are documented here.
 
+## [2.1.1] - 2026-12-14
+### Added & Fixed
+- **Zero-Config Google Sign-In Across All Platforms:** Bundled official Desktop, Android, and iOS Google OAuth Client IDs in `AppConfig` and GitHub Actions secrets; regular users simply tap **"Sign in with Google"** with zero manual OAuth configuration.
+- **Native Android & iOS OAuth PKCE Callbacks:** Added reversed-client-ID URL schemes in `AndroidManifest.xml` & `ios/Runner/Info.plist` plus native redirect channel handlers in `MainActivity.kt` & `AppDelegate.swift` so mobile Google Sign-In completes end-to-end.
+- **Persistent Android Release Keystore Signing:** Configured Gradle & CI/CD release signing matching the registered Google Cloud Android SHA-1 fingerprint.
+
 ## [2.1.0] - 2026-12-14
 ### Added
 - **Natural Voice System (Kokoro TTS + Piper TTS + OS Neural Fallback):** Offline-first synthesis pipeline with SHA-256 WAV audio caching, speed & volume sliders, voice preview, and cross-platform playback (`docs/NATURAL_VOICE_SETUP.md`).

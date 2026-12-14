@@ -8,12 +8,20 @@ import 'package:flutter/foundation.dart';
 /// OAuth Client Secrets are NEVER stored in source code—inject them strictly
 /// via GitHub Actions Secrets (`--dart-define=GOOGLE_CLIENT_SECRET=...`).
 class AppConfig {
-  static const String appVersion = '2.1.0';
+  static const String appVersion = '2.1.1';
   static const String githubRepo = 'siwakotiutsav/auraday';
 
   /// Default Desktop (Windows / macOS / Linux) Google OAuth Client ID.
   static const String defaultDesktopGoogleClientId =
       '905343575740-au33pkgac5o5n3gdmvpmv13d84i5ecpr.apps.googleusercontent.com';
+
+  /// Default Android Google OAuth Client ID (com.auraday.auraday).
+  static const String defaultAndroidGoogleClientId =
+      '905343575740-bm30khlevvns3nuq67qm9ss71qrgaqqt.apps.googleusercontent.com';
+
+  /// Default iOS Google OAuth Client ID (com.auraday.auraday).
+  static const String defaultIosGoogleClientId =
+      '905343575740-mordctdpqenhr6grktfst4f715u6njk8.apps.googleusercontent.com';
 
   static const String googleClientId = String.fromEnvironment(
     'GOOGLE_CLIENT_ID',
@@ -22,12 +30,12 @@ class AppConfig {
 
   static const String googleClientIdAndroid = String.fromEnvironment(
     'GOOGLE_CLIENT_ID_ANDROID',
-    defaultValue: '',
+    defaultValue: defaultAndroidGoogleClientId,
   );
 
   static const String googleClientIdIos = String.fromEnvironment(
     'GOOGLE_CLIENT_ID_IOS',
-    defaultValue: '',
+    defaultValue: defaultIosGoogleClientId,
   );
 
   static const String googleClientIdDesktop = String.fromEnvironment(

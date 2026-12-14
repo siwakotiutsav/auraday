@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import '../config/app_config.dart';
@@ -41,6 +43,8 @@ class GoogleAuthResult {
 
 class GoogleCloudSyncService {
   static const String cloudFileName = 'auraday_cloud_state.json';
+  static const MethodChannel _mobileOAuthChannel =
+      MethodChannel('com.auraday/oauth_callback');
 
   static const String scopes =
       'openid email profile '
@@ -128,6 +132,18 @@ class GoogleCloudSyncService {
         redirectUri: redirectUri,
       );
     } else {
+      // Mobile (Android & iOS) native OAuth 2.0 PKCE with custom reversed-client-ID redirect
+      final completer = Completer<String?>();
+      _mobileOAuthChannel.setMethodCallHandler((call) async {
+        if (call.method == 'onOAuthRedirect' && call.arguments is String) {
+          final uri = Uri.tryParse(call.arguments as String);
+          final code = uri?.queryParameters['code'];
+          if (!completer.isCompleted) {
+            completer.complete(code);
+          }
+        }
+      });
+
       final authUri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
         'client_id': effectiveClientId,
         'redirect_uri': redirectUri,
@@ -138,15 +154,41 @@ class GoogleCloudSyncService {
         'access_type': 'offline',
         'prompt': 'consent',
       });
+
       final ok = await launchUrl(authUri, mode: LaunchMode.externalApplication);
-      return GoogleAuthResult(
-        status: ok
-            ? GoogleAuthStatus.externalFlowLaunched
-            : GoogleAuthStatus.error,
-        friendlyMessage: ok
-            ? 'Opened Google sign-in in your browser. Complete login to return to AuraDay.'
-            : 'Could not launch browser for Google Sign-In on ${AppConfig.currentPlatformName}.',
-      );
+      if (!ok) {
+        _mobileOAuthChannel.setMethodCallHandler(null);
+        return GoogleAuthResult(
+          status: GoogleAuthStatus.error,
+          friendlyMessage:
+              'Could not launch browser for Google Sign-In on ${AppConfig.currentPlatformName}.',
+        );
+      }
+
+      try {
+        final code = await completer.future.timeout(const Duration(minutes: 3));
+        _mobileOAuthChannel.setMethodCallHandler(null);
+        if (code == null || code.isEmpty) {
+          return const GoogleAuthResult(
+            status: GoogleAuthStatus.cancelled,
+            friendlyMessage: 'Google sign-in was cancelled.',
+          );
+        }
+        // Android & iOS native OAuth clients use PKCE without a client_secret.
+        return await _exchangeAuthCode(
+          clientId: effectiveClientId,
+          clientSecret: '',
+          code: code,
+          codeVerifier: verifier,
+          redirectUri: redirectUri,
+        );
+      } on TimeoutException {
+        _mobileOAuthChannel.setMethodCallHandler(null);
+        return const GoogleAuthResult(
+          status: GoogleAuthStatus.cancelled,
+          friendlyMessage: 'Google sign-in timed out. Please try again.',
+        );
+      }
     }
   }
 
