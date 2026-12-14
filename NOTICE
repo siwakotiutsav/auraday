@@ -1,0 +1,27 @@
+AuraDay
+Copyright (C) 2026 Utsav Siwakoti (https://github.com/siwakotiutsav/auraday)
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License in LICENSE for details.
+
+-------------------------------------------------------------------------------
+TRADEMARK & BRANDING NOTICE (GNU GPL v3.0 Section 7(e))
+-------------------------------------------------------------------------------
+While the source code of this project is licensed under GNU GPL v3.0, the name
+"AuraDay", its custom app icon (assets/icon/auraday_icon.png), and associated
+branding are reserved to the author (Utsav Siwakoti).
+
+Official releases of AuraDay are distributed exclusively for free from:
+  https://github.com/siwakotiutsav/auraday/releases
+
+You may NOT:
+  - Copy, re-upload, or publish this app to Google Play, Apple App Store,
+    Microsoft Store, or any third-party store under the "AuraDay" name or icon.
+  - Strip copyright notices or redistribute AuraDay or derivative works as
+    closed-source / proprietary software (doing so violates GNU GPL v3.0).

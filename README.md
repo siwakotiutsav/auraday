@@ -9,7 +9,6 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 | Platform | Direct Download | How to Install |
 | :--- | :--- | :--- |
 | **Android (APK)** | [Download AuraDay-Android.apk](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Android.apk) | Tap the `.apk` on Android and allow "Install unknown apps" |
-| **Android (Play Store)** | [Download AuraDay-Android-PlayStore.aab](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Android-PlayStore.aab) | Upload directly to Google Play Console |
 | **Windows (x64)** | [Download AuraDay-Windows-x64.zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.zip) | Unzip and run `auraday.exe` (Intel / AMD PCs) |
 | **Windows (ARM64)** | [Download AuraDay-Windows-arm64.zip](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.zip) | Unzip and run `auraday.exe` (Snapdragon / ARM64 Windows PCs) |
 | **Ubuntu Linux (x64)** | [Download AuraDay-Ubuntu-x64.tar.gz](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Ubuntu-x64.tar.gz) | Extract (`tar -xzf AuraDay-Ubuntu-x64.tar.gz`) and run `./auraday` *(install `speech-dispatcher` or `espeak-ng` for voice briefing)* |
@@ -35,11 +34,12 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 1. **Google Calendar & Tasks:** Create an OAuth 2.0 Desktop/Mobile Client ID in [Google Cloud Console](https://console.cloud.google.com/), enable **Google Calendar API** and **Google Tasks API**, paste the Client ID in **AuraDay → Sync**, and click **Sign in with Google**.
 2. **Microsoft Outlook & To Do:** Register a public client app in [Microsoft Entra / Azure Portal](https://portal.azure.com/), add `http://127.0.0.1` as a Mobile & Desktop redirect URI, grant `Calendars.Read` and `Tasks.Read` delegated permissions, paste the Application Client ID in **AuraDay → Sync**, and click **Sign in with Microsoft**.
 
-## Security, Privacy & Windows SmartScreen
-- **Open-Source License:** [MIT License](LICENSE)
-- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) *(required for Google OAuth, Google Play, Apple App Store & Microsoft Store)*
+## License, Anti-Theft & Security
+- **License:** [GNU General Public License v3.0 (GPL-3.0)](LICENSE) — Free to download and use directly from GitHub. Copyright belongs to **Utsav Siwakoti**. Under GPL-3.0, it is unlawful to copy this work into closed-source/proprietary apps or strip author copyright notices; any derivative work must also remain open-source under GPL-3.0.
+- **Branding & Store Notice:** See [NOTICE](NOTICE) — The **AuraDay** name and custom app icon are reserved; re-uploading or impersonating AuraDay on Google Play or other app stores is prohibited.
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md)
 - **Build Verification:** Every release includes `SHA256SUMS.txt` ([SECURITY.md](SECURITY.md))
-- **Windows SmartScreen / Code Signing:** Unsigned GitHub `.exe` downloads trigger Windows Defender SmartScreen until signed with an Authenticode certificate or distributed via the Microsoft Store. See [docs/WINDOWS_SIGNING_AND_STORE.md](docs/WINDOWS_SIGNING_AND_STORE.md) for official Microsoft Store & Authenticode signing setup (already wired into CI/CD!).
+- **Windows SmartScreen / Code Signing:** Unsigned GitHub `.exe` downloads trigger Windows Defender SmartScreen until signed with an Authenticode certificate or distributed via the Microsoft Store. See [docs/WINDOWS_SIGNING_AND_STORE.md](docs/WINDOWS_SIGNING_AND_STORE.md).
 
 ## Local Development & Releasing New Versions
 ```bash

@@ -1,3 +1,6 @@
+// AuraDay — Copyright (C) 2026 Utsav Siwakoti
+// Licensed under the GNU General Public License v3.0 (GPL-3.0). See LICENSE.
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'screens/home_shell.dart';

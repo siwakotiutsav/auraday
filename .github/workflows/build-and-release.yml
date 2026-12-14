@@ -32,7 +32,7 @@ jobs:
       - run: flutter test
 
   build_android:
-    name: Build Android (APK & AAB)
+    name: Build Android (APK)
     needs: analyze_and_test
     runs-on: ubuntu-latest
     steps:
@@ -47,12 +47,10 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build apk --release $DART_DEFINES
-      - run: flutter build appbundle --release $DART_DEFINES
-      - name: Prepare Android release files
+      - name: Prepare Android release APK
         run: |
           mkdir -p release-artifacts
           cp build/app/outputs/flutter-apk/app-release.apk release-artifacts/AuraDay-Android.apk
-          cp build/app/outputs/bundle/release/app-release.aab release-artifacts/AuraDay-Android-PlayStore.aab
       - uses: actions/upload-artifact@v4
         with:
           name: auraday-android
