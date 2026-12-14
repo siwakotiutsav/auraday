@@ -76,6 +76,21 @@ jobs:
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} `
             --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} `
             --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
+      - name: Authenticode sign Windows x64 executable (if certificate secret is set)
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
+            Write-Host "No WINDOWS_CERT_BASE64 secret configured; skipping Authenticode signing."
+            exit 0
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "auraday-signing.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/x64/runner/Release/auraday.exe"
+          Remove-Item -Force $certPath
       - name: Package Windows ZIP
         shell: pwsh
         run: |
@@ -108,6 +123,21 @@ jobs:
             --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} `
             --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} `
             --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
+      - name: Authenticode sign Windows ARM64 executable (if certificate secret is set)
+        env:
+          WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_BASE64)) {
+            Write-Host "No WINDOWS_CERT_BASE64 secret configured; skipping Authenticode signing."
+            exit 0
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "auraday-signing.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\*\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/arm64/runner/Release/auraday.exe"
+          Remove-Item -Force $certPath
       - name: Package Windows ARM64 ZIP
         shell: pwsh
         run: |
@@ -200,6 +230,11 @@ jobs:
         with:
           path: all-artifacts
           merge-multiple: true
+      - name: Generate SHA256SUMS.txt for download verification
+        run: |
+          cd all-artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - name: Create GitHub Release with all 5 platforms
         uses: softprops/action-gh-release@v2
         with:

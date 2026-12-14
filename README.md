@@ -35,6 +35,12 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 1. **Google Calendar & Tasks:** Create an OAuth 2.0 Desktop/Mobile Client ID in [Google Cloud Console](https://console.cloud.google.com/), enable **Google Calendar API** and **Google Tasks API**, paste the Client ID in **AuraDay → Sync**, and click **Sign in with Google**.
 2. **Microsoft Outlook & To Do:** Register a public client app in [Microsoft Entra / Azure Portal](https://portal.azure.com/), add `http://127.0.0.1` as a Mobile & Desktop redirect URI, grant `Calendars.Read` and `Tasks.Read` delegated permissions, paste the Application Client ID in **AuraDay → Sync**, and click **Sign in with Microsoft**.
 
+## Security, Privacy & Windows SmartScreen
+- **Open-Source License:** [MIT License](LICENSE)
+- **Privacy Policy:** [PRIVACY.md](PRIVACY.md) *(required for Google OAuth, Google Play, Apple App Store & Microsoft Store)*
+- **Build Verification:** Every release includes `SHA256SUMS.txt` ([SECURITY.md](SECURITY.md))
+- **Windows SmartScreen / Code Signing:** Unsigned GitHub `.exe` downloads trigger Windows Defender SmartScreen until signed with an Authenticode certificate or distributed via the Microsoft Store. See [docs/WINDOWS_SIGNING_AND_STORE.md](docs/WINDOWS_SIGNING_AND_STORE.md) for official Microsoft Store & Authenticode signing setup (already wired into CI/CD!).
+
 ## Local Development & Releasing New Versions
 ```bash
 flutter pub get
