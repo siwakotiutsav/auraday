@@ -11,6 +11,12 @@ on:
 permissions:
   contents: write
 
+env:
+  DART_DEFINES: >-
+    --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }}
+    --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }}
+    --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
+
 jobs:
   analyze_and_test:
     name: Analyze & Test
@@ -40,8 +46,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build apk --release
-      - run: flutter build appbundle --release
+      - run: flutter build apk --release $DART_DEFINES
+      - run: flutter build appbundle --release $DART_DEFINES
       - name: Prepare Android release files
         run: |
           mkdir -p release-artifacts
@@ -63,7 +69,13 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build windows --release
+      - name: Build Windows release
+        shell: pwsh
+        run: |
+          flutter build windows --release `
+            --dart-define=GOOGLE_CLIENT_ID=${{ secrets.GOOGLE_CLIENT_ID }} `
+            --dart-define=GOOGLE_CLIENT_SECRET=${{ secrets.GOOGLE_CLIENT_SECRET }} `
+            --dart-define=OUTLOOK_CLIENT_ID=${{ secrets.OUTLOOK_CLIENT_ID }}
       - name: Package Windows ZIP
         shell: pwsh
         run: |
@@ -89,7 +101,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build linux --release
+      - run: flutter build linux --release $DART_DEFINES
       - name: Package Ubuntu tar.gz
         run: |
           mkdir -p release-artifacts
@@ -110,7 +122,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build macos --release
+      - run: flutter build macos --release $DART_DEFINES
       - name: Package macOS ZIP
         run: |
           mkdir -p release-artifacts
@@ -132,7 +144,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign
+      - run: flutter build ios --release --no-codesign $DART_DEFINES
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload release-artifacts

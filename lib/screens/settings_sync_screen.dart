@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
+import '../widgets/account_profile_sheet.dart';
 
 class SettingsSyncScreen extends StatefulWidget {
   const SettingsSyncScreen({super.key});
@@ -46,6 +47,82 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 16),
+
+          // Gmail Account & Multi-Device Cloud Sync Card
+          Text(
+            'Gmail Profile & Multi-Device Cloud Sync',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 24,
+                        backgroundColor:
+                            aura.primaryAccent.withValues(alpha: 0.2),
+                        backgroundImage:
+                            provider.userProfile.photoUrl.isNotEmpty
+                                ? NetworkImage(provider.userProfile.photoUrl)
+                                : null,
+                        child: provider.userProfile.photoUrl.isEmpty
+                            ? Text(
+                                provider.userProfile.isSignedIn
+                                    ? provider.userProfile.initials
+                                    : 'G',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: aura.primaryAccent,
+                                ),
+                              )
+                            : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              provider.userProfile.isSignedIn
+                                  ? provider.userProfile.displayName
+                                  : 'Not signed in with Gmail',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Text(
+                              provider.userProfile.isSignedIn
+                                  ? provider.userProfile.email
+                                  : provider.cloudSyncStatus,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => showAccountProfileSheet(context),
+                        child: Text(
+                          provider.userProfile.isSignedIn
+                              ? 'Manage'
+                              : 'Sign in',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Signs into your Gmail profile, backs up & syncs your tasks, subtasks, lists, alarms, habits, and theme privately in your own Google Drive across Android, iOS, Windows, macOS & Ubuntu.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
 
           // Purple Theme Studio
           Text(
@@ -306,7 +383,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   height: 44,
                 ),
               ),
-              title: const Text('AuraDay v1.0.0'),
+              title: const Text('AuraDay v1.1.0'),
               subtitle: const Text(
                 'Cross-platform for Android · iOS · Windows · macOS · Ubuntu Linux',
               ),

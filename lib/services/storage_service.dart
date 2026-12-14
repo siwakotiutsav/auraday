@@ -11,6 +11,8 @@ class StorageService {
   static const _kHabits = 'auraday_habits_v1';
   static const _kOAuth = 'auraday_oauth_v1';
   static const _kPrefs = 'auraday_prefs_v1';
+  static const _kUserProfile = 'auraday_user_profile_v1';
+  static const _kOnboardingDone = 'auraday_onboarding_done_v1';
 
   SharedPreferences? _prefs;
 
@@ -79,4 +81,19 @@ class StorageService {
       saveJson(_kPrefs, data);
   Future<Map<String, dynamic>?> loadPrefs() async =>
       (await loadJson(_kPrefs)) as Map<String, dynamic>?;
+
+  Future<void> saveUserProfile(Map<String, dynamic> data) =>
+      saveJson(_kUserProfile, data);
+  Future<Map<String, dynamic>?> loadUserProfile() async =>
+      (await loadJson(_kUserProfile)) as Map<String, dynamic>?;
+
+  Future<void> setOnboardingDone(bool done) async {
+    final p = await _instance();
+    await p.setBool(_kOnboardingDone, done);
+  }
+
+  Future<bool> isOnboardingDone() async {
+    final p = await _instance();
+    return p.getBool(_kOnboardingDone) ?? false;
+  }
 }

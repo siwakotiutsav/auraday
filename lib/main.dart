@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'screens/home_shell.dart';
+import 'screens/welcome_sign_in_screen.dart';
 import 'state/aura_provider.dart';
 import 'theme/aura_theme.dart';
 
@@ -12,11 +13,13 @@ void main() {
 class AuraDayApp extends StatefulWidget {
   final bool useGoogleFonts;
   final bool fetchLiveWeather;
+  final bool skipWelcome;
 
   const AuraDayApp({
     super.key,
     this.useGoogleFonts = true,
     this.fetchLiveWeather = true,
+    this.skipWelcome = false,
   });
 
   @override
@@ -30,7 +33,10 @@ class _AuraDayAppState extends State<AuraDayApp> {
   void initState() {
     super.initState();
     _provider = AuraProvider()
-      ..initialize(fetchLiveWeather: widget.fetchLiveWeather);
+      ..initialize(
+        fetchLiveWeather: widget.fetchLiveWeather,
+        skipWelcome: widget.skipWelcome,
+      );
   }
 
   @override
@@ -60,7 +66,13 @@ class _AuraDayAppState extends State<AuraDayApp> {
               atmosphere: atmosphere,
               useGoogleFonts: widget.useGoogleFonts,
             ),
-            home: const HomeShell(),
+            home: !provider.isLoaded
+                ? const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  )
+                : (provider.hasCompletedWelcome
+                    ? const HomeShell()
+                    : const WelcomeSignInScreen()),
           );
         },
       ),

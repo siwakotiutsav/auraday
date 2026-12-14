@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
+import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/calendar_sync_service.dart';
+import '../services/google_cloud_sync_service.dart';
 import '../services/natural_language_parser.dart';
 import '../services/storage_service.dart';
 import '../services/voice_briefing_service.dart';
@@ -48,6 +50,14 @@ class AuraProvider extends ChangeNotifier {
   String _syncStatusMessage = 'Demo Mode · Outlook & Google active';
   bool _isLoadingWeather = false;
 
+  // User Profile & Multi-Device Google Drive Cloud Sync
+  UserProfile _userProfile = const UserProfile();
+  bool _hasCompletedWelcome = false;
+  bool _autoCloudSync = true;
+  bool _isCloudSyncing = false;
+  String _cloudSyncStatus = 'Local device only · Sign in with Gmail to sync';
+  Timer? _cloudSyncDebounce;
+
   // Live Alarm ringing state
   AlarmModel? _ringingAlarm;
   String? _lastTriggeredAlarmMinuteKey;
@@ -76,6 +86,12 @@ class AuraProvider extends ChangeNotifier {
   bool get isLoadingWeather => _isLoadingWeather;
   bool get isSpeakingBriefing => voiceService.isSpeaking;
   AlarmModel? get ringingAlarm => _ringingAlarm;
+
+  UserProfile get userProfile => _userProfile;
+  bool get hasCompletedWelcome => _hasCompletedWelcome;
+  bool get autoCloudSync => _autoCloudSync;
+  bool get isCloudSyncing => _isCloudSyncing;
+  String get cloudSyncStatus => _cloudSyncStatus;
 
   FocusPhase get focusPhase => _focusPhase;
   int get focusDurationSeconds => _focusDurationSeconds;
@@ -170,10 +186,16 @@ class AuraProvider extends ChangeNotifier {
     voiceService.onSpeakingStateChanged = notifyListeners;
   }
 
-  Future<void> initialize({bool fetchLiveWeather = true}) async {
+  Future<void> initialize({
+    bool fetchLiveWeather = true,
+    bool skipWelcome = false,
+  }) async {
     if (_isLoaded) return;
 
     await _loadOrSeedData();
+    if (skipWelcome) {
+      _hasCompletedWelcome = true;
+    }
     _isLoaded = true;
     notifyListeners();
 
@@ -181,6 +203,10 @@ class AuraProvider extends ChangeNotifier {
 
     if (fetchLiveWeather) {
       unawaited(refreshWeather());
+    }
+
+    if (_userProfile.isSignedIn && _autoCloudSync) {
+      unawaited(syncCloudNow(silent: true));
     }
   }
 
@@ -243,6 +269,25 @@ class AuraProvider extends ChangeNotifier {
     final savedOAuth = await _storage.loadOAuth();
     if (savedOAuth != null) {
       _oauth = OAuthIntegrationState.fromJson(savedOAuth);
+    } else if (AppConfig.hasBundledGoogleAuth || AppConfig.hasBundledOutlookAuth) {
+      _oauth = OAuthIntegrationState(
+        demoMode: true,
+        googleClientId: AppConfig.googleClientId,
+        outlookClientId: AppConfig.outlookClientId,
+      );
+    }
+
+    final savedProfile = await _storage.loadUserProfile();
+    if (savedProfile != null) {
+      _userProfile = UserProfile.fromJson(savedProfile);
+      if (_userProfile.isSignedIn) {
+        _cloudSyncStatus = 'Signed in as ${_userProfile.email}';
+      }
+    }
+    _hasCompletedWelcome =
+        await _storage.isOnboardingDone() || _userProfile.isSignedIn;
+    if (prefs != null) {
+      _autoCloudSync = prefs['autoCloudSync'] as bool? ?? true;
     }
 
     final savedWeather = await _storage.loadWeather();
@@ -923,6 +968,7 @@ class AuraProvider extends ChangeNotifier {
     }
     notifyListeners();
     await _storage.saveAlarms(_alarms.map((a) => a.toJson()).toList());
+    _scheduleCloudPush();
   }
 
   Future<void> toggleAlarm(String id) async {
@@ -931,18 +977,21 @@ class AuraProvider extends ChangeNotifier {
     _alarms[idx] = _alarms[idx].copyWith(enabled: !_alarms[idx].enabled);
     notifyListeners();
     await _storage.saveAlarms(_alarms.map((a) => a.toJson()).toList());
+    _scheduleCloudPush();
   }
 
   Future<void> deleteAlarm(String id) async {
     _alarms.removeWhere((a) => a.id == id);
     notifyListeners();
     await _storage.saveAlarms(_alarms.map((a) => a.toJson()).toList());
+    _scheduleCloudPush();
   }
 
   Future<void> updateBriefingConfig(MorningBriefingConfig updated) async {
     _briefingConfig = updated;
     notifyListeners();
     await _storage.saveBriefing(_briefingConfig.toJson());
+    _scheduleCloudPush();
   }
 
   // --- Habits & Streaks ---
@@ -953,6 +1002,7 @@ class AuraProvider extends ChangeNotifier {
     _habits[idx] = _habits[idx].toggleDate(DateTime.now());
     notifyListeners();
     await _storage.saveHabits(_habits.map((h) => h.toJson()).toList());
+    _scheduleCloudPush();
   }
 
   Future<void> addHabit(String title, String iconName) async {
@@ -962,12 +1012,14 @@ class AuraProvider extends ChangeNotifier {
     );
     notifyListeners();
     await _storage.saveHabits(_habits.map((h) => h.toJson()).toList());
+    _scheduleCloudPush();
   }
 
   Future<void> deleteHabit(String habitId) async {
     _habits.removeWhere((h) => h.id == habitId);
     notifyListeners();
     await _storage.saveHabits(_habits.map((h) => h.toJson()).toList());
+    _scheduleCloudPush();
   }
 
   // --- Built-in Pomodoro Focus Timer ---
@@ -1058,24 +1110,246 @@ class AuraProvider extends ChangeNotifier {
     await _persistPrefs();
   }
 
-  Future<void> _persistTodos() =>
-      _storage.saveTodos(_todos.map((t) => t.toJson()).toList());
+  Future<void> _persistTodos() async {
+    await _storage.saveTodos(_todos.map((t) => t.toJson()).toList());
+    _scheduleCloudPush();
+  }
 
-  Future<void> _persistEvents() =>
-      _storage.saveEvents(_events.map((e) => e.toJson()).toList());
+  Future<void> _persistEvents() async {
+    await _storage.saveEvents(_events.map((e) => e.toJson()).toList());
+    _scheduleCloudPush();
+  }
 
-  Future<void> _persistPrefs() => _storage.savePrefs({
-        'themeMode': _themeMode.name,
-        'dynamicAtmosphere': _dynamicAtmosphere,
-        'manualAtmosphere': _manualAtmosphere.name,
-        'useFahrenheit': _useFahrenheit,
-        'focusSessions': _completedFocusSessionsToday,
-      });
+  Future<void> _persistPrefs() async {
+    await _storage.savePrefs({
+      'themeMode': _themeMode.name,
+      'dynamicAtmosphere': _dynamicAtmosphere,
+      'manualAtmosphere': _manualAtmosphere.name,
+      'useFahrenheit': _useFahrenheit,
+      'focusSessions': _completedFocusSessionsToday,
+      'autoCloudSync': _autoCloudSync,
+    });
+    _scheduleCloudPush();
+  }
+
+  // --- Gmail Profile & Multi-Device Google Drive Cloud Sync ---
+
+  Future<void> completeWelcomeOffline() async {
+    _hasCompletedWelcome = true;
+    notifyListeners();
+    await _storage.setOnboardingDone(true);
+  }
+
+  Future<void> setAutoCloudSync(bool enabled) async {
+    _autoCloudSync = enabled;
+    notifyListeners();
+    await _persistPrefs();
+  }
+
+  CloudSyncSnapshot _buildLocalSnapshot() => CloudSyncSnapshot(
+        updatedAt: DateTime.now(),
+        lists: _lists,
+        todos: _todos,
+        localEvents: _events.where((e) => e.source == TaskSource.local).toList(),
+        alarms: _alarms,
+        habits: _habits,
+        briefingConfig: _briefingConfig,
+        prefs: {
+          'themeMode': _themeMode.name,
+          'dynamicAtmosphere': _dynamicAtmosphere,
+          'manualAtmosphere': _manualAtmosphere.name,
+          'useFahrenheit': _useFahrenheit,
+          'focusSessions': _completedFocusSessionsToday,
+          'autoCloudSync': _autoCloudSync,
+        },
+        weatherLocation: {
+          'city': _weather.city,
+          'latitude': _weather.latitude,
+          'longitude': _weather.longitude,
+        },
+      );
+
+  Future<void> _applyMergedSnapshot(CloudSyncSnapshot merged) async {
+    if (merged.lists.isNotEmpty) _lists = merged.lists;
+    if (merged.todos.isNotEmpty) _todos = merged.todos;
+    final externalEvents =
+        _events.where((e) => e.source != TaskSource.local).toList();
+    _events = [...merged.localEvents, ...externalEvents];
+    if (merged.alarms.isNotEmpty) _alarms = merged.alarms;
+    if (merged.habits.isNotEmpty) _habits = merged.habits;
+    _briefingConfig = merged.briefingConfig;
+
+    final p = merged.prefs;
+    if (p['themeMode'] is String) {
+      _themeMode = ThemeMode.values.firstWhere(
+        (m) => m.name == p['themeMode'],
+        orElse: () => _themeMode,
+      );
+    }
+    if (p['dynamicAtmosphere'] is bool) {
+      _dynamicAtmosphere = p['dynamicAtmosphere'] as bool;
+    }
+    if (p['manualAtmosphere'] is String) {
+      _manualAtmosphere = AuraAtmosphere.values.firstWhere(
+        (a) => a.name == p['manualAtmosphere'],
+        orElse: () => _manualAtmosphere,
+      );
+    }
+    if (p['useFahrenheit'] is bool) {
+      _useFahrenheit = p['useFahrenheit'] as bool;
+    }
+
+    await _storage.saveLists(_lists.map((l) => l.toJson()).toList());
+    await _storage.saveTodos(_todos.map((t) => t.toJson()).toList());
+    await _storage.saveEvents(_events.map((e) => e.toJson()).toList());
+    await _storage.saveAlarms(_alarms.map((a) => a.toJson()).toList());
+    await _storage.saveHabits(_habits.map((h) => h.toJson()).toList());
+    await _storage.saveBriefing(_briefingConfig.toJson());
+    await _storage.savePrefs({
+      'themeMode': _themeMode.name,
+      'dynamicAtmosphere': _dynamicAtmosphere,
+      'manualAtmosphere': _manualAtmosphere.name,
+      'useFahrenheit': _useFahrenheit,
+      'focusSessions': _completedFocusSessionsToday,
+      'autoCloudSync': _autoCloudSync,
+    });
+  }
+
+  void _scheduleCloudPush() {
+    if (!_userProfile.isSignedIn || !_autoCloudSync) return;
+    _cloudSyncDebounce?.cancel();
+    _cloudSyncDebounce = Timer(const Duration(seconds: 2), () {
+      unawaited(syncCloudNow(silent: true));
+    });
+  }
+
+  Future<String?> signInWithGmail() async {
+    _isCloudSyncing = true;
+    _cloudSyncStatus = 'Waiting for Google sign-in...';
+    notifyListeners();
+
+    try {
+      final result = await GoogleCloudSyncService.signInWithGoogle(
+        clientId: _oauth.googleClientId,
+      );
+
+      if (result.profile == null) {
+        _cloudSyncStatus = result.launchedExternalFlow
+            ? 'Opened browser for Google sign-in'
+            : (result.errorMessage ?? 'Google sign-in failed');
+        notifyListeners();
+        return result.errorMessage;
+      }
+
+      _userProfile = result.profile!;
+      _hasCompletedWelcome = true;
+      await _storage.setOnboardingDone(true);
+      await _storage.saveUserProfile(_userProfile.toJson());
+
+      // Auto-personalize Morning Voice Briefing greeting name from Gmail profile
+      if (_briefingConfig.greetingName == 'there' &&
+          _userProfile.firstName.isNotEmpty) {
+        _briefingConfig = _briefingConfig.copyWith(
+          greetingName: _userProfile.firstName,
+        );
+        await _storage.saveBriefing(_briefingConfig.toJson());
+      }
+
+      // Also link Google Calendar & Tasks automatically with the same sign-in!
+      _oauth = _oauth.copyWith(
+        demoMode: false,
+        googleConnected: true,
+        googleAccessToken: _userProfile.accessToken,
+        googleEmail: _userProfile.email,
+      );
+      await _storage.saveOAuth(_oauth.toJson());
+
+      notifyListeners();
+
+      // Pull & merge cloud data across devices, plus sync Google Calendar
+      await syncCloudNow(silent: false);
+      unawaited(syncCalendars());
+      return null;
+    } finally {
+      _isCloudSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> syncCloudNow({bool silent = false}) async {
+    if (!_userProfile.isSignedIn) return false;
+    if (!silent) {
+      _isCloudSyncing = true;
+      _cloudSyncStatus = 'Syncing across devices...';
+      notifyListeners();
+    }
+
+    try {
+      if (_userProfile.isTokenExpired) {
+        final refreshed = await GoogleCloudSyncService.refreshAccessToken(
+          profile: _userProfile,
+          clientId: _oauth.googleClientId,
+        );
+        if (refreshed != null) {
+          _userProfile = refreshed;
+          await _storage.saveUserProfile(_userProfile.toJson());
+        }
+      }
+
+      final local = _buildLocalSnapshot();
+      final remote = await GoogleCloudSyncService.pullCloudSnapshot(
+        _userProfile.accessToken,
+      );
+
+      final merged = remote != null
+          ? GoogleCloudSyncService.mergeSnapshots(local: local, remote: remote)
+          : local;
+
+      if (remote != null) {
+        await _applyMergedSnapshot(merged);
+      }
+
+      final pushed = await GoogleCloudSyncService.pushCloudSnapshot(
+        accessToken: _userProfile.accessToken,
+        snapshot: merged,
+      );
+
+      if (pushed) {
+        _userProfile = _userProfile.copyWith(lastCloudSyncAt: DateTime.now());
+        await _storage.saveUserProfile(_userProfile.toJson());
+        _cloudSyncStatus = 'Cloud synced · Google Drive';
+      } else {
+        _cloudSyncStatus = 'Saved locally · Will retry cloud sync';
+      }
+      return pushed;
+    } catch (_) {
+      _cloudSyncStatus = 'Saved locally · Offline';
+      return false;
+    } finally {
+      _isCloudSyncing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> signOutGmail() async {
+    _cloudSyncDebounce?.cancel();
+    _userProfile = const UserProfile();
+    _cloudSyncStatus = 'Signed out · Local device only';
+    _oauth = _oauth.copyWith(
+      googleConnected: false,
+      googleAccessToken: '',
+      googleEmail: '',
+    );
+    await _storage.saveUserProfile(_userProfile.toJson());
+    await _storage.saveOAuth(_oauth.toJson());
+    notifyListeners();
+  }
 
   @override
   void dispose() {
     _clockTimer?.cancel();
     _focusTimer?.cancel();
+    _cloudSyncDebounce?.cancel();
     voiceService.onSpeakingStateChanged = null;
     unawaited(voiceService.stop());
     super.dispose();

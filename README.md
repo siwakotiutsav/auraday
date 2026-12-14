@@ -16,6 +16,7 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 | **iOS** | [Download AuraDay-iOS-unsigned.ipa](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |
 
 ## Highlights
+- **One-Click Gmail Sign-In & Multi-Device Cloud Sync:** Sign in with your Google (Gmail) account to load your profile & avatar, personalize your Morning Voice Briefing, link Google Calendar/Tasks, and privately sync all tasks, subtasks, lists, alarms, habits, and theme across **Android, iOS, Windows, macOS & Ubuntu** via Google Drive's hidden `appDataFolder` (with full offline guest mode too). See [docs/GOOGLE_SIGNIN_SETUP.md](docs/GOOGLE_SIGNIN_SETUP.md) to enable one-click sign-in via GitHub Secrets.
 - **Dynamic Purple Atmosphere:** Shifts smoothly across *Dawn Lavender*, *Royal Violet*, *Twilight Orchid*, and *Midnight Amethyst* (plus full Light & Dark modes) with `Plus Jakarta Sans` + `Inter` typography.
 - **Morning Voice Briefing Alarm:** Wake up to a gentle alarm with optional **Math Puzzle** or **Purple Sequence Tap** wake-up challenges, then automatically hear *"Good morning..."*, today's live weather + umbrella/coat tip, your Outlook & Google Calendar highlights, and today's to-do items.
 - **MS To Do–Style Task Power + To-Do Wizards:**

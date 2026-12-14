@@ -707,6 +707,175 @@ class WizardTemplate {
   });
 }
 
+class UserProfile {
+  final String id;
+  final String displayName;
+  final String email;
+  final String photoUrl;
+  final String provider; // 'google' | 'guest'
+  final String accessToken;
+  final String refreshToken;
+  final DateTime? tokenExpiresAt;
+  final DateTime? lastCloudSyncAt;
+
+  const UserProfile({
+    this.id = '',
+    this.displayName = '',
+    this.email = '',
+    this.photoUrl = '',
+    this.provider = 'guest',
+    this.accessToken = '',
+    this.refreshToken = '',
+    this.tokenExpiresAt,
+    this.lastCloudSyncAt,
+  });
+
+  bool get isSignedIn =>
+      provider == 'google' && email.isNotEmpty && accessToken.isNotEmpty;
+
+  String get firstName {
+    final trimmed = displayName.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
+
+  String get initials {
+    final parts = displayName.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) {
+      return email.isNotEmpty ? email[0].toUpperCase() : 'A';
+    }
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  bool get isTokenExpired {
+    if (tokenExpiresAt == null) return false;
+    return DateTime.now()
+        .isAfter(tokenExpiresAt!.subtract(const Duration(minutes: 2)));
+  }
+
+  UserProfile copyWith({
+    String? id,
+    String? displayName,
+    String? email,
+    String? photoUrl,
+    String? provider,
+    String? accessToken,
+    String? refreshToken,
+    DateTime? tokenExpiresAt,
+    DateTime? lastCloudSyncAt,
+  }) {
+    return UserProfile(
+      id: id ?? this.id,
+      displayName: displayName ?? this.displayName,
+      email: email ?? this.email,
+      photoUrl: photoUrl ?? this.photoUrl,
+      provider: provider ?? this.provider,
+      accessToken: accessToken ?? this.accessToken,
+      refreshToken: refreshToken ?? this.refreshToken,
+      tokenExpiresAt: tokenExpiresAt ?? this.tokenExpiresAt,
+      lastCloudSyncAt: lastCloudSyncAt ?? this.lastCloudSyncAt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'displayName': displayName,
+        'email': email,
+        'photoUrl': photoUrl,
+        'provider': provider,
+        'accessToken': accessToken,
+        'refreshToken': refreshToken,
+        'tokenExpiresAt': tokenExpiresAt?.toIso8601String(),
+        'lastCloudSyncAt': lastCloudSyncAt?.toIso8601String(),
+      };
+
+  factory UserProfile.fromJson(Map<String, dynamic> json) => UserProfile(
+        id: json['id'] as String? ?? '',
+        displayName: json['displayName'] as String? ?? '',
+        email: json['email'] as String? ?? '',
+        photoUrl: json['photoUrl'] as String? ?? '',
+        provider: json['provider'] as String? ?? 'guest',
+        accessToken: json['accessToken'] as String? ?? '',
+        refreshToken: json['refreshToken'] as String? ?? '',
+        tokenExpiresAt: json['tokenExpiresAt'] != null
+            ? DateTime.tryParse(json['tokenExpiresAt'] as String)
+            : null,
+        lastCloudSyncAt: json['lastCloudSyncAt'] != null
+            ? DateTime.tryParse(json['lastCloudSyncAt'] as String)
+            : null,
+      );
+}
+
+class CloudSyncSnapshot {
+  final int schemaVersion;
+  final DateTime updatedAt;
+  final List<TodoListModel> lists;
+  final List<TodoItem> todos;
+  final List<CalendarEvent> localEvents;
+  final List<AlarmModel> alarms;
+  final List<HabitItem> habits;
+  final MorningBriefingConfig briefingConfig;
+  final Map<String, dynamic> prefs;
+  final Map<String, dynamic>? weatherLocation;
+
+  const CloudSyncSnapshot({
+    this.schemaVersion = 1,
+    required this.updatedAt,
+    required this.lists,
+    required this.todos,
+    required this.localEvents,
+    required this.alarms,
+    required this.habits,
+    required this.briefingConfig,
+    required this.prefs,
+    this.weatherLocation,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'schemaVersion': schemaVersion,
+        'updatedAt': updatedAt.toUtc().toIso8601String(),
+        'lists': lists.map((e) => e.toJson()).toList(),
+        'todos': todos.map((e) => e.toJson()).toList(),
+        'localEvents': localEvents.map((e) => e.toJson()).toList(),
+        'alarms': alarms.map((e) => e.toJson()).toList(),
+        'habits': habits.map((e) => e.toJson()).toList(),
+        'briefingConfig': briefingConfig.toJson(),
+        'prefs': prefs,
+        'weatherLocation': weatherLocation,
+      };
+
+  factory CloudSyncSnapshot.fromJson(Map<String, dynamic> json) =>
+      CloudSyncSnapshot(
+        schemaVersion: json['schemaVersion'] as int? ?? 1,
+        updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')
+                ?.toLocal() ??
+            DateTime.now(),
+        lists: (json['lists'] as List<dynamic>? ?? [])
+            .map((e) => TodoListModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        todos: (json['todos'] as List<dynamic>? ?? [])
+            .map((e) => TodoItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        localEvents: (json['localEvents'] as List<dynamic>? ?? [])
+            .map((e) => CalendarEvent.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        alarms: (json['alarms'] as List<dynamic>? ?? [])
+            .map((e) => AlarmModel.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        habits: (json['habits'] as List<dynamic>? ?? [])
+            .map((e) => HabitItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        briefingConfig: json['briefingConfig'] != null
+            ? MorningBriefingConfig.fromJson(
+                json['briefingConfig'] as Map<String, dynamic>,
+              )
+            : const MorningBriefingConfig(),
+        prefs: (json['prefs'] as Map<String, dynamic>?) ?? const {},
+        weatherLocation: json['weatherLocation'] as Map<String, dynamic>?,
+      );
+}
+
 class OAuthIntegrationState {
   final bool demoMode;
   final String googleClientId;

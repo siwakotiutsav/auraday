@@ -1,6 +1,7 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
 import 'package:auraday/services/calendar_sync_service.dart';
+import 'package:auraday/services/google_cloud_sync_service.dart';
 import 'package:auraday/services/natural_language_parser.dart';
 import 'package:auraday/services/voice_briefing_service.dart';
 import 'package:auraday/services/weather_service.dart';
@@ -146,12 +147,97 @@ void main() {
     });
   });
 
+  group('Multi-Device Google Drive Cloud Sync Merge', () {
+    test('merges tasks and unions habit streaks across devices without data loss', () {
+      final tLocal = TodoItem(
+        id: 'local_only',
+        title: 'Task created on Windows',
+        createdAt: DateTime(2026, 12, 14, 9, 0),
+      );
+      final tRemote = TodoItem(
+        id: 'remote_only',
+        title: 'Task created on Android',
+        createdAt: DateTime(2026, 12, 14, 10, 0),
+      );
+      final local = CloudSyncSnapshot(
+        updatedAt: DateTime(2026, 12, 14, 9, 30),
+        lists: const [],
+        todos: [tLocal],
+        localEvents: const [],
+        alarms: const [],
+        habits: const [
+          HabitItem(
+            id: 'h1',
+            title: 'Hydration',
+            iconName: 'water',
+            completedDates: ['2026-12-12', '2026-12-13'],
+          ),
+        ],
+        briefingConfig: const MorningBriefingConfig(),
+        prefs: const {},
+      );
+      final remote = CloudSyncSnapshot(
+        updatedAt: DateTime(2026, 12, 14, 10, 30),
+        lists: const [],
+        todos: [tRemote],
+        localEvents: const [],
+        alarms: const [],
+        habits: const [
+          HabitItem(
+            id: 'h1',
+            title: 'Hydration',
+            iconName: 'water',
+            completedDates: ['2026-12-13', '2026-12-14'],
+          ),
+        ],
+        briefingConfig: const MorningBriefingConfig(greetingName: 'Utsav'),
+        prefs: const {'themeMode': 'dark'},
+      );
+
+      final merged = GoogleCloudSyncService.mergeSnapshots(
+        local: local,
+        remote: remote,
+      );
+
+      expect(merged.todos.length, 2);
+      expect(merged.todos.any((t) => t.id == 'local_only'), isTrue);
+      expect(merged.todos.any((t) => t.id == 'remote_only'), isTrue);
+      expect(
+        merged.habits.first.completedDates,
+        ['2026-12-12', '2026-12-13', '2026-12-14'],
+      );
+      expect(merged.briefingConfig.greetingName, 'Utsav');
+    });
+  });
+
   group('AuraDay End-to-End Widget Tests', () {
-    testWidgets('navigates all 6 tabs, launches To-Do Wizard & simulates wake-up alarm', (
+    testWidgets('shows Welcome Gmail Sign-In on first launch and enters app offline', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
         const AuraDayApp(useGoogleFonts: false, fetchLiveWeather: false),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Welcome to AuraDay'), findsOneWidget);
+      expect(find.text('Continue with Google (Gmail)'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Skip & Continue Offline'));
+      await tester.tap(find.text('Skip & Continue Offline'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Play Morning Briefing'), findsOneWidget);
+    });
+
+    testWidgets('navigates all 6 tabs, launches To-Do Wizard & simulates wake-up alarm', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        const AuraDayApp(
+          useGoogleFonts: false,
+          fetchLiveWeather: false,
+          skipWelcome: true,
+        ),
       );
       await tester.pumpAndSettle();
 
