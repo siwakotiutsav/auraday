@@ -177,6 +177,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'alarm_new_fab',
         onPressed: () => _showAlarmEditor(),
         icon: const Icon(Icons.add_alarm_rounded),
         label: const Text('New Alarm'),

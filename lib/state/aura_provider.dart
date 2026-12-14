@@ -1076,6 +1076,7 @@ class AuraProvider extends ChangeNotifier {
   void dispose() {
     _clockTimer?.cancel();
     _focusTimer?.cancel();
+    voiceService.onSpeakingStateChanged = null;
     unawaited(voiceService.stop());
     super.dispose();
   }

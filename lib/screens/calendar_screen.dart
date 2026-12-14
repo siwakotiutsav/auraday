@@ -301,6 +301,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'calendar_add_event_fab',
         onPressed: _showAddEventDialog,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Add Event'),
