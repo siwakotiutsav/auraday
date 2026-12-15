@@ -159,6 +159,7 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                   if (detected.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: detected
                               .any((v) => v.name == vs.preferredOsVoiceName)
                           ? vs.preferredOsVoiceName
@@ -170,7 +171,10 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                       items: [
                         const DropdownMenuItem(
                           value: '',
-                          child: Text('Automatic (Best Premium OS Voice)'),
+                          child: Text(
+                            'Automatic (Best Premium OS Voice)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                         ...detected.take(15).map(
                               (v) => DropdownMenuItem(
@@ -257,22 +261,25 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                                         Theme.of(context).textTheme.titleMedium,
                                   ),
                                   const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: aura.primaryAccent
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: Text(
-                                      profile.tagline,
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: aura.primaryAccent,
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: aura.primaryAccent
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        profile.tagline,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: aura.primaryAccent,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -289,14 +296,15 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                       ],
                     ),
                     const SizedBox(height: 10),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         OutlinedButton.icon(
                           onPressed: () => provider.previewVoiceProfile(profile),
                           icon: const Icon(Icons.play_arrow_rounded, size: 18),
                           label: const Text('Preview Voice'),
                         ),
-                        const SizedBox(width: 8),
                         FilledButton.tonalIcon(
                           onPressed: selected
                               ? null
@@ -342,6 +350,7 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<VoiceEnginePreference>(
+                  isExpanded: true,
                   initialValue: vs.preferredEngine,
                   decoration: const InputDecoration(
                     labelText: 'Engine Preference',
@@ -349,7 +358,13 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                   ),
                   items: VoiceEnginePreference.values
                       .map(
-                        (e) => DropdownMenuItem(value: e, child: Text(e.label)),
+                        (e) => DropdownMenuItem(
+                          value: e,
+                          child: Text(
+                            e.label,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       )
                       .toList(),
                   onChanged: (v) {

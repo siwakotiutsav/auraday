@@ -11,7 +11,7 @@ import 'package:auraday/services/voice_command_engine.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
 import 'package:auraday/theme/aura_theme.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -532,13 +532,30 @@ END:VCALENDAR''';
       await tester.pumpAndSettle();
       expect(find.text('AuraDay Voice & Privacy Studio'), findsOneWidget);
       expect(find.text('Native Operating System Voice'), findsOneWidget);
-      await tester.dragFrom(const Offset(400, 450), const Offset(0, -450));
-      await tester.pumpAndSettle();
+      final voiceScrollable = find.byType(Scrollable).last;
+      await tester.scrollUntilVisible(
+        find.text('Sita'),
+        200,
+        scrollable: voiceScrollable,
+      );
       expect(find.text('Sita'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Rabina'),
+        200,
+        scrollable: voiceScrollable,
+      );
       expect(find.text('Rabina'), findsOneWidget);
-      await tester.dragFrom(const Offset(400, 450), const Offset(0, -360));
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Utsav'),
+        200,
+        scrollable: voiceScrollable,
+      );
       expect(find.text('Utsav'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Ram'),
+        200,
+        scrollable: voiceScrollable,
+      );
       expect(find.text('Ram'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
