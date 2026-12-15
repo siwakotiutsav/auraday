@@ -114,7 +114,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       }
 
       if (isLinux) {
-        final cmd = 'tar -xzf "$savedPath" && ./auraday';
+        final cmd = 'tar -xzf "$savedPath" && ./koshira';
         await showDialog<void>(
           context: context,
           builder: (ctx) => AlertDialog(

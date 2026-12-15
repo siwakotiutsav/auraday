@@ -327,11 +327,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Read day schedule (${provider.activeVoiceProfile.name})',
-                icon: const Icon(Icons.volume_up_rounded),
-                onPressed: () => provider.speakCalendarSummary(_selectedDay),
-              ),
               FilledButton.tonalIcon(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(

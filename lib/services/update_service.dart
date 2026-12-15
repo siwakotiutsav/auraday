@@ -175,6 +175,16 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '3.0.0',
+      date: '2026-12-15',
+      highlights: [
+        'Completed full Koshira rebrand across executables (koshira.exe, ./koshira, Koshira.app), installers, MSIX manifests, metadata, and release packages.',
+        'Fixed Google Sign-In across Desktop, Android, and iOS with RFC 8252 loopback OAuth, state verification, accurate error reporting, and unified zero-config sign-in.',
+        'Removed the voice/TTS assistant and replaced it with Koshira Productivity Assistant — an action-first personal planner across Tasks, Calendar, Habits, Reminders & Focus.',
+        'Upgraded Morning Briefing notifications (wake-up time, briefing time, days of operation, weather, meetings, tasks, habits, focus suggestions & overdue count), all 6 notification types, and a Minimal Permissions philosophy.',
+      ],
+    ),
+    ChangelogEntry(
       version: '2.8.0',
       date: '2026-12-15',
       highlights: [

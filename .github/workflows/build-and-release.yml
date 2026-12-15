@@ -109,24 +109,24 @@ jobs:
             Write-Host "No WINDOWS_CERT_BASE64 secret configured; skipping Authenticode signing."
             exit 0
           }
-          $certPath = Join-Path $env:RUNNER_TEMP "auraday-signing.pfx"
+          $certPath = Join-Path $env:RUNNER_TEMP "koshira-signing.pfx"
           [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/x64/runner/Release/auraday.exe"
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/x64/runner/Release/koshira.exe"
           Remove-Item -Force $certPath
       - name: Build Setup EXE Installer, MSIX & Portable ZIP (x64)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
           Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath release-artifacts/Koshira-Windows-x64.zip
-          & .\windows\installer\build-msix.ps1 -Arch x64 -ReleaseDir build/windows/x64/runner/Release -OutputMsix release-artifacts/Koshira-Windows-x64.msix
+          & .\windows\installer\build-msix.ps1 -Arch x64 -Version 3.0.0.0 -ReleaseDir build/windows/x64/runner/Release -OutputMsix release-artifacts/Koshira-Windows-x64.msix
           $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
           if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
           if (-not $iscc) {
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /DArch=x64 /DAppVersion=2.8.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
+          & $iscc /DArch=x64 /DAppVersion=3.0.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\koshira-setup.iss
       - uses: actions/upload-artifact@v4
         with:
           name: koshira-windows
@@ -166,10 +166,10 @@ jobs:
             Write-Host "No WINDOWS_CERT_BASE64 secret configured; skipping Authenticode signing."
             exit 0
           }
-          $certPath = Join-Path $env:RUNNER_TEMP "auraday-signing.pfx"
+          $certPath = Join-Path $env:RUNNER_TEMP "koshira-signing.pfx"
           [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WINDOWS_CERT_BASE64))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\*\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/arm64/runner/Release/auraday.exe"
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:WINDOWS_CERT_PASSWORD "build/windows/arm64/runner/Release/koshira.exe"
           Remove-Item -Force $certPath
       - name: Build Setup EXE Installer, MSIX & Portable ZIP (ARM64)
         shell: pwsh
@@ -179,14 +179,14 @@ jobs:
             throw "Expected native ARM64 output at build/windows/arm64/runner/Release"
           }
           Compress-Archive -Path build/windows/arm64/runner/Release/* -DestinationPath release-artifacts/Koshira-Windows-arm64.zip
-          & .\windows\installer\build-msix.ps1 -Arch arm64 -ReleaseDir build/windows/arm64/runner/Release -OutputMsix release-artifacts/Koshira-Windows-arm64.msix
+          & .\windows\installer\build-msix.ps1 -Arch arm64 -Version 3.0.0.0 -ReleaseDir build/windows/arm64/runner/Release -OutputMsix release-artifacts/Koshira-Windows-arm64.msix
           $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
           if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
           if (-not $iscc) {
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /DArch=arm64 /DAppVersion=2.8.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
+          & $iscc /DArch=arm64 /DAppVersion=3.0.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\koshira-setup.iss
       - uses: actions/upload-artifact@v4
         with:
           name: koshira-windows-arm64
@@ -234,7 +234,7 @@ jobs:
         run: |
           mkdir -p release-artifacts
           cd build/macos/Build/Products/Release
-          zip -r "$GITHUB_WORKSPACE/release-artifacts/Koshira-macOS.zip" auraday.app
+          zip -r "$GITHUB_WORKSPACE/release-artifacts/Koshira-macOS.zip" Koshira.app
       - name: Build iOS release (unsigned)
         run: flutter build ios --release --no-codesign $DART_DEFINES
       - name: Package unsigned IPA
@@ -249,7 +249,7 @@ jobs:
 
   publish_github_release:
     name: Publish GitHub Release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && startsWith(github.ref, 'refs/tags/v') && needs.build_android.result == 'success' && needs.build_windows.result == 'success' && needs.build_windows_arm64.result == 'success' && needs.build_ubuntu.result == 'success'
     needs: [ build_android, build_windows, build_windows_arm64, build_ubuntu, build_apple ]
     runs-on: ubuntu-latest
     steps:

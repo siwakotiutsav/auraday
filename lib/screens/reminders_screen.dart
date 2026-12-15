@@ -95,8 +95,33 @@ class _RemindersScreenState extends State<RemindersScreen> {
         ReminderType.task => Icons.task_alt_rounded,
         ReminderType.meeting => Icons.groups_rounded,
         ReminderType.habit => Icons.local_fire_department_rounded,
-        ReminderType.morningBriefing => Icons.record_voice_over_rounded,
+        ReminderType.focusSessionStart => Icons.timer_rounded,
+        ReminderType.morningBriefing => Icons.wb_sunny_rounded,
+        ReminderType.dailyPlanning => Icons.event_note_rounded,
       };
+
+  Future<void> _rescheduleReminder(ReminderItem rem) async {
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: rem.scheduledAt,
+      firstDate: DateTime.now().subtract(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (pickedDate == null || !mounted) return;
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(rem.scheduledAt),
+    );
+    if (pickedTime == null || !mounted) return;
+    final nextTime = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      pickedTime.hour,
+      pickedTime.minute,
+    );
+    await context.read<AuraProvider>().rescheduleReminder(rem.id, nextTime);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -212,11 +237,6 @@ class _RemindersScreenState extends State<RemindersScreen> {
                                 .format(rem.scheduledAt),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.volume_up_rounded, size: 18),
-                            tooltip: 'Read reminder aloud',
-                            onPressed: () => provider.speakReminder(rem),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -232,6 +252,7 @@ class _RemindersScreenState extends State<RemindersScreen> {
                       const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
+                        runSpacing: 6,
                         children: [
                           FilledButton.tonalIcon(
                             onPressed: () => provider.completeReminder(rem.id),
@@ -245,6 +266,11 @@ class _RemindersScreenState extends State<RemindersScreen> {
                             ),
                             icon: const Icon(Icons.snooze_rounded, size: 16),
                             label: const Text('Snooze 15m'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => _rescheduleReminder(rem),
+                            icon: const Icon(Icons.schedule_rounded, size: 16),
+                            label: const Text('Reschedule'),
                           ),
                           TextButton(
                             onPressed: () => provider.dismissReminder(rem.id),

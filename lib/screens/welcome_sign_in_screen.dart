@@ -213,7 +213,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Your unified purple workspace for Outlook & Google Calendars, smart To-Do Wizards, live weather, spoken Morning Briefings, reminders, and an AI assistant.',
+          'Your privacy-first purple workspace for unified Google & Outlook Calendars, smart To-Do Wizards, Morning Briefing notifications, Focus sessions, and the Koshira Productivity Assistant.',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.88),
@@ -300,7 +300,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Sign in with Google for Gmail profile, Google Calendar/Tasks & private Drive sync—or explore with Built-In Demo Mode.',
+          'Sign in with Google to sync your Google Calendar, Google Tasks, and private Google Drive backups — your data stays strictly in your own Google account.',
           style: TextStyle(color: Colors.white.withValues(alpha: 0.85)),
         ),
         const SizedBox(height: 16),
@@ -454,7 +454,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
           contentPadding: EdgeInsets.zero,
           value: cfg.includeWeather,
           activeThumbColor: Colors.white,
-          title: const Text('Read daily weather & outfit tip',
+          title: const Text('Include daily weather & outfit tip',
               style: TextStyle(color: Colors.white)),
           onChanged: (v) =>
               provider.updateBriefingConfig(cfg.copyWith(includeWeather: v)),
@@ -463,7 +463,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
           contentPadding: EdgeInsets.zero,
           value: cfg.includeCalendar,
           activeThumbColor: Colors.white,
-          title: const Text('Read Outlook & Google events',
+          title: const Text('Include Google & Outlook meetings',
               style: TextStyle(color: Colors.white)),
           onChanged: (v) =>
               provider.updateBriefingConfig(cfg.copyWith(includeCalendar: v)),
@@ -472,10 +472,19 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
           contentPadding: EdgeInsets.zero,
           value: cfg.includeTodos,
           activeThumbColor: Colors.white,
-          title: const Text('Read today\'s To-Do priorities',
+          title: const Text('Include pending & overdue tasks',
               style: TextStyle(color: Colors.white)),
           onChanged: (v) =>
               provider.updateBriefingConfig(cfg.copyWith(includeTodos: v)),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: cfg.includeFocusSuggestions,
+          activeThumbColor: Colors.white,
+          title: const Text('Include focus session suggestions',
+              style: TextStyle(color: Colors.white)),
+          onChanged: (v) => provider.updateBriefingConfig(
+              cfg.copyWith(includeFocusSuggestions: v)),
         ),
       ],
     );
@@ -483,25 +492,48 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
 
   Widget _buildStep6Notifications(BuildContext context, AuraProvider provider) {
     final quiet = provider.quietHours;
+    final perms = provider.permissions;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Notifications & Quiet Hours',
+          'Minimal Permissions & Notifications',
           style: Theme.of(context)
               .textTheme
               .headlineSmall
               ?.copyWith(color: Colors.white),
         ),
+        const SizedBox(height: 6),
+        Text(
+          'Koshira requests only what is genuinely required — never full file system access or broad storage permissions.',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.82),
+            fontSize: 12,
+          ),
+        ),
         const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          value: provider.onboardingProgress.notificationsEnabled,
+          value: perms.notificationsEnabled,
           activeThumbColor: Colors.white,
-          title: const Text('Enable Task, Meeting & Habit Reminders',
+          title: const Text('Notifications & Reminders',
               style: TextStyle(color: Colors.white)),
-          onChanged: (v) => provider.updateOnboardingProgress(
-            provider.onboardingProgress.copyWith(notificationsEnabled: v),
+          subtitle: Text(
+            'Tasks, meetings, habits, focus starts, morning briefing & daily planning',
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12),
+          ),
+          onChanged: (v) => provider.updatePermissions(
+            perms.copyWith(notificationsEnabled: v, remindersEnabled: v),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: perms.alarmsEnabled,
+          activeThumbColor: Colors.white,
+          title: const Text('Alarms & Scheduled Notifications',
+              style: TextStyle(color: Colors.white)),
+          onChanged: (v) => provider.updatePermissions(
+            perms.copyWith(alarmsEnabled: v),
           ),
         ),
         SwitchListTile(
@@ -512,7 +544,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
               style: TextStyle(color: Colors.white)),
           subtitle: Text(
             'Automatically defers non-urgent reminders until morning.',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12),
           ),
           onChanged: (v) => provider.updateQuietHours(quiet.copyWith(enabled: v)),
         ),

@@ -2,6 +2,14 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [3.0.0] - 2026-12-15
+### Changed, Added & Removed (Final Cleanup, Productivity Assistant & Notifications)
+- **Complete Koshira Binary & Installer Rebrand:** Renamed Windows executable to `koshira.exe`, Linux executable to `./koshira`, macOS app bundle to `Koshira.app`, Windows installer script to `koshira-setup.iss` (`Program Files\Koshira`), and updated MSIX `AppxManifest.xml` (`Id="Koshira"`, `Executable="koshira.exe"`).
+- **Google Sign-In Audit & Fixes:** Upgraded desktop loopback OAuth to RFC 8252 `http://127.0.0.1:<port>` (skipping stray `/favicon.ico` requests), added CSRF `state` verification, unified `connectGoogleAccount()` with `signInWithGmailDetailed()` (fixing missing `client_secret` and invalid mobile redirects), and added accurate `error`/`error_description` parsing across Desktop, Android, and iOS.
+- **Removed Voice Assistant & TTS Completely:** Removed all voice profiles, wake words, speech-to-text, text-to-speech (`flutter_tts`), voice studio UI, and audio playback dependencies.
+- **Koshira Productivity Assistant:** Replaced the voice assistant with a dedicated, action-first text productivity coordinator interacting directly with Tasks (create/edit/delete/complete/reschedule/prioritize/overdue), Calendar (create/move/delete/review/summarize tomorrow), Habits (create/track/pause/resume/improve), Reminders (create/modify/delete/manage), Focus (create sessions/deep work blocks/protect focus time), and Planning.
+- **Morning Briefing Notification, 6 Notification Types & Minimal Permissions:** Added configurable wake-up time, briefing time, and days of operation for Morning Briefing notifications (weather, meetings, tasks, high-priority reminders, habits, focus suggestions & pending/overdue counts), added Focus Session Start and Daily Planning reminder types plus Reschedule actions, and enforced a Minimal Permissions philosophy across Android/iOS/Desktop manifests and onboarding.
+
 ## [2.8.0] - 2026-12-15
 ### Changed (Full Koshira Rebrand & Seamless Google Auth)
 - **Complete Koshira Rebrand & Repository Rename:** Migrated repository to `siwakotiutsav/koshira`, renamed all release installers and packages to `Koshira-*` (`Koshira-Setup-Windows-arm64.exe`, `Koshira-Setup-Windows-x64.exe`, `Koshira-Windows-*.msix`, `Koshira-Android.apk`, `Koshira-Ubuntu-x64.tar.gz`, `Koshira-macOS.zip`, `Koshira-iOS-unsigned.ipa`), updated in-app branding, update dialogs, documentation, and removed legacy icon assets while keeping full migration compatibility for existing user data and app identifiers.

@@ -15,7 +15,7 @@ Microsoft reviews your app and **signs it with Microsoft's own trusted certifica
 ---
 
 ## Option 2: Sign Direct GitHub Downloads with Authenticode (Already Wired in CI/CD!)
-Our `.github/workflows/build-and-release.yml` automatically signs both **Windows x64** and **Windows ARM64** executables and installers with `signtool.exe` + an RFC 3161 DigiCert timestamp as soon as you add a code-signing certificate to GitHub Secrets:
+Our `.github/workflows/build-and-release.yml` automatically signs both **Windows x64** and **Windows ARM64** `koshira.exe` executables with `signtool.exe` + an RFC 3161 DigiCert timestamp as soon as you add a code-signing certificate to GitHub Secrets:
 
 - **Microsoft Trusted Signing (Azure):** ~$9.99/month, issues short-lived Microsoft-trusted certificates with instant SmartScreen reputation.
 - **Standard / EV Code Signing Certificate:** From a trusted CA (DigiCert, Sectigo, SSL.com, Certum Open Source).

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'recurrence.dart';
 export 'recurrence.dart';
 export 'vnext_models.dart';
-export 'voice_models.dart';
 
 enum TaskPriority { low, medium, high, urgent }
 
@@ -532,7 +531,7 @@ class AlarmModel {
   final int minute;
   final bool enabled;
   final List<int> weekdays; // 1=Mon ... 7=Sun
-  final bool speakMorningBriefing;
+  final bool showMorningBriefing;
   final bool gradualFadeIn;
   final WakeChallengeType challengeType;
 
@@ -543,7 +542,7 @@ class AlarmModel {
     required this.minute,
     this.enabled = true,
     this.weekdays = const [1, 2, 3, 4, 5],
-    this.speakMorningBriefing = true,
+    this.showMorningBriefing = true,
     this.gradualFadeIn = true,
     this.challengeType = WakeChallengeType.mathPuzzle,
   });
@@ -562,7 +561,7 @@ class AlarmModel {
     int? minute,
     bool? enabled,
     List<int>? weekdays,
-    bool? speakMorningBriefing,
+    bool? showMorningBriefing,
     bool? gradualFadeIn,
     WakeChallengeType? challengeType,
   }) {
@@ -573,8 +572,7 @@ class AlarmModel {
       minute: minute ?? this.minute,
       enabled: enabled ?? this.enabled,
       weekdays: weekdays ?? this.weekdays,
-      speakMorningBriefing:
-          speakMorningBriefing ?? this.speakMorningBriefing,
+      showMorningBriefing: showMorningBriefing ?? this.showMorningBriefing,
       gradualFadeIn: gradualFadeIn ?? this.gradualFadeIn,
       challengeType: challengeType ?? this.challengeType,
     );
@@ -587,7 +585,7 @@ class AlarmModel {
         'minute': minute,
         'enabled': enabled,
         'weekdays': weekdays,
-        'speakMorningBriefing': speakMorningBriefing,
+        'showMorningBriefing': showMorningBriefing,
         'gradualFadeIn': gradualFadeIn,
         'challengeType': challengeType.name,
       };
@@ -600,7 +598,9 @@ class AlarmModel {
         enabled: json['enabled'] as bool? ?? true,
         weekdays: (json['weekdays'] as List<dynamic>? ?? [1, 2, 3, 4, 5])
             .cast<int>(),
-        speakMorningBriefing: json['speakMorningBriefing'] as bool? ?? true,
+        showMorningBriefing: json['showMorningBriefing'] as bool? ??
+            json['speakMorningBriefing'] as bool? ??
+            true,
         gradualFadeIn: json['gradualFadeIn'] as bool? ?? true,
         challengeType: WakeChallengeType.values.firstWhere(
           (e) => e.name == json['challengeType'],
@@ -610,63 +610,137 @@ class AlarmModel {
 }
 
 class MorningBriefingConfig {
+  final bool enabled;
   final String greetingName;
-  final double voiceSpeed;
-  final double voicePitch;
+  final int wakeUpHour;
+  final int wakeUpMinute;
+  final int briefingHour;
+  final int briefingMinute;
+  final List<int> daysOfOperation; // 1=Mon ... 7=Sun
   final bool includeWeather;
   final bool includeWeatherTip;
   final bool includeCalendar;
   final bool includeTodos;
+  final bool includePriorityReminders;
+  final bool includeHabitReminders;
+  final bool includeFocusSuggestions;
 
   const MorningBriefingConfig({
+    this.enabled = true,
     this.greetingName = 'there',
-    this.voiceSpeed = 0.48,
-    this.voicePitch = 1.02,
+    this.wakeUpHour = 7,
+    this.wakeUpMinute = 0,
+    this.briefingHour = 7,
+    this.briefingMinute = 15,
+    this.daysOfOperation = const [1, 2, 3, 4, 5],
     this.includeWeather = true,
     this.includeWeatherTip = true,
     this.includeCalendar = true,
     this.includeTodos = true,
+    this.includePriorityReminders = true,
+    this.includeHabitReminders = true,
+    this.includeFocusSuggestions = true,
   });
 
+  static String _fmt(int h, int m) {
+    final h12 = h % 12 == 0 ? 12 : h % 12;
+    final mm = m.toString().padLeft(2, '0');
+    final period = h >= 12 ? 'PM' : 'AM';
+    return '$h12:$mm $period';
+  }
+
+  String get formattedWakeUpTime => _fmt(wakeUpHour, wakeUpMinute);
+  String get formattedBriefingTime => _fmt(briefingHour, briefingMinute);
+
+  String get daysSummary {
+    final sorted = [...daysOfOperation]..sort();
+    if (sorted.length == 7) return 'Every day';
+    if (sorted.length == 5 &&
+        sorted.first == 1 &&
+        sorted.last == 5) {
+      return 'Weekdays (Mon–Fri)';
+    }
+    if (sorted.length == 2 && sorted.contains(6) && sorted.contains(7)) {
+      return 'Weekends (Sat–Sun)';
+    }
+    const labels = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return sorted.where((d) => d >= 1 && d <= 7).map((d) => labels[d]).join(', ');
+  }
+
   MorningBriefingConfig copyWith({
+    bool? enabled,
     String? greetingName,
-    double? voiceSpeed,
-    double? voicePitch,
+    int? wakeUpHour,
+    int? wakeUpMinute,
+    int? briefingHour,
+    int? briefingMinute,
+    List<int>? daysOfOperation,
     bool? includeWeather,
     bool? includeWeatherTip,
     bool? includeCalendar,
     bool? includeTodos,
+    bool? includePriorityReminders,
+    bool? includeHabitReminders,
+    bool? includeFocusSuggestions,
   }) {
     return MorningBriefingConfig(
+      enabled: enabled ?? this.enabled,
       greetingName: greetingName ?? this.greetingName,
-      voiceSpeed: voiceSpeed ?? this.voiceSpeed,
-      voicePitch: voicePitch ?? this.voicePitch,
+      wakeUpHour: wakeUpHour ?? this.wakeUpHour,
+      wakeUpMinute: wakeUpMinute ?? this.wakeUpMinute,
+      briefingHour: briefingHour ?? this.briefingHour,
+      briefingMinute: briefingMinute ?? this.briefingMinute,
+      daysOfOperation: daysOfOperation ?? this.daysOfOperation,
       includeWeather: includeWeather ?? this.includeWeather,
       includeWeatherTip: includeWeatherTip ?? this.includeWeatherTip,
       includeCalendar: includeCalendar ?? this.includeCalendar,
       includeTodos: includeTodos ?? this.includeTodos,
+      includePriorityReminders:
+          includePriorityReminders ?? this.includePriorityReminders,
+      includeHabitReminders:
+          includeHabitReminders ?? this.includeHabitReminders,
+      includeFocusSuggestions:
+          includeFocusSuggestions ?? this.includeFocusSuggestions,
     );
   }
 
   Map<String, dynamic> toJson() => {
+        'enabled': enabled,
         'greetingName': greetingName,
-        'voiceSpeed': voiceSpeed,
-        'voicePitch': voicePitch,
+        'wakeUpHour': wakeUpHour,
+        'wakeUpMinute': wakeUpMinute,
+        'briefingHour': briefingHour,
+        'briefingMinute': briefingMinute,
+        'daysOfOperation': daysOfOperation,
         'includeWeather': includeWeather,
         'includeWeatherTip': includeWeatherTip,
         'includeCalendar': includeCalendar,
         'includeTodos': includeTodos,
+        'includePriorityReminders': includePriorityReminders,
+        'includeHabitReminders': includeHabitReminders,
+        'includeFocusSuggestions': includeFocusSuggestions,
       };
 
   factory MorningBriefingConfig.fromJson(Map<String, dynamic> json) =>
       MorningBriefingConfig(
+        enabled: json['enabled'] as bool? ?? true,
         greetingName: json['greetingName'] as String? ?? 'there',
-        voiceSpeed: (json['voiceSpeed'] as num?)?.toDouble() ?? 0.48,
-        voicePitch: (json['voicePitch'] as num?)?.toDouble() ?? 1.02,
+        wakeUpHour: json['wakeUpHour'] as int? ?? 7,
+        wakeUpMinute: json['wakeUpMinute'] as int? ?? 0,
+        briefingHour: json['briefingHour'] as int? ?? 7,
+        briefingMinute: json['briefingMinute'] as int? ?? 15,
+        daysOfOperation:
+            (json['daysOfOperation'] as List<dynamic>? ?? [1, 2, 3, 4, 5])
+                .cast<int>(),
         includeWeather: json['includeWeather'] as bool? ?? true,
         includeWeatherTip: json['includeWeatherTip'] as bool? ?? true,
         includeCalendar: json['includeCalendar'] as bool? ?? true,
         includeTodos: json['includeTodos'] as bool? ?? true,
+        includePriorityReminders:
+            json['includePriorityReminders'] as bool? ?? true,
+        includeHabitReminders: json['includeHabitReminders'] as bool? ?? true,
+        includeFocusSuggestions:
+            json['includeFocusSuggestions'] as bool? ?? true,
       );
 }
 

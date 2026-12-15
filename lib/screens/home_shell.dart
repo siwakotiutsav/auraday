@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/alarm_ring_overlay.dart';
-import '../widgets/voice_command_sheet.dart';
+import '../widgets/productivity_assistant_sheet.dart';
 import 'ai_assistant_screen.dart';
 import 'alarm_briefing_screen.dart';
 import 'calendar_screen.dart';
@@ -189,18 +189,18 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
 
-        // Floating Unified Voice Assistant Mic Button (accessible from any tab)
+        // Floating Koshira Productivity Assistant Quick Command Button
         Positioned(
           left: isExtendedDesktop ? 272 : (isTabletOrDesktop ? 94 : 16),
           bottom: isTabletOrDesktop ? 22 : 84,
           child: Semantics(
             button: true,
-            label: 'Open Koshira Voice Assistant',
+            label: 'Open Koshira Productivity Assistant',
             child: FloatingActionButton.small(
-              heroTag: 'global_voice_assistant_fab',
-              tooltip: 'Voice Assistant (${provider.activeVoiceProfile.name})',
-              onPressed: () => showVoiceAssistantSheet(context),
-              child: const Icon(Icons.mic_rounded),
+              heroTag: 'global_productivity_assistant_fab',
+              tooltip: 'Koshira Productivity Assistant',
+              onPressed: () => showProductivityAssistantSheet(context),
+              child: const Icon(Icons.auto_awesome_rounded),
             ),
           ),
         ),

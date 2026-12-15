@@ -1,12 +1,92 @@
-enum ReminderType { task, meeting, habit, morningBriefing }
+enum ReminderType {
+  task,
+  meeting,
+  habit,
+  focusSessionStart,
+  morningBriefing,
+  dailyPlanning,
+}
 
 extension ReminderTypeX on ReminderType {
   String get label => switch (this) {
-        ReminderType.task => 'Upcoming Task',
-        ReminderType.meeting => 'Meeting',
-        ReminderType.habit => 'Habit',
+        ReminderType.task => 'Task Reminder',
+        ReminderType.meeting => 'Meeting Reminder',
+        ReminderType.habit => 'Habit Reminder',
+        ReminderType.focusSessionStart => 'Focus Session Start',
         ReminderType.morningBriefing => 'Morning Briefing',
+        ReminderType.dailyPlanning => 'Daily Planning',
       };
+}
+
+enum ExecutionPrivacyMode { localOnly, hybrid, cloudEnhanced }
+
+extension ExecutionPrivacyModeX on ExecutionPrivacyMode {
+  String get label => switch (this) {
+        ExecutionPrivacyMode.localOnly => 'Local Only',
+        ExecutionPrivacyMode.hybrid => 'Hybrid (Recommended)',
+        ExecutionPrivacyMode.cloudEnhanced => 'Cloud Enhanced',
+      };
+
+  String get explanation => switch (this) {
+        ExecutionPrivacyMode.localOnly =>
+            'Keeps all planning on-device using Koshira\'s local planner or local Ollama. Cloud AI calls are blocked.',
+        ExecutionPrivacyMode.hybrid =>
+            'Local-first productivity data with optional Cloud AI (Gemini / OpenRouter / OpenAI) when configured.',
+        ExecutionPrivacyMode.cloudEnhanced =>
+            'Full Cloud AI productivity planning while keeping your tasks and calendars strictly in your own accounts.',
+      };
+}
+
+class MinimalPermissionsConfig {
+  final bool notificationsEnabled;
+  final bool remindersEnabled;
+  final bool alarmsEnabled;
+  final bool calendarIntegrationEnabled;
+  final bool optionalLocationForWeather;
+
+  const MinimalPermissionsConfig({
+    this.notificationsEnabled = true,
+    this.remindersEnabled = true,
+    this.alarmsEnabled = true,
+    this.calendarIntegrationEnabled = false,
+    this.optionalLocationForWeather = false,
+  });
+
+  MinimalPermissionsConfig copyWith({
+    bool? notificationsEnabled,
+    bool? remindersEnabled,
+    bool? alarmsEnabled,
+    bool? calendarIntegrationEnabled,
+    bool? optionalLocationForWeather,
+  }) =>
+      MinimalPermissionsConfig(
+        notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
+        remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+        alarmsEnabled: alarmsEnabled ?? this.alarmsEnabled,
+        calendarIntegrationEnabled:
+            calendarIntegrationEnabled ?? this.calendarIntegrationEnabled,
+        optionalLocationForWeather:
+            optionalLocationForWeather ?? this.optionalLocationForWeather,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'notificationsEnabled': notificationsEnabled,
+        'remindersEnabled': remindersEnabled,
+        'alarmsEnabled': alarmsEnabled,
+        'calendarIntegrationEnabled': calendarIntegrationEnabled,
+        'optionalLocationForWeather': optionalLocationForWeather,
+      };
+
+  factory MinimalPermissionsConfig.fromJson(Map<String, dynamic> json) =>
+      MinimalPermissionsConfig(
+        notificationsEnabled: json['notificationsEnabled'] as bool? ?? true,
+        remindersEnabled: json['remindersEnabled'] as bool? ?? true,
+        alarmsEnabled: json['alarmsEnabled'] as bool? ?? true,
+        calendarIntegrationEnabled:
+            json['calendarIntegrationEnabled'] as bool? ?? false,
+        optionalLocationForWeather:
+            json['optionalLocationForWeather'] as bool? ?? false,
+      );
 }
 
 class ReminderItem {
@@ -388,14 +468,12 @@ class FocusSettings {
   final int deepWorkMinutes; // 50 or 90
   final bool suppressNotifications;
   final bool enableBreakReminders;
-  final bool speakBreakReminders;
 
   const FocusSettings({
     this.mode = FocusModeType.pomodoro,
     this.deepWorkMinutes = 50,
     this.suppressNotifications = true,
     this.enableBreakReminders = true,
-    this.speakBreakReminders = true,
   });
 
   int get focusMinutes =>
@@ -410,7 +488,6 @@ class FocusSettings {
     int? deepWorkMinutes,
     bool? suppressNotifications,
     bool? enableBreakReminders,
-    bool? speakBreakReminders,
   }) =>
       FocusSettings(
         mode: mode ?? this.mode,
@@ -418,7 +495,6 @@ class FocusSettings {
         suppressNotifications:
             suppressNotifications ?? this.suppressNotifications,
         enableBreakReminders: enableBreakReminders ?? this.enableBreakReminders,
-        speakBreakReminders: speakBreakReminders ?? this.speakBreakReminders,
       );
 
   Map<String, dynamic> toJson() => {
@@ -426,7 +502,6 @@ class FocusSettings {
         'deepWorkMinutes': deepWorkMinutes,
         'suppressNotifications': suppressNotifications,
         'enableBreakReminders': enableBreakReminders,
-        'speakBreakReminders': speakBreakReminders,
       };
 
   factory FocusSettings.fromJson(Map<String, dynamic> json) => FocusSettings(
@@ -437,7 +512,6 @@ class FocusSettings {
         deepWorkMinutes: json['deepWorkMinutes'] as int? ?? 50,
         suppressNotifications: json['suppressNotifications'] as bool? ?? true,
         enableBreakReminders: json['enableBreakReminders'] as bool? ?? true,
-        speakBreakReminders: json['speakBreakReminders'] as bool? ?? true,
       );
 }
 

@@ -96,10 +96,11 @@ class GoogleCloudSyncService {
 
     final verifier = _generateCodeVerifier();
     final challenge = _codeChallenge(verifier);
+    final oauthState = _generateCodeVerifier().substring(0, 24);
     String redirectUri = AppConfig.platformGoogleRedirectUri;
 
     if (supportsDesktopLoopback) {
-      final code = await runDesktopLoopbackOAuth(
+      final response = await runDesktopLoopbackOAuth(
         buildAuthUri: (loopbackUri) {
           redirectUri = loopbackUri;
           return Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
@@ -110,36 +111,66 @@ class GoogleCloudSyncService {
             'code_challenge': challenge,
             'code_challenge_method': 'S256',
             'access_type': 'offline',
-            'prompt': 'consent',
+            'include_granted_scopes': 'true',
+            'prompt': 'select_account consent',
+            'state': oauthState,
           });
         },
         launchBrowser: (uri) =>
             launchUrl(uri, mode: LaunchMode.externalApplication),
       );
 
-      if (code == null || code.isEmpty) {
+      if (response.launchFailed) {
+        return GoogleAuthResult(
+          status: GoogleAuthStatus.error,
+          friendlyMessage:
+              'Could not open your default browser to sign in with Google on ${AppConfig.currentPlatformName}.',
+        );
+      }
+
+      if (response.timedOut) {
+        return const GoogleAuthResult(
+          status: GoogleAuthStatus.cancelled,
+          friendlyMessage: 'Google sign-in timed out. Please try again.',
+        );
+      }
+
+      if (response.error != null && response.error!.isNotEmpty) {
+        return _mapOAuthRedirectError(response.error!, response.errorDescription);
+      }
+
+      if (response.code == null || response.code!.isEmpty) {
         return const GoogleAuthResult(
           status: GoogleAuthStatus.cancelled,
           friendlyMessage: 'Google sign-in was cancelled in your browser.',
         );
       }
 
+      if (response.state != null &&
+          response.state!.isNotEmpty &&
+          response.state != oauthState) {
+        return const GoogleAuthResult(
+          status: GoogleAuthStatus.error,
+          friendlyMessage:
+              'Google sign-in session verification failed. Please try signing in again.',
+        );
+      }
+
       return _exchangeAuthCode(
         clientId: effectiveClientId,
         clientSecret: effectiveSecret,
-        code: code,
+        code: response.code!,
         codeVerifier: verifier,
         redirectUri: redirectUri,
       );
     } else {
       // Mobile (Android & iOS) native OAuth 2.0 PKCE with custom reversed-client-ID redirect
-      final completer = Completer<String?>();
+      final completer = Completer<Uri?>();
       _mobileOAuthChannel.setMethodCallHandler((call) async {
         if (call.method == 'onOAuthRedirect' && call.arguments is String) {
           final uri = Uri.tryParse(call.arguments as String);
-          final code = uri?.queryParameters['code'];
           if (!completer.isCompleted) {
-            completer.complete(code);
+            completer.complete(uri);
           }
         }
       });
@@ -152,7 +183,9 @@ class GoogleCloudSyncService {
         'code_challenge': challenge,
         'code_challenge_method': 'S256',
         'access_type': 'offline',
-        'prompt': 'consent',
+        'include_granted_scopes': 'true',
+        'prompt': 'select_account consent',
+        'state': oauthState,
       });
 
       final ok = await launchUrl(authUri, mode: LaunchMode.externalApplication);
@@ -166,14 +199,35 @@ class GoogleCloudSyncService {
       }
 
       try {
-        final code = await completer.future.timeout(const Duration(minutes: 3));
+        final callbackUri =
+            await completer.future.timeout(const Duration(minutes: 3));
         _mobileOAuthChannel.setMethodCallHandler(null);
+
+        final error = callbackUri?.queryParameters['error'];
+        final errorDesc = callbackUri?.queryParameters['error_description'];
+        if (error != null && error.isNotEmpty) {
+          return _mapOAuthRedirectError(error, errorDesc);
+        }
+
+        final code = callbackUri?.queryParameters['code'];
         if (code == null || code.isEmpty) {
           return const GoogleAuthResult(
             status: GoogleAuthStatus.cancelled,
             friendlyMessage: 'Google sign-in was cancelled.',
           );
         }
+
+        final returnedState = callbackUri?.queryParameters['state'];
+        if (returnedState != null &&
+            returnedState.isNotEmpty &&
+            returnedState != oauthState) {
+          return const GoogleAuthResult(
+            status: GoogleAuthStatus.error,
+            friendlyMessage:
+                'Google sign-in session verification failed. Please try again.',
+          );
+        }
+
         // Android & iOS native OAuth clients use PKCE without a client_secret.
         return await _exchangeAuthCode(
           clientId: effectiveClientId,
@@ -190,6 +244,28 @@ class GoogleCloudSyncService {
         );
       }
     }
+  }
+
+  static GoogleAuthResult _mapOAuthRedirectError(
+    String error,
+    String? errorDescription,
+  ) {
+    final normalized = error.toLowerCase();
+    if (normalized == 'access_denied') {
+      return const GoogleAuthResult(
+        status: GoogleAuthStatus.cancelled,
+        friendlyMessage:
+            'Google returned Access Denied. Make sure you approve the requested permissions '
+            'and that your Google account is allowed on the app OAuth consent screen (Published or added as a Test User).',
+      );
+    }
+    final detail = (errorDescription != null && errorDescription.isNotEmpty)
+        ? ' ($errorDescription)'
+        : '';
+    return GoogleAuthResult(
+      status: GoogleAuthStatus.error,
+      friendlyMessage: 'Google sign-in failed: $error$detail. Please try again.',
+    );
   }
 
   static Future<GoogleAuthResult> _exchangeAuthCode({
@@ -216,11 +292,21 @@ class GoogleCloudSyncService {
           .timeout(const Duration(seconds: 15));
 
       if (tokenResp.statusCode != 200) {
+        String detail = 'HTTP ${tokenResp.statusCode}';
+        try {
+          final errJson = jsonDecode(tokenResp.body) as Map<String, dynamic>;
+          final errCode = errJson['error'] as String? ?? '';
+          final errDesc = errJson['error_description'] as String? ?? '';
+          if (errDesc.isNotEmpty) {
+            detail = '$errCode: $errDesc';
+          } else if (errCode.isNotEmpty) {
+            detail = errCode;
+          }
+        } catch (_) {}
         return GoogleAuthResult(
           status: GoogleAuthStatus.error,
           friendlyMessage:
-              'Google rejected the authorization exchange (HTTP ${tokenResp.statusCode}). '
-              'Verify your OAuth client type is "Desktop app" and redirect URI matches.',
+              'Could not complete Google Sign-In ($detail). Please try again or download the latest official Koshira release.',
         );
       }
 

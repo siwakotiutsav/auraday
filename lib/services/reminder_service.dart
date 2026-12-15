@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 import '../models/models.dart';
+import 'morning_briefing_service.dart';
 import 'platform_notify.dart';
 
 class ReminderService {
@@ -22,8 +23,13 @@ class ReminderService {
     return proposed;
   }
 
-  /// Generates smart reminders automatically from upcoming tasks, meetings,
-  /// habits, and morning briefing alarms without duplicating existing entries.
+  /// Generates smart reminders across all 6 supported notification types:
+  /// 1. Task reminders
+  /// 2. Meeting reminders
+  /// 3. Habit reminders
+  /// 4. Focus session start reminders
+  /// 5. Morning briefing notifications (respecting days of operation & briefing time)
+  /// 6. Daily planning reminders
   static List<ReminderItem> syncSmartReminders({
     required List<ReminderItem> existing,
     required List<TodoItem> todos,
@@ -31,6 +37,9 @@ class ReminderService {
     required List<HabitItem> habits,
     required List<AlarmModel> alarms,
     required QuietHoursConfig quietHours,
+    MorningBriefingConfig? briefingConfig,
+    WeatherData? weather,
+    bool useFahrenheit = true,
     DateTime? now,
   }) {
     final base = now ?? DateTime.now();
@@ -40,7 +49,7 @@ class ReminderService {
         .map((r) => r.linkedEntityId!)
         .toSet();
 
-    // 1. Upcoming Task Reminders (30 min before due date)
+    // 1. Task Reminders (30 min before due date)
     for (final todo in todos) {
       if (todo.isCompleted || todo.dueDate == null) continue;
       final key = 'task_${todo.id}';
@@ -69,7 +78,7 @@ class ReminderService {
       }
     }
 
-    // 2. Meeting Reminders (15 min before Outlook/Google/Local calendar events)
+    // 2. Meeting Reminders (15 min before Google/Outlook/Local calendar events)
     for (final evt in events) {
       if (evt.isCompleted) continue;
       final key = 'evt_${evt.id}';
@@ -77,16 +86,23 @@ class ReminderService {
       final rawTime = evt.startTime.subtract(const Duration(minutes: 15));
       if (rawTime.isAfter(base.subtract(const Duration(hours: 1))) &&
           rawTime.isBefore(base.add(const Duration(days: 3)))) {
+        final isFocusBlock =
+            evt.title.toLowerCase().contains('focus') ||
+            evt.title.toLowerCase().contains('deep work');
+        final type = isFocusBlock
+            ? ReminderType.focusSessionStart
+            : ReminderType.meeting;
         updated.add(
           ReminderItem(
             id: _uuid.v4(),
-            title: 'Meeting: ${evt.title}',
-            body:
-                'Starts in 15 min · ${evt.source.label}${evt.location.isNotEmpty ? ' · ${evt.location}' : ''}',
-            type: ReminderType.meeting,
+            title: isFocusBlock ? 'Focus Block: ${evt.title}' : 'Meeting: ${evt.title}',
+            body: isFocusBlock
+                ? 'Starts in 15 min · Protect your focus time'
+                : 'Starts in 15 min · ${evt.source.label}${evt.location.isNotEmpty ? ' · ${evt.location}' : ''}',
+            type: type,
             scheduledAt: smartScheduleTime(
               proposed: rawTime,
-              type: ReminderType.meeting,
+              type: type,
               quietHours: quietHours,
             ),
             linkedEntityId: key,
@@ -96,17 +112,18 @@ class ReminderService {
       }
     }
 
-    // 3. Habit Reminder (daily evening check-in for unfinished habits)
-    final unfinishedHabits = habits.where((h) => !h.isDoneOn(base)).toList();
+    // 3. Habit Reminder (daily evening check-in for unfinished active habits)
+    final unfinishedHabits =
+        habits.where((h) => !h.isPaused && !h.isDoneOn(base)).toList();
     final habitKey = 'habit_daily_${base.year}_${base.month}_${base.day}';
     if (unfinishedHabits.isNotEmpty && !linkedIds.contains(habitKey)) {
       final eveningCheck = DateTime(base.year, base.month, base.day, 19, 30);
       updated.add(
         ReminderItem(
           id: _uuid.v4(),
-          title: 'Keep your habit streak alive!',
+          title: 'Habit Check-In',
           body:
-              '${unfinishedHabits.length} habits left today: ${unfinishedHabits.take(2).map((h) => h.title).join(', ')}',
+              '${unfinishedHabits.length} habit${unfinishedHabits.length == 1 ? '' : 's'} left today: ${unfinishedHabits.take(2).map((h) => h.title).join(', ')}',
           type: ReminderType.habit,
           scheduledAt: smartScheduleTime(
             proposed: eveningCheck,
@@ -116,28 +133,55 @@ class ReminderService {
           linkedEntityId: habitKey,
         ),
       );
+      linkedIds.add(habitKey);
     }
 
-    // 4. Morning Briefing Notification
+    // 4. Morning Briefing Notification (respecting briefing time & days of operation)
+    final cfg = briefingConfig;
     final activeAlarms = alarms.where((a) => a.enabled).toList();
     final briefKey = 'briefing_${base.year}_${base.month}_${base.day}';
-    if (activeAlarms.isNotEmpty && !linkedIds.contains(briefKey)) {
-      final first = activeAlarms.first;
+    final shouldScheduleBriefing =
+        (cfg != null && cfg.enabled && cfg.daysOfOperation.isNotEmpty &&
+            (activeAlarms.isNotEmpty || todos.isNotEmpty || events.isNotEmpty)) ||
+        activeAlarms.isNotEmpty;
+    if (shouldScheduleBriefing && !linkedIds.contains(briefKey)) {
+      final targetHour = cfg?.briefingHour ?? activeAlarms.first.hour;
+      final targetMinute = cfg?.briefingMinute ?? activeAlarms.first.minute;
       var target = DateTime(
         base.year,
         base.month,
         base.day,
-        first.hour,
-        first.minute,
+        targetHour,
+        targetMinute,
       );
       if (target.isBefore(base)) {
         target = target.add(const Duration(days: 1));
       }
+      final allowedDays = cfg?.daysOfOperation ?? const [1, 2, 3, 4, 5, 6, 7];
+      for (var i = 0; i < 7; i++) {
+        if (allowedDays.contains(target.weekday)) break;
+        target = target.add(const Duration(days: 1));
+      }
+      final todayEvts = events
+          .where((e) =>
+              e.startTime.year == base.year &&
+              e.startTime.month == base.month &&
+              e.startTime.day == base.day)
+          .toList();
+      final body = weather != null
+          ? MorningBriefingService.buildNotificationSummary(
+              weather: weather,
+              useFahrenheit: useFahrenheit,
+              todayEvents: todayEvts,
+              allTodos: todos,
+              now: base,
+            )
+          : 'Weather, meetings, tasks, habits & focus suggestions for today';
       updated.add(
         ReminderItem(
           id: _uuid.v4(),
-          title: 'Morning Voice Briefing Ready',
-          body: 'Tap to hear weather, Outlook/Google calendar & today\'s to-dos',
+          title: 'Morning Briefing Ready',
+          body: body,
           type: ReminderType.morningBriefing,
           scheduledAt: smartScheduleTime(
             proposed: target,
@@ -147,6 +191,29 @@ class ReminderService {
           linkedEntityId: briefKey,
         ),
       );
+      linkedIds.add(briefKey);
+    }
+
+    // 5. Daily Planning Reminder (when user has pending tasks or events)
+    final planKey = 'daily_planning_${base.year}_${base.month}_${base.day}';
+    if ((todos.isNotEmpty || events.isNotEmpty) && !linkedIds.contains(planKey)) {
+      final planTime = DateTime(base.year, base.month, base.day, 20, 0);
+      if (planTime.isAfter(base)) {
+        updated.add(
+          ReminderItem(
+            id: _uuid.v4(),
+            title: 'Daily Planning Check-In',
+            body: 'Review tomorrow\'s schedule, overdue tasks, and set top 3 priorities.',
+            type: ReminderType.dailyPlanning,
+            scheduledAt: smartScheduleTime(
+              proposed: planTime,
+              type: ReminderType.dailyPlanning,
+              quietHours: quietHours,
+            ),
+            linkedEntityId: planKey,
+          ),
+        );
+      }
     }
 
     updated.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));

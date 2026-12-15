@@ -46,7 +46,7 @@ class _AlarmRingOverlayState extends State<AlarmRingOverlay>
   }
 
   Future<void> _completeChallenge() async {
-    await context.read<AuraProvider>().dismissRingingAlarm(playBriefing: true);
+    await context.read<AuraProvider>().dismissRingingAlarm(showBriefing: true);
   }
 
   void _checkMath() {
@@ -139,10 +139,10 @@ class _AlarmRingOverlayState extends State<AlarmRingOverlay>
                           .titleLarge
                           ?.copyWith(color: Colors.white),
                     ),
-                    if (widget.alarm.speakMorningBriefing) ...[
+                    if (widget.alarm.showMorningBriefing) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Morning Voice Briefing will play automatically once dismissed',
+                        'Your Morning Briefing notification will be delivered once dismissed',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.85),
@@ -208,10 +208,9 @@ class _AlarmRingOverlayState extends State<AlarmRingOverlay>
                                     foregroundColor: const Color(0xFF3B0764),
                                   ),
                                   onPressed: _checkMath,
-                                  icon: const Icon(
-                                      Icons.record_voice_over_rounded),
+                                  icon: const Icon(Icons.wb_sunny_rounded),
                                   label: const Text(
-                                      'Solve & Start Morning Briefing'),
+                                      'Solve & Open Morning Briefing'),
                                 ),
                               ),
                             ],
@@ -281,7 +280,7 @@ class _AlarmRingOverlayState extends State<AlarmRingOverlay>
                               ),
                               onPressed: _completeChallenge,
                               icon: const Icon(Icons.wb_sunny_rounded),
-                              label: const Text('Dismiss & Play Morning Briefing'),
+                              label: const Text('Dismiss & Open Morning Briefing'),
                             ),
                           ),
                       },

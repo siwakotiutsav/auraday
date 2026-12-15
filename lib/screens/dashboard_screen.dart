@@ -340,22 +340,40 @@ class DashboardScreen extends StatelessWidget {
                           foregroundColor: const Color(0xFF3B0764),
                         ),
                         onPressed: () {
-                          if (provider.isSpeakingBriefing) {
-                            provider.stopMorningBriefing();
-                          } else {
-                            provider.speakMorningBriefing();
-                          }
+                          showDialog<void>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Row(
+                                children: [
+                                  Icon(Icons.wb_sunny_rounded),
+                                  SizedBox(width: 8),
+                                  Text('Morning Briefing'),
+                                ],
+                              ),
+                              content: SingleChildScrollView(
+                                child: SelectableText(
+                                  provider.currentBriefingText,
+                                  style: const TextStyle(height: 1.5),
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    onJumpToAlarm();
+                                  },
+                                  child: const Text('Configure'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(ctx),
+                                  child: const Text('Done'),
+                                ),
+                              ],
+                            ),
+                          );
                         },
-                        icon: Icon(
-                          provider.isSpeakingBriefing
-                              ? Icons.stop_circle_rounded
-                              : Icons.record_voice_over_rounded,
-                        ),
-                        label: Text(
-                          provider.isSpeakingBriefing
-                              ? 'Stop Briefing'
-                              : 'Play Morning Briefing',
-                        ),
+                        icon: const Icon(Icons.wb_sunny_rounded),
+                        label: const Text('View Morning Briefing'),
                       ),
                       OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
@@ -485,11 +503,6 @@ class DashboardScreen extends StatelessWidget {
                               .textTheme
                               .headlineMedium
                               ?.copyWith(color: aura.primaryAccent),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.volume_up_rounded),
-                          tooltip: 'Read weather summary (${provider.activeVoiceProfile.name})',
-                          onPressed: provider.speakWeatherSummary,
                         ),
                         IconButton(
                           icon: provider.isLoadingWeather

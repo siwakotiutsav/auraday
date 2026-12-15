@@ -2,14 +2,14 @@
   [Parameter(Mandatory=$true)][ValidateSet('x64','arm64')][string]$Arch,
   [Parameter(Mandatory=$true)][string]$ReleaseDir,
   [Parameter(Mandatory=$true)][string]$OutputMsix,
-  [string]$Version = '2.6.0.0',
+  [string]$Version = '3.0.0.0',
   [string]$IconPng = 'assets\icon\koshira_icon.png'
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-$stage = Join-Path ([IO.Path]::GetTempPath()) ("auraday-msix-" + $Arch + "-" + [Guid]::NewGuid().ToString('N'))
+$stage = Join-Path ([IO.Path]::GetTempPath()) ("koshira-msix-" + $Arch + "-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'Assets') | Out-Null
 
@@ -36,7 +36,7 @@ $manifest = @"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   IgnorableNamespaces="uap rescap">
-  <Identity Name="com.auraday.app" Publisher="CN=Utsav Siwakoti" Version="$Version" ProcessorArchitecture="$Arch" />
+  <Identity Name="com.koshira.app" Publisher="CN=Utsav Siwakoti" Version="$Version" ProcessorArchitecture="$Arch" />
   <Properties>
     <DisplayName>Koshira</DisplayName>
     <PublisherDisplayName>Utsav Siwakoti</PublisherDisplayName>
@@ -49,7 +49,7 @@ $manifest = @"
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="AuraDay" Executable="auraday.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="Koshira" Executable="koshira.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="Koshira"
         Description="Koshira — Daily Todo &amp; AI Companion. Plan. Focus. Achieve."

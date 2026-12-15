@@ -6,7 +6,6 @@ import 'package:uuid/uuid.dart';
 import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
-import 'voice_studio_screen.dart';
 
 class AlarmBriefingScreen extends StatefulWidget {
   const AlarmBriefingScreen({super.key});
@@ -41,7 +40,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
         ? TimeOfDay(hour: existing.hour, minute: existing.minute)
         : const TimeOfDay(hour: 7, minute: 0);
     final selectedDays = Set<int>.from(existing?.weekdays ?? [1, 2, 3, 4, 5]);
-    bool speakBriefing = existing?.speakMorningBriefing ?? true;
+    bool showBriefing = existing?.showMorningBriefing ?? true;
     bool fadeIn = existing?.gradualFadeIn ?? true;
     WakeChallengeType challenge =
         existing?.challengeType ?? WakeChallengeType.mathPuzzle;
@@ -124,10 +123,10 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  value: speakBriefing,
-                  onChanged: (v) => setState(() => speakBriefing = v),
-                  title: const Text('Speak Morning Briefing'),
-                  subtitle: const Text('Weather + Calendar + Today\'s To-Dos'),
+                  value: showBriefing,
+                  onChanged: (v) => setState(() => showBriefing = v),
+                  title: const Text('Deliver Morning Briefing Notification'),
+                  subtitle: const Text('Weather, meetings, tasks, habits & focus suggestions'),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -162,7 +161,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
         minute: pickedTime.minute,
         enabled: true,
         weekdays: selectedDays.toList()..sort(),
-        speakMorningBriefing: speakBriefing,
+        showMorningBriefing: showBriefing,
         gradualFadeIn: fadeIn,
         challengeType: challenge,
       );
@@ -225,23 +224,20 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                         backgroundColor: Colors.white,
                         foregroundColor: const Color(0xFF3B0764),
                       ),
-                      onPressed: () {
-                        if (provider.isSpeakingBriefing) {
-                          provider.stopMorningBriefing();
-                        } else {
-                          provider.speakMorningBriefing();
+                      onPressed: () async {
+                        await provider.sendMorningBriefingNotificationNow();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Morning Briefing notification sent!',
+                              ),
+                            ),
+                          );
                         }
                       },
-                      icon: Icon(
-                        provider.isSpeakingBriefing
-                            ? Icons.stop_rounded
-                            : Icons.volume_up_rounded,
-                      ),
-                      label: Text(
-                        provider.isSpeakingBriefing
-                            ? 'Stop Speaking'
-                            : 'Test Morning Briefing',
-                      ),
+                      icon: const Icon(Icons.notifications_active_rounded),
+                      label: const Text('Send Briefing Notification'),
                     ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -294,7 +290,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Add a morning alarm to wake up with your personalized voice weather & agenda briefing.',
+                      'Add a morning alarm to wake up with your personalized Morning Briefing notification.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -329,9 +325,9 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                       style: Theme.of(context).textTheme.headlineSmall,
                     ),
                     const SizedBox(width: 10),
-                    if (alarm.speakMorningBriefing)
+                    if (alarm.showMorningBriefing)
                       Icon(
-                        Icons.record_voice_over_rounded,
+                        Icons.wb_sunny_rounded,
                         size: 18,
                         color: aura.primaryAccent,
                       ),
@@ -359,22 +355,9 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
 
           const SizedBox(height: 20),
 
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Morning Voice Briefing Studio',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const VoiceStudioScreen()),
-                ),
-                icon: const Icon(Icons.record_voice_over_rounded, size: 18),
-                label: Text('Voice: ${provider.activeVoiceProfile.name}'),
-              ),
-            ],
+          Text(
+            'Morning Briefing Notification',
+            style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 10),
           Card(
@@ -383,11 +366,104 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: cfg.enabled,
+                    onChanged: (v) => provider.updateBriefingConfig(
+                      cfg.copyWith(enabled: v),
+                    ),
+                    title: const Text('Enable Morning Briefing Notification'),
+                    subtitle: Text(
+                      'Wake-up ${cfg.formattedWakeUpTime} · Briefing ${cfg.formattedBriefingTime} · ${cfg.daysSummary}',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final t = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay(
+                              hour: cfg.wakeUpHour,
+                              minute: cfg.wakeUpMinute,
+                            ),
+                          );
+                          if (t != null) {
+                            await provider.updateBriefingConfig(
+                              cfg.copyWith(
+                                wakeUpHour: t.hour,
+                                wakeUpMinute: t.minute,
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.alarm_rounded, size: 18),
+                        label: Text('Wake-Up: ${cfg.formattedWakeUpTime}'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final t = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay(
+                              hour: cfg.briefingHour,
+                              minute: cfg.briefingMinute,
+                            ),
+                          );
+                          if (t != null) {
+                            await provider.updateBriefingConfig(
+                              cfg.copyWith(
+                                briefingHour: t.hour,
+                                briefingMinute: t.minute,
+                              ),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.notifications_outlined, size: 18),
+                        label: Text('Briefing: ${cfg.formattedBriefingTime}'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Days of Operation',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    children: List.generate(7, (idx) {
+                      const dayChars = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+                      final dayNum = idx + 1;
+                      final active = cfg.daysOfOperation.contains(dayNum);
+                      return FilterChip(
+                        label: Text(dayChars[idx]),
+                        selected: active,
+                        showCheckmark: false,
+                        onSelected: (v) {
+                          final updated = Set<int>.from(cfg.daysOfOperation);
+                          if (v) {
+                            updated.add(dayNum);
+                          } else if (updated.length > 1) {
+                            updated.remove(dayNum);
+                          }
+                          provider.updateBriefingConfig(
+                            cfg.copyWith(
+                              daysOfOperation: updated.toList()..sort(),
+                            ),
+                          );
+                        },
+                      );
+                    }),
+                  ),
+                  const SizedBox(height: 12),
                   TextFormField(
                     initialValue: cfg.greetingName == 'there' ? '' : cfg.greetingName,
                     decoration: const InputDecoration(
                       labelText: 'Your Name (for "Good morning, ...")',
-                      hintText: 'e.g., Alex',
+                      hintText: 'e.g., Utsav',
                       prefixIcon: Icon(Icons.person_outline_rounded),
                     ),
                     onChanged: (v) => provider.updateBriefingConfig(
@@ -403,15 +479,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                     onChanged: (v) => provider.updateBriefingConfig(
                       cfg.copyWith(includeWeather: v),
                     ),
-                    title: const Text('Read today\'s live weather forecast'),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: cfg.includeWeatherTip,
-                    onChanged: (v) => provider.updateBriefingConfig(
-                      cfg.copyWith(includeWeatherTip: v),
-                    ),
-                    title: const Text('Include smart umbrella / jacket advice'),
+                    title: const Text('Today\'s weather & outfit advice'),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -419,7 +487,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                     onChanged: (v) => provider.updateBriefingConfig(
                       cfg.copyWith(includeCalendar: v),
                     ),
-                    title: const Text('Read Outlook & Google Calendar summary'),
+                    title: const Text('Today\'s meetings (Google & Outlook)'),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -427,26 +495,31 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                     onChanged: (v) => provider.updateBriefingConfig(
                       cfg.copyWith(includeTodos: v),
                     ),
-                    title: const Text('Read today\'s To-Do list items'),
+                    title: const Text('Today\'s tasks & overdue count'),
                   ),
-                  const Divider(),
-                  Text('Voice Speed (${(cfg.voiceSpeed * 2).toStringAsFixed(1)}x)'),
-                  Slider(
-                    value: cfg.voiceSpeed,
-                    min: 0.3,
-                    max: 0.75,
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: cfg.includePriorityReminders,
                     onChanged: (v) => provider.updateBriefingConfig(
-                      cfg.copyWith(voiceSpeed: v),
+                      cfg.copyWith(includePriorityReminders: v),
                     ),
+                    title: const Text('High-priority reminders'),
                   ),
-                  Text('Voice Pitch (${cfg.voicePitch.toStringAsFixed(2)})'),
-                  Slider(
-                    value: cfg.voicePitch,
-                    min: 0.8,
-                    max: 1.3,
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: cfg.includeHabitReminders,
                     onChanged: (v) => provider.updateBriefingConfig(
-                      cfg.copyWith(voicePitch: v),
+                      cfg.copyWith(includeHabitReminders: v),
                     ),
+                    title: const Text('Habit reminders'),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: cfg.includeFocusSuggestions,
+                    onChanged: (v) => provider.updateBriefingConfig(
+                      cfg.copyWith(includeFocusSuggestions: v),
+                    ),
+                    title: const Text('Focus session suggestions'),
                   ),
                   const SizedBox(height: 8),
                   Container(
@@ -462,11 +535,11 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.auto_awesome_rounded,
+                            Icon(Icons.wb_sunny_rounded,
                                 size: 16, color: aura.primaryAccent),
                             const SizedBox(width: 6),
                             Text(
-                              'Live Morning Script Preview',
+                              'Morning Briefing Preview',
                               style: Theme.of(context)
                                   .textTheme
                                   .labelLarge
@@ -474,10 +547,13 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          provider.currentBriefingScript,
-                          style: Theme.of(context).textTheme.bodySmall,
+                        const SizedBox(height: 8),
+                        SelectableText(
+                          provider.currentBriefingText,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodySmall
+                              ?.copyWith(height: 1.45),
                         ),
                       ],
                     ),

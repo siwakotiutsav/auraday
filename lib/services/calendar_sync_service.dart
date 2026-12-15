@@ -19,11 +19,6 @@ class SyncResult {
 }
 
 class CalendarSyncService {
-  static const _googleScopes =
-      'https://www.googleapis.com/auth/calendar.readonly '
-      'https://www.googleapis.com/auth/tasks.readonly '
-      'email';
-
   static const _outlookScopes =
       'offline_access User.Read Calendars.Read Tasks.Read';
 
@@ -38,78 +33,6 @@ class CalendarSyncService {
     return base64UrlEncode(digest.bytes).replaceAll('=', '');
   }
 
-  /// Runs OAuth 2.0 PKCE sign-in for Google Calendar & Tasks.
-  /// Works natively via localhost loopback on Windows/macOS/Ubuntu, and opens
-  /// browser auth flow on mobile.
-  static Future<({String accessToken, String email})?> signInGoogle({
-    required String clientId,
-  }) async {
-    if (clientId.trim().isEmpty) return null;
-    final verifier = _generateCodeVerifier();
-    final challenge = _codeChallenge(verifier);
-    String capturedRedirect = 'com.auraday.app:/oauthredirect';
-
-    if (supportsDesktopLoopback) {
-      final code = await runDesktopLoopbackOAuth(
-        buildAuthUri: (redirectUri) {
-          capturedRedirect = redirectUri;
-          return Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-            'client_id': clientId.trim(),
-            'redirect_uri': redirectUri,
-            'response_type': 'code',
-            'scope': _googleScopes,
-            'code_challenge': challenge,
-            'code_challenge_method': 'S256',
-            'access_type': 'offline',
-            'prompt': 'consent',
-          });
-        },
-        launchBrowser: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
-      );
-      if (code == null) return null;
-
-      final tokenResp = await http.post(
-        Uri.https('oauth2.googleapis.com', '/token'),
-        body: {
-          'client_id': clientId.trim(),
-          'code': code,
-          'code_verifier': verifier,
-          'grant_type': 'authorization_code',
-          'redirect_uri': capturedRedirect,
-        },
-      );
-      if (tokenResp.statusCode != 200) return null;
-      final tokenJson = jsonDecode(tokenResp.body) as Map<String, dynamic>;
-      final accessToken = tokenJson['access_token'] as String? ?? '';
-      if (accessToken.isEmpty) return null;
-
-      String email = 'Google Account';
-      try {
-        final me = await http.get(
-          Uri.https('www.googleapis.com', '/oauth2/v2/userinfo'),
-          headers: {'Authorization': 'Bearer $accessToken'},
-        );
-        if (me.statusCode == 200) {
-          email = (jsonDecode(me.body) as Map<String, dynamic>)['email']
-                  as String? ??
-              email;
-        }
-      } catch (_) {}
-      return (accessToken: accessToken, email: email);
-    } else {
-      final uri = Uri.https('accounts.google.com', '/o/oauth2/v2/auth', {
-        'client_id': clientId.trim(),
-        'redirect_uri': capturedRedirect,
-        'response_type': 'code',
-        'scope': _googleScopes,
-        'code_challenge': challenge,
-        'code_challenge_method': 'S256',
-      });
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-      return null;
-    }
-  }
-
   /// Runs OAuth 2.0 PKCE sign-in for Microsoft Outlook Calendar & MS To Do.
   static Future<({String accessToken, String email})?> signInOutlook({
     required String clientId,
@@ -120,7 +43,7 @@ class CalendarSyncService {
     String capturedRedirect = 'msauth://com.auraday.app/callback';
 
     if (supportsDesktopLoopback) {
-      final code = await runDesktopLoopbackOAuth(
+      final response = await runDesktopLoopbackOAuth(
         buildAuthUri: (redirectUri) {
           capturedRedirect = redirectUri;
           return Uri.https(
@@ -138,7 +61,8 @@ class CalendarSyncService {
         },
         launchBrowser: (uri) => launchUrl(uri, mode: LaunchMode.externalApplication),
       );
-      if (code == null) return null;
+      final code = response.code;
+      if (code == null || code.isEmpty) return null;
 
       final tokenResp = await http.post(
         Uri.https('login.microsoftonline.com', '/common/oauth2/v2.0/token'),

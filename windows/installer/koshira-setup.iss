@@ -1,11 +1,11 @@
 ; Koshira Traditional Windows Setup Installer (x64 & ARM64)
-; Build with: ISCC.exe /DArch=x64 /DSourceDir="..." /DOutputDir="..." windows\installer\auraday-setup.iss
+; Build with: ISCC.exe /DArch=x64 /DSourceDir="..." /DOutputDir="..." windows\installer\koshira-setup.iss
 
 #ifndef Arch
   #define Arch "x64"
 #endif
 #ifndef AppVersion
-  #define AppVersion "2.0.0"
+  #define AppVersion "3.0.0"
 #endif
 #ifndef SourceDir
   #define SourceDir "..\..\build\windows\x64\runner\Release"
@@ -29,7 +29,7 @@ LicenseFile=..\..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=Koshira-Setup-Windows-{#Arch}
 SetupIconFile=..\runner\resources\app_icon.ico
-UninstallDisplayIcon={app}\auraday.exe
+UninstallDisplayIcon={app}\koshira.exe
 UninstallDisplayName=Koshira ({#Arch})
 Compression=lzma2
 SolidCompression=yes
@@ -54,8 +54,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\Koshira"; Filename: "{app}\auraday.exe"
-Name: "{autodesktop}\Koshira"; Filename: "{app}\auraday.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Koshira"; Filename: "{app}\koshira.exe"
+Name: "{autodesktop}\Koshira"; Filename: "{app}\koshira.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\auraday.exe"; Description: "{cm:LaunchProgram,Koshira}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\koshira.exe"; Description: "{cm:LaunchProgram,Koshira}"; Flags: nowait postinstall skipifsilent

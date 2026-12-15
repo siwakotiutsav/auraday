@@ -4,7 +4,6 @@ import '../models/models.dart';
 import '../services/ai_assistant_service.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
-import 'voice_studio_screen.dart';
 
 class AiAssistantScreen extends StatefulWidget {
   final VoidCallback? onJumpToFocus;
@@ -17,12 +16,16 @@ class AiAssistantScreen extends StatefulWidget {
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   static const List<String> _orchestratorExamples = [
-    'Plan my week.',
-    "What's most important today?",
-    'Move low priority tasks.',
-    'Create a study schedule.',
-    'Generate focus blocks.',
-    'Prepare for my deadline.',
+    'Plan my week',
+    'Plan my day',
+    'Create a study schedule',
+    'Break this project into tasks',
+    'Suggest priorities',
+    'Generate focus blocks',
+    'Protect focus time',
+    'Summarize tomorrow',
+    'Show overdue tasks',
+    'Move low priority tasks',
   ];
 
   AiActionType _selectedAction = AiActionType.planMyWeek;
@@ -40,9 +43,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final provider = context.watch<AuraProvider>();
     final aura = context.aura;
     final ai = provider.aiSettings;
-    final vs = provider.voiceSettings;
-    final profile = provider.activeVoiceProfile;
     final resp = provider.lastAiResponse;
+    final lastCmd = provider.lastAssistantCommandOutcome;
 
     return Scaffold(
       body: ListView(
@@ -55,11 +57,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Koshira AI Assistant',
+                      'Koshira Productivity Assistant',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     Text(
-                      'Productivity Orchestrator · ${ai.provider.label} · Voice: ${profile.name}',
+                      'Personal Planner & Coordinator · ${ai.provider.label} · ${provider.privacyMode.label}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -75,66 +77,12 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          // AI Voice Mode Bar (Voice-Enabled vs Text-Only + Mute + Voice Profile Picker)
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FilterChip(
-                    avatar: Icon(
-                      vs.aiVoiceEnabled
-                          ? Icons.record_voice_over_rounded
-                          : Icons.text_fields_rounded,
-                      size: 16,
-                    ),
-                    label: Text(
-                      vs.aiVoiceEnabled ? 'Voice Mode On' : 'Text-Only Mode',
-                    ),
-                    selected: vs.aiVoiceEnabled,
-                    onSelected: (v) => provider.updateVoiceSettings(
-                      vs.copyWith(aiVoiceEnabled: v),
-                    ),
-                  ),
-                  FilterChip(
-                    avatar: Icon(
-                      vs.aiMuted
-                          ? Icons.volume_off_rounded
-                          : Icons.volume_up_rounded,
-                      size: 16,
-                    ),
-                    label: Text(vs.aiMuted ? 'Muted' : 'Unmuted'),
-                    selected: vs.aiMuted,
-                    onSelected: (v) {
-                      if (v) provider.stopMorningBriefing();
-                      provider.updateVoiceSettings(vs.copyWith(aiMuted: v));
-                    },
-                  ),
-                  ActionChip(
-                    avatar: const Icon(Icons.spatial_audio_off_rounded, size: 16),
-                    label: Text('Voice: ${profile.name}'),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const VoiceStudioScreen(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
           const SizedBox(height: 12),
 
           if (_showSettings)
             _AiSettingsPanel(provider: provider)
           else ...[
-            // Quick Orchestrator Command Examples (Action-Focused)
+            // Live Workspace Context Pill Bar
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(14),
@@ -147,14 +95,14 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             size: 18, color: aura.primaryAccent),
                         const SizedBox(width: 8),
                         Text(
-                          'AI Productivity Orchestrator',
+                          'Direct Koshira Productivity Actions',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Focused strictly on schedule planning, time blocking, focus sessions, tasks, habits, deadlines & calendar optimization.',
+                      'Not a general chatbot — directly manages your Tasks, Calendar, Habits, Reminders & Focus Sessions.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 10),
@@ -171,7 +119,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                   ? null
                                   : () {
                                       _promptCtrl.text = ex;
-                                      provider.runOrchestratorPrompt(ex);
+                                      provider.executeProductivityCommand(ex);
                                     },
                             ),
                           )
@@ -183,7 +131,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             ),
             const SizedBox(height: 12),
 
-            // Orchestrator Capability Chips
+            // Capability Chips
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -213,31 +161,16 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       controller: _promptCtrl,
                       maxLines: 2,
                       decoration: InputDecoration(
-                        hintText: _selectedAction.promptHint,
+                        hintText:
+                            'Command tasks, calendar, habits, reminders, focus or planning…',
                         prefixIcon: Icon(
                           Icons.auto_awesome_rounded,
                           color: aura.primaryAccent,
                         ),
-                        suffixIcon: IconButton(
-                          tooltip: 'Speak prompt to AI',
-                          icon: Icon(
-                            provider.isListeningForVoice
-                                ? Icons.hearing_rounded
-                                : Icons.mic_rounded,
-                            color: aura.primaryAccent,
-                          ),
-                          onPressed: () async {
-                            final heard = await provider.listenWithMicrophone();
-                            if (heard != null && heard.isNotEmpty) {
-                              _promptCtrl.text = heard;
-                              await provider.runOrchestratorPrompt(heard);
-                            }
-                          },
-                        ),
                       ),
                       onSubmitted: (v) {
                         if (v.trim().isNotEmpty && !provider.isAiBusy) {
-                          provider.runOrchestratorPrompt(v);
+                          provider.executeProductivityCommand(v);
                         }
                       },
                     ),
@@ -250,17 +183,10 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                 ? null
                                 : () {
                                     final typed = _promptCtrl.text.trim();
-                                    if (typed.isNotEmpty &&
-                                        AiAssistantService
-                                                .classifyProductivityRequest(
-                                                    typed) !=
-                                            null) {
-                                      provider.runOrchestratorPrompt(typed);
+                                    if (typed.isNotEmpty) {
+                                      provider.executeProductivityCommand(typed);
                                     } else {
-                                      provider.runAiAction(
-                                        _selectedAction,
-                                        userInput: typed,
-                                      );
+                                      provider.runAiAction(_selectedAction);
                                     }
                                   },
                             icon: provider.isAiBusy
@@ -275,7 +201,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                 : const Icon(Icons.bolt_rounded),
                             label: Text(
                               provider.isAiBusy
-                                  ? 'Orchestrating...'
+                                  ? 'Working...'
                                   : 'Run ${_selectedAction.title}',
                             ),
                           ),
@@ -286,6 +212,49 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                 ),
               ),
             ),
+
+            if (lastCmd != null) ...[
+              const SizedBox(height: 14),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            lastCmd.succeeded
+                                ? Icons.check_circle_rounded
+                                : Icons.info_outline_rounded,
+                            size: 18,
+                            color: lastCmd.succeeded
+                                ? aura.primaryAccent
+                                : Colors.orangeAccent,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Last Action · ${lastCmd.actionCategory ?? 'Assistant'}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelMedium
+                                ?.copyWith(color: aura.primaryAccent),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        lastCmd.summary,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
 
             if (resp != null) ...[
               const SizedBox(height: 16),
@@ -308,39 +277,6 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                   .labelMedium
                                   ?.copyWith(color: aura.primaryAccent),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      // Listen / Replay / Stop controls using Unified Voice Profile
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          FilledButton.tonalIcon(
-                            onPressed: () {
-                              if (provider.isSpeakingBriefing) {
-                                provider.stopMorningBriefing();
-                              } else {
-                                provider.speakText(resp.text);
-                              }
-                            },
-                            icon: Icon(
-                              provider.isSpeakingBriefing
-                                  ? Icons.stop_rounded
-                                  : Icons.volume_up_rounded,
-                              size: 18,
-                            ),
-                            label: Text(
-                              provider.isSpeakingBriefing
-                                  ? 'Stop'
-                                  : 'Listen (${profile.name})',
-                            ),
-                          ),
-                          OutlinedButton.icon(
-                            onPressed: () => provider.speakText(resp.text),
-                            icon: const Icon(Icons.replay_rounded, size: 16),
-                            label: const Text('Replay'),
                           ),
                         ],
                       ),
@@ -467,7 +403,7 @@ class _AiSettingsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ai = provider.aiSettings;
-    final vs = provider.voiceSettings;
+    final privacy = provider.privacyMode;
     final aura = context.aura;
 
     return Card(
@@ -485,7 +421,8 @@ class _AiSettingsPanel extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<ExecutionPrivacyMode>(
-              initialValue: vs.privacyMode,
+              initialValue: privacy,
+              isExpanded: true,
               decoration:
                   const InputDecoration(labelText: 'Privacy & Execution Mode'),
               items: ExecutionPrivacyMode.values
@@ -493,9 +430,14 @@ class _AiSettingsPanel extends StatelessWidget {
                   .toList(),
               onChanged: (m) {
                 if (m != null) {
-                  provider.updateVoiceSettings(vs.copyWith(privacyMode: m));
+                  provider.setPrivacyMode(m);
                 }
               },
+            ),
+            const SizedBox(height: 4),
+            Text(
+              privacy.explanation,
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<AiProviderType>(

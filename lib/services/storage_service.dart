@@ -19,7 +19,8 @@ class StorageService {
   static const _kQuietHours = 'auraday_quiet_hours_v2';
   static const _kAiSettings = 'auraday_ai_settings_v2';
   static const _kCalendarColors = 'auraday_calendar_colors_v2';
-  static const _kVoiceSettings = 'auraday_voice_settings_v2';
+  static const _kPrivacyMode = 'koshira_privacy_mode_v3';
+  static const _kPermissions = 'koshira_permissions_v3';
   static const _kFocusSettings = 'auraday_focus_settings_v2';
   static const _kFocusHistory = 'auraday_focus_history_v2';
   static const _kUpdatePrefs = 'auraday_update_prefs_v2';
@@ -142,10 +143,20 @@ class StorageService {
   Future<Map<String, dynamic>?> loadCalendarColors() async =>
       (await loadJson(_kCalendarColors)) as Map<String, dynamic>?;
 
-  Future<void> saveVoiceSettings(Map<String, dynamic> data) =>
-      saveJson(_kVoiceSettings, data);
-  Future<Map<String, dynamic>?> loadVoiceSettings() async =>
-      (await loadJson(_kVoiceSettings)) as Map<String, dynamic>?;
+  Future<void> savePrivacyMode(String mode) async {
+    final p = await _instance();
+    await p.setString(_kPrivacyMode, mode);
+  }
+
+  Future<String?> loadPrivacyMode() async {
+    final p = await _instance();
+    return p.getString(_kPrivacyMode);
+  }
+
+  Future<void> savePermissions(Map<String, dynamic> data) =>
+      saveJson(_kPermissions, data);
+  Future<Map<String, dynamic>?> loadPermissions() async =>
+      (await loadJson(_kPermissions)) as Map<String, dynamic>?;
 
   Future<void> saveFocusSettings(Map<String, dynamic> data) =>
       saveJson(_kFocusSettings, data);
