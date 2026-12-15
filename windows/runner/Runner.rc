@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Utsav Siwakoti" "\0"
-            VALUE "FileDescription", "AuraDay - Smart Calendar, To-Do Wizard, Weather & Morning Briefing" "\0"
+            VALUE "FileDescription", "Koshira - Daily Todo & AI Companion" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "AuraDay" "\0"
+            VALUE "InternalName", "Koshira" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Utsav Siwakoti. Licensed under GNU GPL v3.0." "\0"
             VALUE "OriginalFilename", "auraday.exe" "\0"
-            VALUE "ProductName", "AuraDay" "\0"
+            VALUE "ProductName", "Koshira" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

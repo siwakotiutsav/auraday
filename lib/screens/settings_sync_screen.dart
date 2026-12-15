@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/update_service.dart';
@@ -285,7 +286,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                         controller: _googleCtrl,
                         decoration: const InputDecoration(
                           labelText: 'Custom Google OAuth Client ID (Optional)',
-                          hintText: 'Leave blank to use built-in AuraDay OAuth',
+                          hintText: 'Leave blank to use built-in Koshira OAuth',
                           isDense: true,
                         ),
                         onChanged: (v) =>
@@ -363,7 +364,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Tip: On Windows, macOS, and Ubuntu, AuraDay uses OAuth 2.0 PKCE with an automatic local callback (http://127.0.0.1) so no client secret is required.',
+                    'Tip: On Windows, macOS, and Ubuntu, Koshira uses OAuth 2.0 PKCE with an automatic local callback (http://127.0.0.1) so no client secret is required.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -380,16 +381,18 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   leading: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
                     child: Image.asset(
-                      'assets/icon/auraday_icon.png',
+                      Theme.of(context).brightness == Brightness.light
+                          ? 'assets/icon/koshira_icon_light.png'
+                          : 'assets/icon/koshira_icon.png',
                       width: 44,
                       height: 44,
                     ),
                   ),
-                  title: const Text('AuraDay v${AppConfig.appVersion}'),
+                  title: const Text('${AppConfig.appName} v${AppConfig.appVersion}'),
                   subtitle: Text(
                     provider.availableUpdate?.hasUpdate == true
                         ? 'Update available: v${provider.availableUpdate!.latestVersion}'
-                        : 'Cross-platform · GNU GPL v3.0 · ${provider.updatePrefs.frequency.label}',
+                        : '${AppConfig.appTagline} · ${provider.updatePrefs.frequency.label}',
                   ),
                   trailing: FilledButton.tonal(
                     onPressed: () => Navigator.of(context).push(
@@ -400,6 +403,16 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const UpdatesScreen()),
                   ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.info_outline_rounded),
+                  title: const Text('About Koshira'),
+                  subtitle: const Text(
+                    '${AppConfig.appTagline} · ${AppConfig.appMotto}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _showAboutKoshiraDialog(context),
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -422,7 +435,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   leading: const Icon(Icons.explore_rounded),
                   title: const Text('Restart Interactive Product Tour'),
                   subtitle: const Text(
-                    'Replay the 7-slide guided walkthrough of AuraDay features',
+                    'Replay the 7-slide guided walkthrough of Koshira features',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.of(context).push(
@@ -440,6 +453,76 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAboutKoshiraDialog(BuildContext context) {
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(
+                isLight
+                    ? 'assets/icon/koshira_icon_light.png'
+                    : 'assets/icon/koshira_icon.png',
+                width: 44,
+                height: 44,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Koshira'),
+                  Text(
+                    AppConfig.appTagline,
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${AppConfig.appMotto} — ${AppConfig.appAltTagline}',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            SizedBox(height: 10),
+            Text('Version: v${AppConfig.appVersion}'),
+            SizedBox(height: 4),
+            Text('License: GNU General Public License v3.0 (GPL-3.0)'),
+            SizedBox(height: 4),
+            Text('Copyright © 2026 Utsav Siwakoti'),
+            SizedBox(height: 8),
+            Text(
+              'Cross-platform productivity suite for Windows, macOS, Ubuntu Linux, Android, iOS, and Web PWA.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => launchUrl(
+              Uri.parse('https://github.com/${AppConfig.githubRepo}'),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: const Text('GitHub'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
           ),
         ],
       ),

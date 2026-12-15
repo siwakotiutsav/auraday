@@ -31,7 +31,7 @@ Future<void> handleGoogleSignInWithFriendlyPrompt(BuildContext context) async {
             children: [
               Text(
                 'This ${AppConfig.currentPlatformName} build doesn\'t include a bundled Google OAuth Client ID yet. '
-                'You can paste your own free Google Cloud OAuth Client ID below to enable Gmail Sign-In, Google Calendar, Google Tasks, and multi-device Drive Sync right now—or keep using AuraDay offline.',
+                'You can paste your own free Google Cloud OAuth Client ID below to enable Gmail Sign-In, Google Calendar, Google Tasks, and multi-device Drive Sync right now—or keep using Koshira offline.',
               ),
               const SizedBox(height: 12),
               Text(

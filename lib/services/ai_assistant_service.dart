@@ -485,7 +485,7 @@ class AiAssistantService {
             endpointPath: '/api/v1/chat/completions',
             extraHeaders: {
               'HTTP-Referer': 'https://github.com/siwakotiutsav/auraday',
-              'X-Title': 'AuraDay',
+              'X-Title': 'Koshira',
             },
           ),
         AiProviderType.ollama => OllamaProviderClient(),
@@ -543,7 +543,7 @@ class AiAssistantService {
       habits: habits,
     );
     const systemPrompt =
-        'You are the AuraDay AI Productivity Orchestrator. '
+        'You are the Koshira AI Productivity Orchestrator. '
         'Focus strictly on concrete productivity actions: schedule planning, time blocking, '
         'focus sessions, task management, habit tracking, deadline management, and calendar optimization. '
         'Do not engage in general chit-chat. Give concise, structured, action-ready bullet points with exact priorities and time blocks.';
@@ -612,7 +612,7 @@ class AiAssistantService {
         final topThree = ranked.take(3).toList();
         return AiAssistantResponse(
           actionType: action,
-          providerUsed: 'AuraDay Productivity Orchestrator',
+          providerUsed: 'Koshira Productivity Orchestrator',
           usedOfflineFallback: true,
           recommendedFocus: focusRec,
           text: [
@@ -656,7 +656,7 @@ class AiAssistantService {
             .toList();
         return AiAssistantResponse(
           actionType: action,
-          providerUsed: 'AuraDay Productivity Orchestrator',
+          providerUsed: 'Koshira Productivity Orchestrator',
           usedOfflineFallback: true,
           taskReschedules: reschedules,
           text: lowTasks.isEmpty
@@ -688,7 +688,7 @@ class AiAssistantService {
               );
         return AiAssistantResponse(
           actionType: action,
-          providerUsed: 'AuraDay Productivity Orchestrator',
+          providerUsed: 'Koshira Productivity Orchestrator',
           usedOfflineFallback: true,
           suggestedTimeBlocks: blocks,
           recommendedFocus: focusRec,
@@ -723,7 +723,7 @@ class AiAssistantService {
         );
         return AiAssistantResponse(
           actionType: action,
-          providerUsed: 'AuraDay Productivity Orchestrator',
+          providerUsed: 'Koshira Productivity Orchestrator',
           usedOfflineFallback: true,
           suggestedTimeBlocks: prepBlocks,
           recommendedFocus: AiFocusRecommendation(
@@ -779,7 +779,7 @@ class AiAssistantService {
         );
         return AiAssistantResponse(
           actionType: action,
-          providerUsed: 'AuraDay Productivity Orchestrator',
+          providerUsed: 'Koshira Productivity Orchestrator',
           usedOfflineFallback: true,
           suggestedTimeBlocks: optBlocks,
           text: [
@@ -805,7 +805,7 @@ class AiAssistantService {
         );
         return AiAssistantResponse(
           actionType: action,
-          providerUsed: 'AuraDay Productivity Orchestrator',
+          providerUsed: 'Koshira Productivity Orchestrator',
           usedOfflineFallback: true,
           suggestedTimeBlocks: weekBlocks,
           recommendedFocus: focusRec,
@@ -837,7 +837,7 @@ class AiAssistantService {
       case AiActionType.breakProjectIntoTasks:
         final project = topic.isEmpty ? 'Key Project' : topic;
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready)',
+          providerUsed: 'Koshira Smart Planner (Offline Ready)',
           usedOfflineFallback: true,
           text: [
             '### Project Breakdown: $project',
@@ -873,7 +873,7 @@ class AiAssistantService {
       case AiActionType.generateStudySchedule:
         final subject = topic.isEmpty ? 'Upcoming Exam' : topic;
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready)',
+          providerUsed: 'Koshira Smart Planner (Offline Ready)',
           usedOfflineFallback: true,
           text: [
             '### Spaced-Repetition Study Schedule: $subject',
@@ -916,7 +916,7 @@ class AiAssistantService {
                 t.dueDate!.day == tomorrow.day)
             .toList();
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready)',
+          providerUsed: 'Koshira Smart Planner (Offline Ready)',
           usedOfflineFallback: true,
           text: [
             '### Tomorrow\'s Agenda (${DateFormat('EEEE, MMM d').format(tomorrow)})',
@@ -942,7 +942,7 @@ class AiAssistantService {
             return b.priority.index.compareTo(a.priority.index);
           });
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready)',
+          providerUsed: 'Koshira Smart Planner (Offline Ready)',
           usedOfflineFallback: true,
           text: [
             '### Recommended Top Priorities Right Now',
@@ -964,7 +964,7 @@ class AiAssistantService {
             ? topic
             : (lowest.isNotEmpty ? lowest.first.title : 'Morning Routine');
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready)',
+          providerUsed: 'Koshira Smart Planner (Offline Ready)',
           usedOfflineFallback: true,
           text: [
             '### Habit Coaching: $focusHabit',
@@ -977,10 +977,10 @@ class AiAssistantService {
       case AiActionType.createTaskList:
         final listName = topic.isEmpty ? 'Action Checklist' : topic;
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready)',
+          providerUsed: 'Koshira Smart Planner (Offline Ready)',
           usedOfflineFallback: true,
           text:
-              '### Generated Task List: $listName\nTap **"Add Suggested Tasks"** below to add these directly into your AuraDay To-Do list.',
+              '### Generated Task List: $listName\nTap **"Add Suggested Tasks"** below to add these directly into your Koshira To-Do list.',
           suggestedTasks: [
             AiSuggestedTask(
               title: 'Research & prepare for $listName',
@@ -1028,7 +1028,7 @@ class AiAssistantService {
           );
         }
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Recurrence Advisor',
+          providerUsed: 'Koshira Smart Recurrence Advisor',
           usedOfflineFallback: true,
           text:
               '### Suggested Recurrence for "${topic.isEmpty ? 'your task' : topic}"\n'

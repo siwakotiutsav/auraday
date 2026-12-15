@@ -20,11 +20,11 @@ class _CalendarWizardScreenState extends State<CalendarWizardScreen> {
   static const _sampleIcs = '''BEGIN:VCALENDAR
 VERSION:2.0
 BEGIN:VEVENT
-SUMMARY:AuraDay Imported Study Group
+SUMMARY:Koshira Imported Study Group
 DTSTART:20261215T150000
 DTEND:20261215T163000
 LOCATION:Library Room 204
-DESCRIPTION:Imported via AuraDay Calendar Wizard (.ics)
+DESCRIPTION:Imported via Koshira Calendar Wizard (.ics)
 END:VEVENT
 END:VCALENDAR''';
 
@@ -199,7 +199,7 @@ END:VCALENDAR''';
                   ),
                   const Divider(),
                   _ColorPickerRow(
-                    label: 'AuraDay Local Color',
+                    label: 'Koshira Local Color',
                     selectedValue: colors.localColor,
                     swatches: _colorSwatches,
                     onPick: (c) => provider
@@ -273,7 +273,7 @@ END:VCALENDAR''';
                         leading: Icon(Icons.help_outline_rounded),
                         title: Text('Events appear in the wrong timezone'),
                         subtitle: Text(
-                          'AuraDay converts UTC ISO timestamps to your local OS timezone automatically—verify your system clock timezone.',
+                          'Koshira converts UTC ISO timestamps to your local OS timezone automatically—verify your system clock timezone.',
                         ),
                       ),
                     ],

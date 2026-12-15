@@ -197,14 +197,14 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
         ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: Image.asset(
-            'assets/icon/auraday_icon.png',
+            'assets/icon/koshira_icon.png',
             width: 84,
             height: 84,
           ),
         ),
         const SizedBox(height: 16),
         Text(
-          'Welcome to AuraDay',
+          'Welcome to Koshira',
           textAlign: TextAlign.center,
           style: Theme.of(context)
               .textTheme
@@ -253,7 +253,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Choose which calendars and task lists you want AuraDay to unify.',
+          'Choose which calendars and task lists you want Koshira to unify.',
           style: TextStyle(color: Colors.white.withValues(alpha: 0.82)),
         ),
         const SizedBox(height: 14),
@@ -441,7 +441,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
           controller: _nameCtrl,
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
-            labelText: 'What should AuraDay call you?',
+            labelText: 'What should Koshira call you?',
             labelStyle: const TextStyle(color: Colors.white70),
             fillColor: Colors.white.withValues(alpha: 0.14),
           ),

@@ -91,7 +91,9 @@ class _HomeShellState extends State<HomeShell> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(12),
                           child: Image.asset(
-                            'assets/icon/auraday_icon.png',
+                            Theme.of(context).brightness == Brightness.light
+                                ? 'assets/icon/koshira_icon_light.png'
+                                : 'assets/icon/koshira_icon.png',
                             width: 38,
                             height: 38,
                           ),
@@ -99,7 +101,7 @@ class _HomeShellState extends State<HomeShell> {
                         if (isExtendedDesktop) ...[
                           const SizedBox(width: 10),
                           Text(
-                            'AuraDay',
+                            'Koshira',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleLarge
@@ -193,7 +195,7 @@ class _HomeShellState extends State<HomeShell> {
           bottom: isTabletOrDesktop ? 22 : 84,
           child: Semantics(
             button: true,
-            label: 'Open AuraDay Voice Assistant',
+            label: 'Open Koshira Voice Assistant',
             child: FloatingActionButton.small(
               heroTag: 'global_voice_assistant_fab',
               tooltip: 'Voice Assistant (${provider.activeVoiceProfile.name})',

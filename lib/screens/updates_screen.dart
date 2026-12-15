@@ -42,7 +42,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       );
     } else {
       setState(
-        () => _statusNote = 'AuraDay v${AppConfig.appVersion} is up to date.',
+        () => _statusNote = 'Koshira v${AppConfig.appVersion} is up to date.',
       );
     }
   }
@@ -57,11 +57,11 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Refresh AuraDay Web'),
+          title: const Text('Refresh Koshira Web'),
           content: Text(
             info?.hasUpdate == true
                 ? 'A newer deployment (v${info!.latestVersion}) is live on GitHub Pages. Refresh now to load the latest version?'
-                : 'Reload AuraDay Web and clear cached assets to ensure you are running the latest deployment?',
+                : 'Reload Koshira Web and clear cached assets to ensure you are running the latest deployment?',
           ),
           actions: [
             TextButton(
@@ -120,9 +120,9 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         final install = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
-            title: const Text('Install AuraDay Update?'),
+            title: const Text('Install Koshira Update?'),
             content: Text(
-              'Downloaded ${info.assetFileName} to:\n$savedPath\n\nLaunch the Windows installer now? AuraDay will guide you through updating in Program Files.',
+              'Downloaded ${info.assetFileName} to:\n$savedPath\n\nLaunch the Windows installer now? Koshira will guide you through updating in Program Files.',
             ),
             actions: [
               TextButton(
@@ -232,7 +232,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(14),
                       child: Image.asset(
-                        'assets/icon/auraday_icon.png',
+                        'assets/icon/koshira_icon.png',
                         width: 48,
                         height: 48,
                       ),
@@ -245,7 +245,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                           Text(
                             hasUpdate
                                 ? 'Update Available: v${info!.latestVersion}'
-                                : 'AuraDay Update Manager',
+                                : 'Koshira Update Manager',
                             style: Theme.of(context)
                                 .textTheme
                                 .titleLarge

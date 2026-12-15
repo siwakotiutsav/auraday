@@ -7,11 +7,11 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#7C3AED">
-  <meta name="description" content="AuraDay: Modern purple cross-platform Calendar, Smart To-Do Wizard, Live Weather, Focus Mode, AI Productivity Orchestrator &amp; Voice Assistant.">
+  <meta name="description" content="Koshira — Daily Todo &amp; AI Companion. Plan. Focus. Achieve. Unified Calendars, Smart To-Do Wizard, Focus Mode, AI Productivity Orchestrator &amp; Natural Voice Assistant.">
 
   <!-- Open Graph / Social Metadata -->
-  <meta property="og:title" content="AuraDay — Smart Calendar, To-Do &amp; Voice Assistant">
-  <meta property="og:description" content="Unified Google &amp; Outlook Calendars, Smart To-Do Wizards, AI Productivity Orchestrator, Focus Mode &amp; Natural Voice Assistant.">
+  <meta property="og:title" content="Koshira — Daily Todo &amp; AI Companion">
+  <meta property="og:description" content="Plan. Focus. Achieve. Your AI Productivity Companion with unified Google &amp; Outlook Calendars, Smart To-Dos, Focus Mode &amp; Voice Assistant.">
   <meta property="og:type" content="website">
   <meta property="og:image" content="icons/Icon-512.png">
 
@@ -19,14 +19,14 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="AuraDay">
+  <meta name="apple-mobile-web-app-title" content="Koshira">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon & PWA Manifest -->
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="manifest" href="manifest.json">
 
-  <title>AuraDay — Smart Calendar, To-Do &amp; Voice Assistant</title>
+  <title>Koshira — Daily Todo &amp; AI Companion</title>
 
   <style>
     html, body {
@@ -39,7 +39,7 @@
       color: #F5F3FF;
       overflow: hidden;
     }
-    #auraday-splash {
+    #koshira-splash {
       position: fixed;
       inset: 0;
       display: flex;
@@ -50,43 +50,43 @@
       z-index: 9999;
       transition: opacity 0.28s ease-out;
     }
-    #auraday-splash img {
-      width: 84px;
-      height: 84px;
-      border-radius: 22px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    #koshira-splash img {
+      width: 88px;
+      height: 88px;
+      border-radius: 24px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.38);
     }
-    #auraday-splash h1 {
+    #koshira-splash h1 {
       margin: 0;
-      font-size: 24px;
+      font-size: 26px;
       font-weight: 800;
       letter-spacing: -0.02em;
     }
-    #auraday-splash p {
+    #koshira-splash p {
       margin: 0;
       font-size: 13px;
-      opacity: 0.82;
+      opacity: 0.86;
     }
   </style>
 </head>
 <body>
-  <div id="auraday-splash" aria-label="Loading AuraDay">
-    <img src="icons/Icon-192.png" alt="AuraDay icon">
-    <h1>AuraDay</h1>
-    <p>Preparing your purple workspace...</p>
+  <div id="koshira-splash" aria-label="Loading Koshira">
+    <img src="icons/Icon-192.png" alt="Koshira icon">
+    <h1>Koshira</h1>
+    <p>Daily Todo &amp; AI Companion · Plan. Focus. Achieve.</p>
   </div>
 
   <script>
-    // Dismiss branded purple splash as soon as Flutter renders its first frame.
+    // Dismiss branded Koshira splash as soon as Flutter renders its first frame.
     window.addEventListener('flutter-first-frame', function () {
-      var splash = document.getElementById('auraday-splash');
+      var splash = document.getElementById('koshira-splash');
       if (splash) {
         splash.style.opacity = '0';
         setTimeout(function () { splash.remove(); }, 300);
       }
     });
 
-    // Clean reload helper invoked by AuraDay's Web Update Manager when a new
+    // Clean reload helper invoked by Koshira's Web Update Manager when a new
     // GitHub Pages deployment is detected.
     window.auradayReloadForUpdate = async function () {
       try {

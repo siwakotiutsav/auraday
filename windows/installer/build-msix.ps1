@@ -1,9 +1,9 @@
-param(
+﻿param(
   [Parameter(Mandatory=$true)][ValidateSet('x64','arm64')][string]$Arch,
   [Parameter(Mandatory=$true)][string]$ReleaseDir,
   [Parameter(Mandatory=$true)][string]$OutputMsix,
-  [string]$Version = '2.0.0.0',
-  [string]$IconPng = 'assets\icon\auraday_icon.png'
+  [string]$Version = '2.6.0.0',
+  [string]$IconPng = 'assets\icon\koshira_icon.png'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +38,7 @@ $manifest = @"
   IgnorableNamespaces="uap rescap">
   <Identity Name="com.auraday.app" Publisher="CN=Utsav Siwakoti" Version="$Version" ProcessorArchitecture="$Arch" />
   <Properties>
-    <DisplayName>AuraDay</DisplayName>
+    <DisplayName>Koshira</DisplayName>
     <PublisherDisplayName>Utsav Siwakoti</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -51,12 +51,12 @@ $manifest = @"
   <Applications>
     <Application Id="AuraDay" Executable="auraday.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="AuraDay"
-        Description="Smart Purple Calendar, To-Do Wizard, Live Weather, Reminders, AI Assistant and Voice Morning Briefing"
+        DisplayName="Koshira"
+        Description="Koshira — Daily Todo &amp; AI Companion. Plan. Focus. Achieve."
         BackgroundColor="#4C1D95"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">
-        <uap:DefaultTile ShortName="AuraDay" />
+        <uap:DefaultTile ShortName="Koshira" />
       </uap:VisualElements>
     </Application>
   </Applications>

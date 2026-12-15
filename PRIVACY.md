@@ -1,9 +1,9 @@
-# AuraDay Privacy Policy
+# Koshira Privacy Policy
 
 **Effective Date:** December 14, 2026  
 **Publisher:** Utsav Siwakoti (`https://github.com/siwakotiutsav/auraday`)
 
-AuraDay is designed with a privacy-first, zero-third-party-backend architecture.
+Koshira *(formerly AuraDay)* is designed with a privacy-first, zero-third-party-backend architecture.
 
 ## 1. Data Stored Locally on Your Device
 Tasks, subtasks, custom lists, alarms, habits, theme preferences, and morning briefing settings are stored locally on your device using platform standard preferences storage.

@@ -756,7 +756,7 @@ END:VCALENDAR''';
 
       // Slide 1..7 of Interactive Product Tour
       const tourTitles = [
-        'AuraDay Overview',
+        'Koshira Overview',
         'Calendar Integration',
         'Task Management',
         'Habits and Reminders',
@@ -778,7 +778,7 @@ END:VCALENDAR''';
       await tester.pumpAndSettle();
 
       expect(find.text('Step 1 of 8'), findsOneWidget);
-      expect(find.text('Welcome to AuraDay'), findsOneWidget);
+      expect(find.text('Welcome to Koshira'), findsOneWidget);
 
       await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
@@ -861,13 +861,13 @@ END:VCALENDAR''';
       // 5. AI Assistant + AI Voice Controls + AI Settings
       await tester.tap(find.text('AI').last);
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('AuraDay AI Assistant'), findsOneWidget);
+      expect(find.text('Koshira AI Assistant'), findsOneWidget);
       expect(find.text('Voice: Sita'), findsOneWidget);
 
       // Open Voice & Privacy Studio and verify native-first voice UI & profiles
       await tester.tap(find.text('Voice: Sita'));
       await tester.pumpAndSettle();
-      expect(find.text('AuraDay Voice & Privacy Studio'), findsOneWidget);
+      expect(find.text('Koshira Voice & Privacy Studio'), findsOneWidget);
       expect(find.text('Native Operating System Voice'), findsOneWidget);
       final voiceScrollable = find.byType(Scrollable).last;
       await tester.scrollUntilVisible(
@@ -904,7 +904,7 @@ END:VCALENDAR''';
       // Open Global Voice Assistant Sheet via floating mic button
       await tester.tap(find.byTooltip('Voice Assistant (Sita)'));
       await tester.pumpAndSettle();
-      expect(find.text('AuraDay Voice Assistant'), findsOneWidget);
+      expect(find.text('Koshira Voice Assistant'), findsOneWidget);
       await tester.tapAt(const Offset(10, 10));
       await tester.pumpAndSettle();
 
@@ -932,11 +932,20 @@ END:VCALENDAR''';
       await tester.pumpAndSettle();
       await tester.tap(find.text('Restart Interactive Product Tour'));
       await tester.pumpAndSettle();
-      expect(find.text('AuraDay Tour'), findsOneWidget);
-      expect(find.text('AuraDay Overview'), findsOneWidget);
+      expect(find.text('Koshira Tour'), findsOneWidget);
+      expect(find.text('Koshira Overview'), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Restart Interactive Product Tour'), findsOneWidget);
+
+      // Open About Koshira dialog and verify branding & tagline
+      await tester.ensureVisible(find.text('About Koshira'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('About Koshira'));
+      await tester.pumpAndSettle();
+      expect(find.text('Daily Todo & AI Companion'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
 
       // Open Settings -> Updates and verify required labels & buttons
       await tester.ensureVisible(find.text('Updates'));

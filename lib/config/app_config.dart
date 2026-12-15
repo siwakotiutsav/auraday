@@ -8,7 +8,11 @@ import 'package:flutter/foundation.dart';
 /// OAuth Client Secrets are NEVER stored in source code—inject them strictly
 /// via GitHub Actions Secrets (`--dart-define=GOOGLE_CLIENT_SECRET=...`).
 class AppConfig {
-  static const String appVersion = '2.5.0';
+  static const String appName = 'Koshira';
+  static const String appTagline = 'Daily Todo & AI Companion';
+  static const String appMotto = 'Plan. Focus. Achieve.';
+  static const String appAltTagline = 'Your AI Productivity Companion.';
+  static const String appVersion = '2.6.0';
   static const String githubRepo = 'siwakotiutsav/auraday';
 
   /// Default Desktop (Windows / macOS / Linux) Google OAuth Client ID.

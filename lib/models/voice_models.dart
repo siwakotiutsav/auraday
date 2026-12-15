@@ -108,7 +108,7 @@ class AuraVoiceProfile {
       'female',
     ],
     previewSample:
-        'Good morning! I am Sita, your warm AuraDay assistant. Today looks clear and focused—let us make it a wonderful day.',
+        'Good morning! I am Sita, your warm Koshira assistant. Today looks clear and focused—let us make it a wonderful day.',
   );
 
   static const AuraVoiceProfile rabina = AuraVoiceProfile(
@@ -182,7 +182,7 @@ class AuraVoiceProfile {
       'male',
     ],
     previewSample:
-        'Hey there! I am Ram, your friendly AuraDay assistant. Your habit streak is going strong—ready to knock out today\'s goals?',
+        'Hey there! I am Ram, your friendly Koshira assistant. Your habit streak is going strong—ready to knock out today\'s goals?',
   );
 
   static const List<AuraVoiceProfile> builtInProfiles = [
@@ -221,7 +221,12 @@ class VoiceSystemSettings {
   final bool wakeWordStandbyActive;
   final List<String> wakePhrases;
 
-  static const List<String> defaultWakePhrases = ['Hey Aura', 'Aura'];
+  static const List<String> defaultWakePhrases = [
+    'Hey Koshira',
+    'Koshira',
+    'Hey Aura',
+    'Aura',
+  ];
 
   const VoiceSystemSettings({
     this.selectedProfileId = 'sita',

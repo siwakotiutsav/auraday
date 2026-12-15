@@ -1,4 +1,4 @@
-AuraDay
+Koshira — Daily Todo & AI Companion (formerly AuraDay)
 Copyright (C) 2026 Utsav Siwakoti (https://github.com/siwakotiutsav/auraday)
 
 This program is free software: you can redistribute it and/or modify it under
@@ -13,15 +13,18 @@ PARTICULAR PURPOSE. See the GNU General Public License in LICENSE for details.
 -------------------------------------------------------------------------------
 TRADEMARK & BRANDING NOTICE (GNU GPL v3.0 Section 7(e))
 -------------------------------------------------------------------------------
-While the source code of this project is licensed under GNU GPL v3.0, the name
-"AuraDay", its custom app icon (assets/icon/auraday_icon.png), and associated
-branding are reserved to the author (Utsav Siwakoti).
+While the source code of this project is licensed under GNU GPL v3.0, the
+names "Koshira" and "AuraDay", the custom Koshira stylized "K" checkmark app
+icons (assets/icon/koshira_icon.png, assets/icon/koshira_icon_light.png,
+assets/store/*), and associated branding are reserved to the author
+(Utsav Siwakoti).
 
-Official releases of AuraDay are distributed exclusively for free from:
+Official releases of Koshira are distributed exclusively for free from:
   https://github.com/siwakotiutsav/auraday/releases
 
 You may NOT:
   - Copy, re-upload, or publish this app to Google Play, Apple App Store,
-    Microsoft Store, or any third-party store under the "AuraDay" name or icon.
-  - Strip copyright notices or redistribute AuraDay or derivative works as
+    Microsoft Store, or any third-party store under the "Koshira" or "AuraDay"
+    name or icon.
+  - Strip copyright notices or redistribute Koshira or derivative works as
     closed-source / proprietary software (doing so violates GNU GPL v3.0).

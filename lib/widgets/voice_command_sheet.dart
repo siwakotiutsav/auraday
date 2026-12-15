@@ -25,10 +25,10 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
   final _cmdCtrl = TextEditingController();
 
   static const _exampleCommands = [
-    'Hey Aura, remind me to submit my paper Friday.',
+    'Hey Koshira, remind me to submit my paper Friday.',
     "Hey Aura, what's most important today?",
-    'Aura, move low priority tasks.',
-    'Hey Aura, generate focus blocks.',
+    'Koshira, move low priority tasks.',
+    'Hey Koshira, generate focus blocks.',
     'Aura, prepare for my deadline.',
     'Start a deep work session.',
     'Create a task to finish my physics report tomorrow.',
@@ -80,7 +80,7 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AuraDay Voice Assistant',
+                        'Koshira Voice Assistant',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       Text(
@@ -177,7 +177,7 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
                   child: TextField(
                     controller: _cmdCtrl,
                     decoration: const InputDecoration(
-                      hintText: 'Say "Hey Aura, ..." or type a command...',
+                      hintText: 'Say "Hey Koshira, ..." or type a command...',
                       prefixIcon: Icon(Icons.graphic_eq_rounded),
                     ),
                     onSubmitted: _runCommand,

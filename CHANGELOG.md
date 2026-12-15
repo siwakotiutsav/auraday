@@ -1,6 +1,12 @@
 # Changelog
 
-All notable changes to **AuraDay** are documented here.
+All notable changes to **Koshira** *(formerly AuraDay)* are documented here.
+
+## [2.6.0] - 2026-12-15
+### Changed (Branding & Icon Refresh)
+- **Rebranded to Koshira — Daily Todo & AI Companion** (*Plan. Focus. Achieve.* / *Your AI Productivity Companion.*): Updated app display names across Android, iOS, macOS, Windows, Linux, and Web PWA, splash screen, 7-slide Interactive Product Tour, 8-step Setup Wizard, dedicated **About Koshira** dialog in Settings, GitHub Pages metadata, and documentation.
+- **New Koshira App Icon:** Designed a clean, modern purple-gradient stylized **"K"** with an integrated checkmark in primary/dark-compatible (`assets/icon/koshira_icon.png`) and light-mode (`assets/icon/koshira_icon_light.png`) variants, regenerated all Android (including adaptive), iOS, Windows, macOS, and Web PWA favicon/icons, and added App Store / Play Store / Microsoft Store assets under `assets/store/`.
+- **Zero-Breakage Technical Preservation:** Kept all Google OAuth credentials, OAuth Client IDs, Android package name (`com.auraday.auraday`), iOS Bundle ID (`com.auraday.auraday`), API keys, local storage keys, and GitHub repository identifiers completely intact.
 
 ## [2.5.0] - 2026-12-15
 ### Added

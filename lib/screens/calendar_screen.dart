@@ -387,7 +387,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('AuraDay Local'),
+                  label: const Text('Koshira Local'),
                   avatar: Icon(Icons.auto_awesome_rounded,
                       size: 16, color: aura.localBadge),
                   selected: _sourceFilter == TaskSource.local,

@@ -241,7 +241,7 @@ class GoogleCloudSyncService {
       ).timeout(const Duration(seconds: 10));
 
       String id = '';
-      String name = 'AuraDay User';
+      String name = 'Koshira User';
       String email = '';
       String photo = '';
       if (profileResp.statusCode == 200) {

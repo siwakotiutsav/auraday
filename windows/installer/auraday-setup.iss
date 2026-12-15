@@ -16,21 +16,21 @@
 
 [Setup]
 AppId={{8E92D6F4-4B7C-4D39-9E55-1A9B3F22C7A1}
-AppName=AuraDay
+AppName=Koshira
 AppVersion={#AppVersion}
-AppVerName=AuraDay {#AppVersion}
+AppVerName=Koshira {#AppVersion}
 AppPublisher=Utsav Siwakoti
 AppPublisherURL=https://github.com/siwakotiutsav/auraday
 AppSupportURL=https://github.com/siwakotiutsav/auraday/issues
 AppUpdatesURL=https://github.com/siwakotiutsav/auraday/releases
-DefaultDirName={autopf}\AuraDay
-DefaultGroupName=AuraDay
+DefaultDirName={autopf}\Koshira
+DefaultGroupName=Koshira
 LicenseFile=..\..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=AuraDay-Setup-Windows-{#Arch}
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\auraday.exe
-UninstallDisplayName=AuraDay ({#Arch})
+UninstallDisplayName=Koshira ({#Arch})
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -54,8 +54,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\AuraDay"; Filename: "{app}\auraday.exe"
-Name: "{autodesktop}\AuraDay"; Filename: "{app}\auraday.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Koshira"; Filename: "{app}\auraday.exe"
+Name: "{autodesktop}\Koshira"; Filename: "{app}\auraday.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\auraday.exe"; Description: "{cm:LaunchProgram,AuraDay}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\auraday.exe"; Description: "{cm:LaunchProgram,Koshira}"; Flags: nowait postinstall skipifsilent

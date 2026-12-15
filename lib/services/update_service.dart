@@ -189,6 +189,15 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '2.6.0',
+      date: '2026-12-15',
+      highlights: [
+        'Rebranded to Koshira — Daily Todo & AI Companion (Plan. Focus. Achieve.) across all platforms, onboarding, About page, splash, and Web PWA.',
+        'New Koshira app icon featuring a modern purple-gradient stylized "K" with integrated checkmark (Light & Dark variants + App Store assets).',
+        'Preserved all existing Google OAuth credentials, Android package ID, iOS Bundle ID, and user data seamlessly.',
+      ],
+    ),
+    ChangelogEntry(
       version: '2.5.0',
       date: '2026-12-15',
       highlights: [
@@ -406,8 +415,8 @@ class UpdateService {
         latestVersion: deployedVersion,
         releaseUrl: 'https://github.com/${AppConfig.githubRepo}/releases/latest',
         releaseNotes: hasNew
-            ? 'A newer AuraDay Web version (v$deployedVersion) has been deployed to GitHub Pages. Refresh to load the latest build.'
-            : 'You are running the latest deployed AuraDay Web build (v$deployedVersion).',
+            ? 'A newer Koshira Web version (v$deployedVersion) has been deployed to GitHub Pages. Refresh to load the latest build.'
+            : 'You are running the latest deployed Koshira Web build (v$deployedVersion).',
         hasUpdate: hasNew,
         publishedAt: data['deployedAt'] != null
             ? DateTime.tryParse(data['deployedAt'] as String)

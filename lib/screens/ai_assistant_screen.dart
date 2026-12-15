@@ -55,7 +55,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'AuraDay AI Assistant',
+                      'Koshira AI Assistant',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     Text(

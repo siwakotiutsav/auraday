@@ -215,7 +215,7 @@ class AuraProvider extends ChangeNotifier {
       suggestedSteps: [
         'Drink a full glass of water',
         '10-minute stretch or walk',
-        'Listen to AuraDay morning briefing',
+        'Listen to Koshira morning briefing',
         'Pick top 3 priorities for My Day',
       ],
     ),
@@ -635,7 +635,7 @@ class AuraProvider extends ChangeNotifier {
           title: item.title,
           description: item.notes.isNotEmpty
               ? item.notes
-              : 'Scheduled via AuraDay To-Do Wizard',
+              : 'Scheduled via Koshira To-Do Wizard',
           startTime: dueDate,
           endTime: dueDate.add(Duration(minutes: estimatedMinutes)),
           source: TaskSource.local,
@@ -2334,10 +2334,10 @@ class AuraProvider extends ChangeNotifier {
     if (classified == null) {
       const guidance = AiAssistantResponse(
         actionType: AiActionType.whatsMostImportantToday,
-        providerUsed: 'AuraDay Productivity Orchestrator',
+        providerUsed: 'Koshira Productivity Orchestrator',
         usedOfflineFallback: true,
         text:
-            '### AuraDay AI Focuses on Productivity Actions\n'
+            '### Koshira AI Focuses on Productivity Actions\n'
             'I am built specifically to orchestrate your schedule, tasks, focus sessions, habits, and deadlines rather than general chat.\n\n'
             'Try commands like:\n'
             '• **"Plan my week."**\n'

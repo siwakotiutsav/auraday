@@ -197,7 +197,7 @@ class _TodoWizardScreenState extends State<TodoWizardScreen> {
       title: title,
       notes: _notesCtrl.text.isNotEmpty
           ? _notesCtrl.text
-          : 'Category: $_category · Built with AuraDay Smart To-Do Wizard',
+          : 'Category: $_category · Built with Koshira Smart To-Do Wizard',
       listId: listId,
       inMyDay: _inMyDay,
       isImportant: _isImportant,

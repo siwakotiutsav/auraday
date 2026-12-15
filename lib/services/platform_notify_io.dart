@@ -8,7 +8,7 @@ Future<void> dispatchOsNotification({
 }) async {
   try {
     if (Platform.isLinux) {
-      await Process.run('notify-send', ['-a', 'AuraDay', title, body]);
+      await Process.run('notify-send', ['-a', 'Koshira', title, body]);
     } else if (Platform.isMacOS) {
       final safeTitle = title.replaceAll('"', '\\"');
       final safeBody = body.replaceAll('"', '\\"');

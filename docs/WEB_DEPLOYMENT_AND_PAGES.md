@@ -1,6 +1,6 @@
-# AuraDay Flutter Web & GitHub Pages Automatic Deployment
+# Koshira Flutter Web & GitHub Pages Automatic Deployment
 
-AuraDay ships as an installable **Progressive Web App (PWA)** deployed automatically to **GitHub Pages** whenever code is pushed to `main`.
+**Koshira — Daily Todo & AI Companion** ships as an installable **Progressive Web App (PWA)** deployed automatically to **GitHub Pages** whenever code is pushed to `main`.
 
 - **Live URL:** https://siwakotiutsav.github.io/auraday/
 - **Workflow:** `.github/workflows/deploy-web-pages.yml`
@@ -21,7 +21,7 @@ Every push to `main` runs `.github/workflows/deploy-web-pages.yml`:
 
 ## 2. PWA & Offline Support
 
-- **Manifest:** `web/manifest.json` configures AuraDay's purple theme (`#7C3AED` / `#130824`), standalone installability, and maskable 192×192 / 512×512 icons.
+- **Manifest:** `web/manifest.json` configures Koshira's purple theme (`#7C3AED` / `#130824`), standalone installability, and maskable 192×192 / 512×512 stylized "K" checkmark icons.
 - **Favicon & Metadata:** `web/index.html` includes branded favicon, Apple Touch icon, Open Graph tags, mobile viewport-fit support, and a purple splash screen.
 - **Offline Caching:** Flutter Web's generated service worker caches core UI assets for fast repeat loads and offline startup.
 - **Web Update Prompt:** `Settings → Updates` fetches `version.json` (cache-busted) to detect new GitHub Pages deployments and prompts the user to click **Update Now / Refresh Now**, invoking `window.auradayReloadForUpdate()` to refresh caches cleanly.

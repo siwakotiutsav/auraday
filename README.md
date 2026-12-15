@@ -1,14 +1,20 @@
-# AuraDay
+<p align="center">
+  <img src="assets/store/koshira_rounded_512.png" alt="Koshira Icon" width="112" height="112" />
+</p>
 
-**AuraDay** is a modern, purple-themed cross-platform Calendar, To-Do Wizard, Live Weather, and Voice Morning Briefing Alarm app built with Flutter for **Android, iOS, Windows, macOS, and Ubuntu Linux**.
+# Koshira
 
-## Download AuraDay (Latest Release)
+**Daily Todo & AI Companion** · *Plan. Focus. Achieve.* · *Your AI Productivity Companion.*
 
-Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/latest) or download directly for your platform:
+**Koshira** *(formerly AuraDay)* is a modern, purple-themed cross-platform Daily Todo, Unified Calendar, Focus Mode, AI Productivity Orchestrator, Live Weather, and Natural Voice Assistant built with Flutter for **Web (PWA), Android, iOS, Windows, macOS, and Ubuntu Linux**.
+
+## Download & Launch Koshira (Latest Release)
+
+Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/latest), launch directly in your browser, or download for your platform:
 
 | Platform | Direct Download | How to Install |
 | :--- | :--- | :--- |
-| **Web App (PWA)** | [Open AuraDay Web App](https://siwakotiutsav.github.io/auraday/) | Runs directly in Desktop, Tablet & Mobile browsers — installable as a PWA, auto-deployed from `main` ([docs/WEB_DEPLOYMENT_AND_PAGES.md](docs/WEB_DEPLOYMENT_AND_PAGES.md)) |
+| **Web App (PWA)** | [Open Koshira Web App](https://siwakotiutsav.github.io/auraday/) | Runs directly in Desktop, Tablet & Mobile browsers — installable as a PWA, auto-deployed from `main` ([docs/WEB_DEPLOYMENT_AND_PAGES.md](docs/WEB_DEPLOYMENT_AND_PAGES.md)) |
 | **Windows ARM64 (Installer)** | [Download AuraDay-Setup-Windows-arm64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-arm64.exe) | Traditional Windows installer (`Program Files`, Start Menu, optional Desktop shortcut & Uninstaller) for Snapdragon/ARM64 PCs |
 | **Windows x64 (Installer)** | [Download AuraDay-Setup-Windows-x64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-x64.exe) | Traditional Windows installer for Intel / AMD PCs |
 | **Windows MSIX (Store-Ready)** | [x64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.msix) · [ARM64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.msix) | Microsoft Store / MSIX package format |
@@ -47,7 +53,7 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 
 ## License, Anti-Theft & Security
 - **License:** [GNU General Public License v3.0 (GPL-3.0)](LICENSE) — Free to download and use directly from GitHub. Copyright belongs to **Utsav Siwakoti**. Under GPL-3.0, it is unlawful to copy this work into closed-source/proprietary apps or strip author copyright notices; any derivative work must also remain open-source under GPL-3.0.
-- **Branding & Store Notice:** See [NOTICE](NOTICE) — The **AuraDay** name and custom app icon are reserved; re-uploading or impersonating AuraDay on Google Play or other app stores is prohibited.
+- **Branding & Store Notice:** See [NOTICE](NOTICE) — The **Koshira** name, its stylized purple "K" checkmark icons (`assets/icon/koshira_icon.png` / `assets/icon/koshira_icon_light.png`), and legacy AuraDay branding are reserved; re-uploading or impersonating Koshira on Google Play or other app stores is prohibited.
 - **Privacy Policy:** [PRIVACY.md](PRIVACY.md)
 - **Build Verification:** Every release includes `SHA256SUMS.txt` ([SECURITY.md](SECURITY.md))
 - **Windows SmartScreen / Code Signing:** Unsigned GitHub `.exe` downloads trigger Windows Defender SmartScreen until signed with an Authenticode certificate or distributed via the Microsoft Store. See [docs/WINDOWS_SIGNING_AND_STORE.md](docs/WINDOWS_SIGNING_AND_STORE.md).

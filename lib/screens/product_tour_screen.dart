@@ -36,10 +36,10 @@ class ProductTourScreen extends StatefulWidget {
 class _ProductTourScreenState extends State<ProductTourScreen> {
   static const List<_TourSlideData> _slides = [
     _TourSlideData(
-      badge: 'WELCOME TO AURADAY',
-      title: 'AuraDay Overview',
+      badge: 'WELCOME TO KOSHIRA',
+      title: 'Koshira Overview',
       subtitle:
-          'Your unified daily command center — live weather briefings, calendars, tasks, habits, AI planning, and natural voice in one purple workspace.',
+          'Daily Todo & AI Companion — Plan. Focus. Achieve. Live weather briefings, unified calendars, tasks, habits, AI planning, and natural voice in one purple workspace.',
       highlights: [
         'Dynamic purple themes & Material 3',
         'Cross-platform desktop & mobile',
@@ -222,14 +222,14 @@ class _ProductTourScreenState extends State<ProductTourScreen> {
                                 ClipRRect(
                                   borderRadius: BorderRadius.circular(10),
                                   child: Image.asset(
-                                    'assets/icon/auraday_icon.png',
+                                    'assets/icon/koshira_icon.png',
                                     width: 30,
                                     height: 30,
                                   ),
                                 ),
                                 const SizedBox(width: 10),
                                 const Text(
-                                  'AuraDay Tour',
+                                  'Koshira Tour',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w800,
@@ -585,7 +585,7 @@ class _ProductTourScreenState extends State<ProductTourScreen> {
         ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: Image.asset(
-            'assets/icon/auraday_icon.png',
+            'assets/icon/koshira_icon.png',
             width: 68,
             height: 68,
           ),

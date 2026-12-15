@@ -31,7 +31,7 @@ extension TaskSourceX on TaskSource {
   String get label {
     switch (this) {
       case TaskSource.local:
-        return 'AuraDay';
+        return 'Koshira';
       case TaskSource.outlook:
         return 'Outlook';
       case TaskSource.google:

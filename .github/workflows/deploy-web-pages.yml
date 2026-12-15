@@ -1,4 +1,4 @@
-name: Deploy AuraDay Web to GitHub Pages
+name: Deploy Koshira Web to GitHub Pages
 
 on:
   push:

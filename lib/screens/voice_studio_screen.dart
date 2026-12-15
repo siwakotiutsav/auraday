@@ -46,7 +46,7 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AuraDay Voice & Privacy Studio'),
+        title: const Text('Koshira Voice & Privacy Studio'),
         actions: [
           if (provider.isSpeakingBriefing)
             IconButton(
@@ -224,8 +224,8 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
 
           const SizedBox(height: 20),
 
-          // 2. AuraDay Voice Profiles (Sita, Rabina, Utsav, Ram)
-          Text('AuraDay Voice Profiles',
+          // 2. Koshira Voice Profiles (Sita, Rabina, Utsav, Ram)
+          Text('Koshira Voice Profiles',
               style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           ...AuraVoiceProfile.builtInProfiles.map((profile) {
@@ -459,7 +459,7 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                         : null,
                     title: const Text('Hands-Free Wake Standby'),
                     subtitle: const Text(
-                      'Keep AuraDay ready for spoken wake phrases.',
+                      'Keep Koshira ready for spoken wake phrases.',
                     ),
                   ),
                   const SizedBox(height: 8),

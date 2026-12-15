@@ -168,7 +168,7 @@ class DashboardScreen extends StatelessWidget {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'AuraDay v${provider.availableUpdate!.latestVersion} is available',
+                              'Koshira v${provider.availableUpdate!.latestVersion} is available',
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),

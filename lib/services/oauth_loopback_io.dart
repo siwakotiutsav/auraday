@@ -27,11 +27,11 @@ Future<String?> runDesktopLoopbackOAuth({
       ..write('''
 <!DOCTYPE html>
 <html>
-<head><title>AuraDay Connected</title></head>
+<head><title>Koshira Connected</title></head>
 <body style="font-family:sans-serif;background:#1A1033;color:#F5F3FF;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
   <div style="text-align:center;padding:32px;border-radius:20px;background:#2E1065;max-width:420px;">
-    <h2 style="margin:0 0 12px 0;">AuraDay Connected</h2>
-    <p style="opacity:0.85;">${code != null ? 'Authorization received! You can close this tab and return to AuraDay.' : 'Authorization was cancelled. You can close this tab.'}</p>
+    <h2 style="margin:0 0 12px 0;">Koshira Connected</h2>
+    <p style="opacity:0.85;">${code != null ? 'Authorization received! You can close this tab and return to Koshira.' : 'Authorization was cancelled. You can close this tab.'}</p>
   </div>
 </body>
 </html>

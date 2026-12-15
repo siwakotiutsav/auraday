@@ -1,7 +1,7 @@
 # Security & Build Integrity Policy
 
 ## Verifying Official Downloads
-All official AuraDay releases are built publicly from source via GitHub Actions (`.github/workflows/build-and-release.yml`) and published with SHA-256 checksums (`SHA256SUMS.txt`) at:
+All official Koshira *(formerly AuraDay)* releases are built publicly from source via GitHub Actions (`.github/workflows/build-and-release.yml`) and published with SHA-256 checksums (`SHA256SUMS.txt`) at:
 https://github.com/siwakotiutsav/auraday/releases
 
 To verify a downloaded file on Windows PowerShell:
