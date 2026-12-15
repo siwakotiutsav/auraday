@@ -39,7 +39,7 @@ class _HomeShellState extends State<HomeShell> {
       TodoScreen(onJumpToFocus: () => _selectTab(5)),
       const CalendarScreen(),
       const AlarmBriefingScreen(),
-      const AiAssistantScreen(),
+      AiAssistantScreen(onJumpToFocus: () => _selectTab(5)),
       const FocusHabitsScreen(),
       const SettingsSyncScreen(),
     ];

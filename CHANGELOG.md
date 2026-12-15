@@ -2,6 +2,12 @@
 
 All notable changes to **AuraDay** are documented here.
 
+## [2.4.0] - 2026-12-14
+### Added
+- **AI Productivity Orchestrator:** Action-focused AI orchestrator targeting schedule planning, time blocking, focus sessions, task management, habit tracking, deadline management, and calendar optimization. Supports natural commands (*"Plan my week."*, *"What's most important today?"*, *"Move low priority tasks."*, *"Create a study schedule."*, *"Generate focus blocks."*, *"Prepare for my deadline."*) with one-tap executable actions (add tasks, schedule calendar focus blocks, defer low-priority tasks, and launch recommended focus sessions).
+- **AI-Assisted Focus Mode:** Upgraded Focus Mode with **Pomodoro Mode (25m)** and **Deep Work Blocks (50m / 90m)**, **AI Focus Coach recommendations**, **Notification Suppression shield** during active focus blocks, automatic **Break Reminders** (with optional spoken AuraDay voice prompt), and live **Task Completion Tracking** + session history.
+- **Wake Word Support (`Hey Aura`, `Aura`, Custom Phrases):** Implemented the **Wake Word → Listen → Execute → Confirm** voice workflow with built-in `"Hey Aura"` / `"Aura"` wake phrases, user-managed custom wake phrases, Hands-Free Wake Standby toggle, and direct voice execution of reminders, tasks, Focus Mode, and AI Productivity Orchestrator actions (e.g., *"Hey Aura, remind me to submit my paper Friday."* → *"Done. Reminder created for Friday..."*).
+
 ## [2.3.0] - 2026-12-14
 ### Changed & Added
 - **Clean Workspace by Default (Sample Data Removed):** New users now start with a 100% clean workspace—zero auto-created example tasks, habits, projects/lists, reminders, alarms, or demo calendar entries—paired with welcoming, actionable empty states on every screen.

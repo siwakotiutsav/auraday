@@ -126,7 +126,7 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /DArch=x64 /DAppVersion=2.3.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
+          & $iscc /DArch=x64 /DAppVersion=2.4.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
       - uses: actions/upload-artifact@v4
         with:
           name: auraday-windows
@@ -186,7 +186,7 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /DArch=arm64 /DAppVersion=2.3.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
+          & $iscc /DArch=arm64 /DAppVersion=2.4.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
       - uses: actions/upload-artifact@v4
         with:
           name: auraday-windows-arm64

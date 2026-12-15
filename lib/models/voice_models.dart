@@ -217,6 +217,11 @@ class VoiceSystemSettings {
   final String piperExecutablePath;
   final String piperModelsDir;
   final ExecutionPrivacyMode privacyMode;
+  final bool wakeWordEnabled;
+  final bool wakeWordStandbyActive;
+  final List<String> wakePhrases;
+
+  static const List<String> defaultWakePhrases = ['Hey Aura', 'Aura'];
 
   const VoiceSystemSettings({
     this.selectedProfileId = 'sita',
@@ -235,6 +240,9 @@ class VoiceSystemSettings {
     this.piperExecutablePath = 'piper',
     this.piperModelsDir = '',
     this.privacyMode = ExecutionPrivacyMode.hybrid,
+    this.wakeWordEnabled = true,
+    this.wakeWordStandbyActive = false,
+    this.wakePhrases = defaultWakePhrases,
   });
 
   AuraVoiceProfile get activeProfile =>
@@ -257,6 +265,9 @@ class VoiceSystemSettings {
     String? piperExecutablePath,
     String? piperModelsDir,
     ExecutionPrivacyMode? privacyMode,
+    bool? wakeWordEnabled,
+    bool? wakeWordStandbyActive,
+    List<String>? wakePhrases,
   }) =>
       VoiceSystemSettings(
         selectedProfileId: selectedProfileId ?? this.selectedProfileId,
@@ -277,6 +288,10 @@ class VoiceSystemSettings {
         piperExecutablePath: piperExecutablePath ?? this.piperExecutablePath,
         piperModelsDir: piperModelsDir ?? this.piperModelsDir,
         privacyMode: privacyMode ?? this.privacyMode,
+        wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
+        wakeWordStandbyActive:
+            wakeWordStandbyActive ?? this.wakeWordStandbyActive,
+        wakePhrases: wakePhrases ?? this.wakePhrases,
       );
 
   Map<String, dynamic> toJson() => {
@@ -296,6 +311,9 @@ class VoiceSystemSettings {
         'piperExecutablePath': piperExecutablePath,
         'piperModelsDir': piperModelsDir,
         'privacyMode': privacyMode.name,
+        'wakeWordEnabled': wakeWordEnabled,
+        'wakeWordStandbyActive': wakeWordStandbyActive,
+        'wakePhrases': wakePhrases,
       };
 
   factory VoiceSystemSettings.fromJson(Map<String, dynamic> json) =>
@@ -324,5 +342,12 @@ class VoiceSystemSettings {
           (m) => m.name == json['privacyMode'],
           orElse: () => ExecutionPrivacyMode.hybrid,
         ),
+        wakeWordEnabled: json['wakeWordEnabled'] as bool? ?? true,
+        wakeWordStandbyActive: json['wakeWordStandbyActive'] as bool? ?? false,
+        wakePhrases: (json['wakePhrases'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .where((e) => e.trim().isNotEmpty)
+                .toList() ??
+            defaultWakePhrases,
       );
 }

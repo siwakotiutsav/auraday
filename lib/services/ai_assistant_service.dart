@@ -6,8 +6,13 @@ import '../models/models.dart';
 
 enum AiActionType {
   planMyWeek,
-  breakProjectIntoTasks,
+  whatsMostImportantToday,
+  moveLowPriorityTasks,
+  generateFocusBlocks,
+  prepareForDeadline,
+  optimizeCalendar,
   generateStudySchedule,
+  breakProjectIntoTasks,
   summarizeTomorrowsAgenda,
   suggestPriorities,
   suggestHabitImprovements,
@@ -18,19 +23,29 @@ enum AiActionType {
 extension AiActionTypeX on AiActionType {
   String get title => switch (this) {
         AiActionType.planMyWeek => 'Plan My Week',
+        AiActionType.whatsMostImportantToday => "What's Most Important Today?",
+        AiActionType.moveLowPriorityTasks => 'Move Low Priority Tasks',
+        AiActionType.generateFocusBlocks => 'Generate Focus Blocks',
+        AiActionType.prepareForDeadline => 'Prepare for My Deadline',
+        AiActionType.optimizeCalendar => 'Optimize Calendar',
+        AiActionType.generateStudySchedule => 'Create Study Schedule',
         AiActionType.breakProjectIntoTasks => 'Break Project Into Tasks',
-        AiActionType.generateStudySchedule => 'Generate Study Schedule',
         AiActionType.summarizeTomorrowsAgenda => "Summarize Tomorrow's Agenda",
         AiActionType.suggestPriorities => 'Suggest Priorities',
-        AiActionType.suggestHabitImprovements => 'Suggest Habit Improvements',
+        AiActionType.suggestHabitImprovements => 'Habit Tracking Coach',
         AiActionType.createTaskList => 'Create Task List',
         AiActionType.suggestRecurrence => 'AI Recurrence Suggestion',
       };
 
   String get promptHint => switch (this) {
-        AiActionType.planMyWeek => 'Any focus goals or constraints this week?',
-        AiActionType.breakProjectIntoTasks => 'Describe your project or deliverable...',
+        AiActionType.planMyWeek => 'e.g. "Plan my week around two deep work mornings"',
+        AiActionType.whatsMostImportantToday => 'Optional: specify a deadline or energy level...',
+        AiActionType.moveLowPriorityTasks => 'Optional: specify target day (defaults to +2 days)...',
+        AiActionType.generateFocusBlocks => 'e.g. "Generate 50m deep work blocks today"',
+        AiActionType.prepareForDeadline => 'e.g. "Prepare for my physics report due Friday"',
+        AiActionType.optimizeCalendar => 'Optional: preferred deep work hours (e.g. mornings)...',
         AiActionType.generateStudySchedule => 'Subject, exam date & hours/day...',
+        AiActionType.breakProjectIntoTasks => 'Describe your project or deliverable...',
         AiActionType.summarizeTomorrowsAgenda => 'Optional focus question for tomorrow...',
         AiActionType.suggestPriorities => 'Any urgent deadlines to weigh?',
         AiActionType.suggestHabitImprovements => 'Which habit do you want to level up?',
@@ -55,20 +70,84 @@ class AiSuggestedTask {
   });
 }
 
+class AiSuggestedTimeBlock {
+  final String title;
+  final DateTime startTime;
+  final DateTime endTime;
+  final bool isDeepWork;
+  final String? linkedTaskId;
+
+  const AiSuggestedTimeBlock({
+    required this.title,
+    required this.startTime,
+    required this.endTime,
+    this.isDeepWork = true,
+    this.linkedTaskId,
+  });
+
+  int get durationMinutes => endTime.difference(startTime).inMinutes;
+}
+
+class AiTaskReschedule {
+  final String taskId;
+  final String taskTitle;
+  final DateTime newDueDate;
+  final bool removeFromMyDay;
+  final String reason;
+
+  const AiTaskReschedule({
+    required this.taskId,
+    required this.taskTitle,
+    required this.newDueDate,
+    this.removeFromMyDay = true,
+    this.reason = 'Defer low-priority item to protect focus time',
+  });
+}
+
+class AiFocusRecommendation {
+  final FocusModeType mode;
+  final int minutes;
+  final String? taskId;
+  final String taskTitle;
+  final String reason;
+
+  const AiFocusRecommendation({
+    required this.mode,
+    required this.minutes,
+    this.taskId,
+    required this.taskTitle,
+    required this.reason,
+  });
+}
+
 class AiAssistantResponse {
   final String text;
+  final AiActionType actionType;
   final List<AiSuggestedTask> suggestedTasks;
+  final List<AiSuggestedTimeBlock> suggestedTimeBlocks;
+  final List<AiTaskReschedule> taskReschedules;
+  final AiFocusRecommendation? recommendedFocus;
   final String providerUsed;
   final int estimatedTokens;
   final bool usedOfflineFallback;
 
   const AiAssistantResponse({
     required this.text,
+    this.actionType = AiActionType.planMyWeek,
     this.suggestedTasks = const [],
+    this.suggestedTimeBlocks = const [],
+    this.taskReschedules = const [],
+    this.recommendedFocus,
     required this.providerUsed,
     this.estimatedTokens = 0,
     this.usedOfflineFallback = false,
   });
+
+  bool get hasExecutableActions =>
+      suggestedTasks.isNotEmpty ||
+      suggestedTimeBlocks.isNotEmpty ||
+      taskReschedules.isNotEmpty ||
+      recommendedFocus != null;
 }
 
 /// Abstract provider contract so Gemini, OpenAI, OpenRouter, and Ollama can be
@@ -234,6 +313,167 @@ class OllamaProviderClient implements AiProviderClient {
 }
 
 class AiAssistantService {
+  /// Classifies a natural-language productivity command into the best
+  /// orchestrator capability (returns null if the prompt is off-topic general chat).
+  static AiActionType? classifyProductivityRequest(String rawInput) {
+    final lower = rawInput.trim().toLowerCase();
+    if (lower.isEmpty) return AiActionType.whatsMostImportantToday;
+
+    if (RegExp(r'\bmove\b.*\blow\s+priorit|\bdefer\s+low\s+priorit|\bpush\s+low\s+priorit')
+        .hasMatch(lower)) {
+      return AiActionType.moveLowPriorityTasks;
+    }
+    if (RegExp(r"\bmost\s+important\b|\btop\s+priorit|\bfocus\s+on\s+today\b|\bwhat\s+should\s+i\s+do\s+(?:first|today|now)\b")
+        .hasMatch(lower)) {
+      return AiActionType.whatsMostImportantToday;
+    }
+    if (RegExp(r'\bfocus\s+blocks?\b|\btime\s*block|\bdeep\s+work\s+blocks?\b|\bblock\s+time\b')
+        .hasMatch(lower)) {
+      return AiActionType.generateFocusBlocks;
+    }
+    if (RegExp(r'\bdeadline\b|\bdue\s+soon\b|\bprepare\s+for\b.*\b(exam|paper|report|launch|presentation|deadline)\b')
+        .hasMatch(lower)) {
+      return AiActionType.prepareForDeadline;
+    }
+    if (RegExp(r'\boptimi[sz]e\b.*\bcalendar\b|\bclean\s+up\b.*\bschedule\b|\bfree\s+slots?\b')
+        .hasMatch(lower)) {
+      return AiActionType.optimizeCalendar;
+    }
+    if (RegExp(r'\bplan\s+my\s+week\b|\bweekly\s+plan\b|\bplan\s+this\s+week\b')
+        .hasMatch(lower)) {
+      return AiActionType.planMyWeek;
+    }
+    if (RegExp(r'\bstudy\s+schedule\b|\bstudy\s+plan\b|\bexam\s+prep\b')
+        .hasMatch(lower)) {
+      return AiActionType.generateStudySchedule;
+    }
+    if (RegExp(r'\bbreak\b.*\binto\s+tasks\b|\bproject\s+breakdown\b|\bsubtasks?\b')
+        .hasMatch(lower)) {
+      return AiActionType.breakProjectIntoTasks;
+    }
+    if (RegExp(r"\btomorrow'?s?\s+agenda\b|\bsummarize\s+tomorrow\b")
+        .hasMatch(lower)) {
+      return AiActionType.summarizeTomorrowsAgenda;
+    }
+    if (RegExp(r'\bhabit\b|\bstreak\b').hasMatch(lower)) {
+      return AiActionType.suggestHabitImprovements;
+    }
+    if (RegExp(r'\brecurring\b|\brecurrence\b|\bevery\s+(?:day|week|month)\b')
+        .hasMatch(lower)) {
+      return AiActionType.suggestRecurrence;
+    }
+    if (RegExp(r'\bpriorit|\bschedule\b|\btask\b|\btodo\b|\bto-do\b|\bcalendar\b|\bfocus\b|\bmeeting\b|\bplan\b|\bwork\b|\bremind')
+        .hasMatch(lower)) {
+      return AiActionType.suggestPriorities;
+    }
+    return null;
+  }
+
+  /// Recommends the ideal AI-assisted Focus Session (Deep Work vs Pomodoro)
+  /// based on open tasks, deadlines, and today's calendar load.
+  static AiFocusRecommendation recommendFocusSession({
+    required List<TodoItem> todos,
+    required List<CalendarEvent> events,
+    DateTime? now,
+  }) {
+    final base = now ?? DateTime.now();
+    final open = todos.where((t) => !t.isCompleted).toList()
+      ..sort((a, b) => _urgencyScore(b, base).compareTo(_urgencyScore(a, base)));
+
+    if (open.isEmpty) {
+      return const AiFocusRecommendation(
+        mode: FocusModeType.pomodoro,
+        minutes: 25,
+        taskTitle: 'Focused Planning Sprint',
+        reason:
+            'Your task list is clear — run a 25m Pomodoro sprint to plan your next milestone.',
+      );
+    }
+
+    final top = open.first;
+    final needsDeepWork = top.priority == TaskPriority.urgent ||
+        top.priority == TaskPriority.high ||
+        top.subTasks.length >= 2 ||
+        top.estimatedMinutes >= 45;
+
+    final mode = needsDeepWork ? FocusModeType.deepWork : FocusModeType.pomodoro;
+    final mins = needsDeepWork ? 50 : 25;
+    final dueText = top.dueDate != null
+        ? ' (due ${DateFormat('EEE, MMM d').format(top.dueDate!)})'
+        : '';
+
+    return AiFocusRecommendation(
+      mode: mode,
+      minutes: mins,
+      taskId: top.id,
+      taskTitle: top.title,
+      reason: needsDeepWork
+          ? 'High-impact priority$dueText — 50m Deep Work block with notification suppression recommended.'
+          : 'Quick win$dueText — 25m Pomodoro sprint will knock this out cleanly.',
+    );
+  }
+
+  static int _urgencyScore(TodoItem t, DateTime now) {
+    int score = (t.priority.index + 1) * 25;
+    if (t.isImportant) score += 20;
+    if (t.inMyDay) score += 10;
+    if (t.dueDate != null) {
+      final hoursLeft = t.dueDate!.difference(now).inHours;
+      if (hoursLeft <= 0) {
+        score += 50; // overdue
+      } else if (hoursLeft <= 24) {
+        score += 35;
+      } else if (hoursLeft <= 72) {
+        score += 20;
+      }
+    }
+    return score;
+  }
+
+  /// Finds open 50-minute focus slots on [day] avoiding existing calendar events.
+  static List<AiSuggestedTimeBlock> _findOpenFocusBlocks({
+    required DateTime day,
+    required List<CalendarEvent> events,
+    required List<TodoItem> rankedTasks,
+    int maxBlocks = 2,
+  }) {
+    final dayEvents = events
+        .where((e) =>
+            e.startTime.year == day.year &&
+            e.startTime.month == day.month &&
+            e.startTime.day == day.day)
+        .toList();
+
+    final candidateHours = [9, 11, 14, 16];
+    final blocks = <AiSuggestedTimeBlock>[];
+
+    for (final hour in candidateHours) {
+      if (blocks.length >= maxBlocks) break;
+      final start = DateTime(day.year, day.month, day.day, hour, 0);
+      final end = start.add(const Duration(minutes: 50));
+      final overlaps = dayEvents.any(
+        (e) => start.isBefore(e.endTime) && end.isAfter(e.startTime),
+      );
+      if (!overlaps) {
+        final task = blocks.length < rankedTasks.length
+            ? rankedTasks[blocks.length]
+            : null;
+        blocks.add(
+          AiSuggestedTimeBlock(
+            title: task != null
+                ? 'Deep Work: ${task.title}'
+                : 'Deep Work Focus Block #${blocks.length + 1}',
+            startTime: start,
+            endTime: end,
+            isDeepWork: true,
+            linkedTaskId: task?.id,
+          ),
+        );
+      }
+    }
+    return blocks;
+  }
+
   static AiProviderClient clientFor(AiProviderType type) => switch (type) {
         AiProviderType.gemini => GeminiProviderClient(),
         AiProviderType.openai => const OpenAiCompatibleProviderClient(
@@ -273,8 +513,12 @@ class AiAssistantService {
         settings.provider != AiProviderType.ollama) {
       return AiAssistantResponse(
         text: localPlan.text,
+        actionType: action,
         suggestedTasks: localPlan.suggestedTasks,
-        providerUsed: 'Local Only Mode (Offline Smart Planner)',
+        suggestedTimeBlocks: localPlan.suggestedTimeBlocks,
+        taskReschedules: localPlan.taskReschedules,
+        recommendedFocus: localPlan.recommendedFocus,
+        providerUsed: 'Local Only Mode (Productivity Orchestrator)',
         estimatedTokens: 0,
         usedOfflineFallback: true,
       );
@@ -299,10 +543,12 @@ class AiAssistantService {
       habits: habits,
     );
     const systemPrompt =
-        'You are AuraDay AI, a concise, practical personal productivity assistant. '
-        'Respond with clear bullet points, actionable priorities, realistic times, and encouraging tone.';
+        'You are the AuraDay AI Productivity Orchestrator. '
+        'Focus strictly on concrete productivity actions: schedule planning, time blocking, '
+        'focus sessions, task management, habit tracking, deadline management, and calendar optimization. '
+        'Do not engage in general chit-chat. Give concise, structured, action-ready bullet points with exact priorities and time blocks.';
     final fullPrompt =
-        'Action: ${action.title}\nUser request: ${userInput.trim().isEmpty ? '(use current schedule)' : userInput.trim()}\n\n$contextSummary';
+        'Orchestrator Action: ${action.title}\nUser request: ${userInput.trim().isEmpty ? '(use current schedule)' : userInput.trim()}\n\n$contextSummary';
 
     try {
       final client = clientFor(settings.provider);
@@ -316,7 +562,11 @@ class AiAssistantService {
       if (result.text.isEmpty) return localPlan;
       return AiAssistantResponse(
         text: result.text,
+        actionType: action,
         suggestedTasks: localPlan.suggestedTasks,
+        suggestedTimeBlocks: localPlan.suggestedTimeBlocks,
+        taskReschedules: localPlan.taskReschedules,
+        recommendedFocus: localPlan.recommendedFocus,
         providerUsed: '${settings.provider.label} (${settings.model})',
         estimatedTokens: result.tokens,
         usedOfflineFallback: false,
@@ -353,13 +603,212 @@ class AiAssistantService {
     final now = DateTime.now();
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     final pending = todos.where((t) => !t.isCompleted).toList();
+    final ranked = List<TodoItem>.from(pending)
+      ..sort((a, b) => _urgencyScore(b, now).compareTo(_urgencyScore(a, now)));
+    final focusRec = recommendFocusSession(todos: todos, events: events, now: now);
 
     switch (action) {
-      case AiActionType.planMyWeek:
-        final top = pending.take(4).toList();
+      case AiActionType.whatsMostImportantToday:
+        final topThree = ranked.take(3).toList();
         return AiAssistantResponse(
-          providerUsed: 'AuraDay Smart Planner (Offline Ready · Add Gemini key for live LLM)',
+          actionType: action,
+          providerUsed: 'AuraDay Productivity Orchestrator',
           usedOfflineFallback: true,
+          recommendedFocus: focusRec,
+          text: [
+            "### What's Most Important Today (${DateFormat('EEEE, MMM d').format(now)})",
+            if (topThree.isEmpty)
+              '• Your schedule is completely clear — add a key goal or run a 25m planning sprint.'
+            else
+              ...topThree.asMap().entries.map((e) {
+                final t = e.value;
+                final due = t.dueDate != null
+                    ? ' · Due ${DateFormat('EEE h:mm a').format(t.dueDate!)}'
+                    : '';
+                return '${e.key + 1}. **${t.title}** [${t.priority.label}$due]';
+              }),
+            '\n• **Recommended Focus Session:** ${focusRec.mode.label} (${focusRec.minutes}m) on **${focusRec.taskTitle}**.',
+          ].join('\n'),
+        );
+
+      case AiActionType.moveLowPriorityTasks:
+        final lowTasks = pending
+            .where(
+              (t) =>
+                  t.priority == TaskPriority.low &&
+                  (t.inMyDay ||
+                      (t.dueDate != null &&
+                          t.dueDate!.isBefore(
+                            DateTime(now.year, now.month, now.day + 1),
+                          ))),
+            )
+            .toList();
+        final targetDate = DateTime(now.year, now.month, now.day + 2, 10, 0);
+        final reschedules = lowTasks
+            .map(
+              (t) => AiTaskReschedule(
+                taskId: t.id,
+                taskTitle: t.title,
+                newDueDate: targetDate,
+                removeFromMyDay: true,
+              ),
+            )
+            .toList();
+        return AiAssistantResponse(
+          actionType: action,
+          providerUsed: 'AuraDay Productivity Orchestrator',
+          usedOfflineFallback: true,
+          taskReschedules: reschedules,
+          text: lowTasks.isEmpty
+              ? '### Day Already Streamlined\n• No low-priority tasks are cluttering your My Day view right now.'
+              : [
+                  '### Move Low-Priority Tasks (${lowTasks.length} found)',
+                  ...lowTasks.map(
+                    (t) =>
+                        '• Defer **${t.title}** → **${DateFormat('EEEE, MMM d').format(targetDate)}**',
+                  ),
+                  '\nTap **Reschedule Low-Priority Tasks** below to protect today\'s deep work time.',
+                ].join('\n'),
+        );
+
+      case AiActionType.generateFocusBlocks:
+        final todayBlocks = _findOpenFocusBlocks(
+          day: now,
+          events: events,
+          rankedTasks: ranked,
+          maxBlocks: 2,
+        );
+        final blocks = todayBlocks.isNotEmpty
+            ? todayBlocks
+            : _findOpenFocusBlocks(
+                day: tomorrow,
+                events: events,
+                rankedTasks: ranked,
+                maxBlocks: 2,
+              );
+        return AiAssistantResponse(
+          actionType: action,
+          providerUsed: 'AuraDay Productivity Orchestrator',
+          usedOfflineFallback: true,
+          suggestedTimeBlocks: blocks,
+          recommendedFocus: focusRec,
+          text: [
+            '### AI-Generated Deep Work Focus Blocks',
+            if (blocks.isEmpty)
+              '• Your calendar is tightly booked — consider rescheduling one low-priority meeting to free a 50m block.'
+            else
+              ...blocks.map(
+                (b) =>
+                    '• **${DateFormat('EEE, MMM d · h:mm a').format(b.startTime)} – ${DateFormat('h:mm a').format(b.endTime)}** — ${b.title} (${b.durationMinutes}m Deep Work)',
+              ),
+            '\nTap **Add Focus Blocks to Calendar** below to lock these onto your schedule.',
+          ].join('\n'),
+        );
+
+      case AiActionType.prepareForDeadline:
+        final dated = ranked.where((t) => t.dueDate != null).toList()
+          ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
+        final targetName = topic.isNotEmpty
+            ? topic
+            : (dated.isNotEmpty ? dated.first.title : 'Upcoming Deadline');
+        final deadlineDate = dated.isNotEmpty
+            ? dated.first.dueDate!
+            : now.add(const Duration(days: 3));
+        final daysLeft = deadlineDate.difference(now).inDays.clamp(1, 14);
+        final prepBlocks = _findOpenFocusBlocks(
+          day: now,
+          events: events,
+          rankedTasks: dated.isNotEmpty ? dated : ranked,
+          maxBlocks: 1,
+        );
+        return AiAssistantResponse(
+          actionType: action,
+          providerUsed: 'AuraDay Productivity Orchestrator',
+          usedOfflineFallback: true,
+          suggestedTimeBlocks: prepBlocks,
+          recommendedFocus: AiFocusRecommendation(
+            mode: FocusModeType.deepWork,
+            minutes: 50,
+            taskId: dated.isNotEmpty ? dated.first.id : null,
+            taskTitle: targetName,
+            reason:
+                '$daysLeft day(s) until deadline — start a 50m Deep Work block with notifications muted.',
+          ),
+          text: [
+            '### Deadline Prep Plan: $targetName',
+            '• **Target Deadline:** ${DateFormat('EEEE, MMM d').format(deadlineDate)} ($daysLeft day(s) left)',
+            '• **Step 1 (Today):** Lock a 50m Deep Work block to complete the core draft/deliverable.',
+            '• **Step 2 (Midpoint):** Run quality review, verify edge cases, and clear blockers.',
+            '• **Step 3 (24h Buffer):** Final polish & early submission — zero last-minute panic.',
+          ].join('\n'),
+          suggestedTasks: [
+            AiSuggestedTask(
+              title: 'Deadline Sprint: $targetName (Core Execution)',
+              priority: TaskPriority.urgent,
+              daysFromNow: 0,
+              subtasks: const [
+                'Complete highest-risk deliverable section first',
+                'Check all requirements against deadline rubric',
+              ],
+            ),
+            AiSuggestedTask(
+              title: 'Final Review & Submit: $targetName',
+              priority: TaskPriority.high,
+              daysFromNow: (daysLeft - 1).clamp(0, 7),
+              subtasks: const [
+                'Proofread / QA final output',
+                'Submit ahead of cutoff time',
+              ],
+            ),
+          ],
+        );
+
+      case AiActionType.optimizeCalendar:
+        final todayEvents = events
+            .where((e) =>
+                e.startTime.year == now.year &&
+                e.startTime.month == now.month &&
+                e.startTime.day == now.day)
+            .toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime));
+        final optBlocks = _findOpenFocusBlocks(
+          day: now,
+          events: events,
+          rankedTasks: ranked,
+          maxBlocks: 2,
+        );
+        return AiAssistantResponse(
+          actionType: action,
+          providerUsed: 'AuraDay Productivity Orchestrator',
+          usedOfflineFallback: true,
+          suggestedTimeBlocks: optBlocks,
+          text: [
+            '### Calendar Optimization Summary',
+            '• **Meetings Today:** ${todayEvents.length} scheduled event(s).',
+            '• **Open Deep Work Windows Found:** ${optBlocks.length} uninterrupted 50m slot(s).',
+            if (optBlocks.isNotEmpty)
+              ...optBlocks.map(
+                (b) =>
+                    '• Reserve **${DateFormat('h:mm a').format(b.startTime)}–${DateFormat('h:mm a').format(b.endTime)}** for ${b.title}.',
+              ),
+            '• **Tip:** Batch quick admin replies between meetings and protect morning focus blocks.',
+          ].join('\n'),
+        );
+
+      case AiActionType.planMyWeek:
+        final top = ranked.take(4).toList();
+        final weekBlocks = _findOpenFocusBlocks(
+          day: now,
+          events: events,
+          rankedTasks: ranked,
+          maxBlocks: 2,
+        );
+        return AiAssistantResponse(
+          actionType: action,
+          providerUsed: 'AuraDay Productivity Orchestrator',
+          usedOfflineFallback: true,
+          suggestedTimeBlocks: weekBlocks,
+          recommendedFocus: focusRec,
           text: [
             '### Weekly Focus Plan (${DateFormat('MMM d').format(now)} – ${DateFormat('MMM d').format(now.add(const Duration(days: 6)))})',
             if (topic.isNotEmpty) '**Focus theme:** $topic',
@@ -374,7 +823,7 @@ class AiAssistantService {
               priority: TaskPriority.high,
               subtasks: const [
                 'Lock top 3 outcomes for the week',
-                'Block two 90-minute focus sessions on calendar',
+                'Block two 50-minute focus sessions on calendar',
                 'Clear urgent inbox/calendar items',
               ],
               recurrence: const RecurrenceConfig(

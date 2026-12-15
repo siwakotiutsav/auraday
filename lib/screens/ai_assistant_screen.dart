@@ -7,13 +7,24 @@ import '../theme/aura_theme.dart';
 import 'voice_studio_screen.dart';
 
 class AiAssistantScreen extends StatefulWidget {
-  const AiAssistantScreen({super.key});
+  final VoidCallback? onJumpToFocus;
+
+  const AiAssistantScreen({super.key, this.onJumpToFocus});
 
   @override
   State<AiAssistantScreen> createState() => _AiAssistantScreenState();
 }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
+  static const List<String> _orchestratorExamples = [
+    'Plan my week.',
+    "What's most important today?",
+    'Move low priority tasks.',
+    'Create a study schedule.',
+    'Generate focus blocks.',
+    'Prepare for my deadline.',
+  ];
+
   AiActionType _selectedAction = AiActionType.planMyWeek;
   final _promptCtrl = TextEditingController();
   bool _showSettings = false;
@@ -48,7 +59,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     Text(
-                      '${ai.provider.label} · Voice: ${profile.name} · ${vs.privacyMode.label}',
+                      'Productivity Orchestrator · ${ai.provider.label} · Voice: ${profile.name}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -123,7 +134,56 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           if (_showSettings)
             _AiSettingsPanel(provider: provider)
           else ...[
-            // Quick Action Chips for all 7+ Productivity Actions
+            // Quick Orchestrator Command Examples (Action-Focused)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.hub_rounded,
+                            size: 18, color: aura.primaryAccent),
+                        const SizedBox(width: 8),
+                        Text(
+                          'AI Productivity Orchestrator',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Focused strictly on schedule planning, time blocking, focus sessions, tasks, habits, deadlines & calendar optimization.',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _orchestratorExamples
+                          .map(
+                            (ex) => ActionChip(
+                              avatar: Icon(Icons.bolt_rounded,
+                                  size: 15, color: aura.primaryAccent),
+                              label: Text(ex, style: const TextStyle(fontSize: 12)),
+                              onPressed: provider.isAiBusy
+                                  ? null
+                                  : () {
+                                      _promptCtrl.text = ex;
+                                      provider.runOrchestratorPrompt(ex);
+                                    },
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Orchestrator Capability Chips
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -170,41 +230,57 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             final heard = await provider.listenWithMicrophone();
                             if (heard != null && heard.isNotEmpty) {
                               _promptCtrl.text = heard;
-                              await provider.runAiAction(
-                                _selectedAction,
-                                userInput: heard,
-                              );
+                              await provider.runOrchestratorPrompt(heard);
                             }
                           },
                         ),
                       ),
+                      onSubmitted: (v) {
+                        if (v.trim().isNotEmpty && !provider.isAiBusy) {
+                          provider.runOrchestratorPrompt(v);
+                        }
+                      },
                     ),
                     const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: provider.isAiBusy
-                            ? null
-                            : () => provider.runAiAction(
-                                  _selectedAction,
-                                  userInput: _promptCtrl.text,
-                                ),
-                        icon: provider.isAiBusy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(Icons.bolt_rounded),
-                        label: Text(
-                          provider.isAiBusy
-                              ? 'Thinking...'
-                              : 'Run ${_selectedAction.title}',
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: provider.isAiBusy
+                                ? null
+                                : () {
+                                    final typed = _promptCtrl.text.trim();
+                                    if (typed.isNotEmpty &&
+                                        AiAssistantService
+                                                .classifyProductivityRequest(
+                                                    typed) !=
+                                            null) {
+                                      provider.runOrchestratorPrompt(typed);
+                                    } else {
+                                      provider.runAiAction(
+                                        _selectedAction,
+                                        userInput: typed,
+                                      );
+                                    }
+                                  },
+                            icon: provider.isAiBusy
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.bolt_rounded),
+                            label: Text(
+                              provider.isAiBusy
+                                  ? 'Orchestrating...'
+                                  : 'Run ${_selectedAction.title}',
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ],
                 ),
@@ -276,26 +352,99 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             .bodyMedium
                             ?.copyWith(height: 1.5),
                       ),
-                      if (resp.suggestedTasks.isNotEmpty) ...[
+                      if (resp.hasExecutableActions) ...[
                         const SizedBox(height: 14),
-                        FilledButton.icon(
-                          onPressed: () async {
-                            final added = await provider
-                                .applyAiSuggestedTasks(resp.suggestedTasks);
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Added $added AI-generated task(s) to your To-Do list!',
-                                  ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            if (resp.suggestedTasks.isNotEmpty)
+                              FilledButton.icon(
+                                onPressed: () async {
+                                  final added = await provider
+                                      .applyAiSuggestedTasks(
+                                          resp.suggestedTasks);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Added $added AI-generated task(s) to To-Do!',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.playlist_add_check_rounded),
+                                label: Text(
+                                  'Add ${resp.suggestedTasks.length} Task(s)',
                                 ),
-                              );
-                            }
-                          },
-                          icon: const Icon(Icons.playlist_add_check_rounded),
-                          label: Text(
-                            'Add ${resp.suggestedTasks.length} Suggested Task(s) to To-Do',
-                          ),
+                              ),
+                            if (resp.suggestedTimeBlocks.isNotEmpty)
+                              FilledButton.tonalIcon(
+                                onPressed: () async {
+                                  final added = await provider
+                                      .applyAiTimeBlocks(
+                                          resp.suggestedTimeBlocks);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Scheduled $added Deep Work focus block(s) on your Calendar!',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.event_available_rounded),
+                                label: Text(
+                                  'Add ${resp.suggestedTimeBlocks.length} Focus Block(s) to Calendar',
+                                ),
+                              ),
+                            if (resp.taskReschedules.isNotEmpty)
+                              FilledButton.tonalIcon(
+                                onPressed: () async {
+                                  final moved = await provider
+                                      .applyAiTaskReschedules(
+                                          resp.taskReschedules);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Rescheduled $moved low-priority task(s) to later this week!',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.low_priority_rounded),
+                                label: Text(
+                                  'Reschedule ${resp.taskReschedules.length} Low-Priority Task(s)',
+                                ),
+                              ),
+                            if (resp.recommendedFocus != null)
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  final rec = await provider
+                                      .startAiRecommendedFocusSession(
+                                    override: resp.recommendedFocus,
+                                  );
+                                  widget.onJumpToFocus?.call();
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Started ${rec.minutes}m ${rec.mode.label} on "${rec.taskTitle}"!',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                icon: const Icon(Icons.timer_rounded, size: 18),
+                                label: Text(
+                                  'Start ${resp.recommendedFocus!.minutes}m ${resp.recommendedFocus!.mode.label}',
+                                ),
+                              ),
+                          ],
                         ),
                       ],
                     ],

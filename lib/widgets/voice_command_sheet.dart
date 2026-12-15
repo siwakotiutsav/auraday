@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../screens/voice_studio_screen.dart';
+import '../services/voice_command_engine.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 
@@ -24,14 +25,13 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
   final _cmdCtrl = TextEditingController();
 
   static const _exampleCommands = [
+    'Hey Aura, remind me to submit my paper Friday.',
+    "Hey Aura, what's most important today?",
+    'Aura, move low priority tasks.',
+    'Hey Aura, generate focus blocks.',
+    'Aura, prepare for my deadline.',
+    'Start a deep work session.',
     'Create a task to finish my physics report tomorrow.',
-    'Remind me to call Rabina at 6 PM.',
-    'Mark grocery shopping complete.',
-    'What meetings do I have today?',
-    'Move my dentist appointment to Friday.',
-    'Add a study session every weekday at 7 PM.',
-    'How many tasks are overdue?',
-    'Create a habit for walking 30 minutes daily.',
     'Plan my week.',
   ];
 
@@ -45,7 +45,7 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     _cmdCtrl.text = trimmed;
-    await context.read<AuraProvider>().executeVoiceCommand(trimmed);
+    await context.read<AuraProvider>().processWakeWordUtterance(trimmed);
   }
 
   @override
@@ -104,14 +104,80 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            // Wake Word -> Listen -> Execute -> Confirm Pipeline Bar
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: aura.primaryAccent.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: aura.glassBorder),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.hearing_rounded,
+                          size: 16, color: aura.primaryAccent),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Wake Phrases: ${provider.voiceSettings.wakePhrases.join(" · ")}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Switch(
+                        value: provider.voiceSettings.wakeWordStandbyActive,
+                        onChanged: provider.setWakeWordStandby,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [
+                      _StagePill(
+                        label: '1. Wake Word',
+                        active: provider.wakeWorkflowStage ==
+                                WakeWordWorkflowStage.wakeWordDetected ||
+                            provider.lastWakePhraseTriggered.isNotEmpty,
+                      ),
+                      _StagePill(
+                        label: '2. Listen',
+                        active: provider.wakeWorkflowStage ==
+                                WakeWordWorkflowStage.listening ||
+                            provider.isListeningForVoice,
+                      ),
+                      _StagePill(
+                        label: '3. Execute',
+                        active: provider.wakeWorkflowStage ==
+                            WakeWordWorkflowStage.executing,
+                      ),
+                      _StagePill(
+                        label: '4. Confirm',
+                        active: provider.wakeWorkflowStage ==
+                            WakeWordWorkflowStage.confirmed,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _cmdCtrl,
                     decoration: const InputDecoration(
-                      hintText: 'Speak or type a command...',
+                      hintText: 'Say "Hey Aura, ..." or type a command...',
                       prefixIcon: Icon(Icons.graphic_eq_rounded),
                     ),
                     onSubmitted: _runCommand,
@@ -178,7 +244,9 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '${profile.name} replied:',
+                          outcome.triggeredWakePhrase != null
+                              ? '${profile.name} (${outcome.triggeredWakePhrase}):'
+                              : '${profile.name} replied:',
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const Spacer(),
@@ -223,6 +291,35 @@ class _VoiceAssistantSheetState extends State<_VoiceAssistantSheet> {
                   .toList(),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StagePill extends StatelessWidget {
+  final String label;
+  final bool active;
+
+  const _StagePill({required this.label, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final aura = context.aura;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: active
+            ? aura.primaryAccent.withValues(alpha: 0.24)
+            : aura.glassBorder.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: active ? FontWeight.w800 : FontWeight.w500,
+          color: active ? aura.primaryAccent : null,
         ),
       ),
     );

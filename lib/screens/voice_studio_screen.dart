@@ -14,11 +14,18 @@ class VoiceStudioScreen extends StatefulWidget {
 
 class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
   int _cachedFiles = 0;
+  final _wakePhraseCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadVoiceInfo();
+  }
+
+  @override
+  void dispose() {
+    _wakePhraseCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _loadVoiceInfo() async {
@@ -418,6 +425,93 @@ class _VoiceStudioScreenState extends State<VoiceStudioScreen> {
                   ),
                 ),
               ],
+            ),
+          ),
+
+          const SizedBox(height: 18),
+
+          // 3.5 Wake Word Support (Hey Aura, Aura, Custom Wake Phrases)
+          Text('Wake Word Support',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vs.wakeWordEnabled,
+                    onChanged: (v) => provider.updateVoiceSettings(
+                      vs.copyWith(wakeWordEnabled: v),
+                    ),
+                    title: const Text('Enable Wake Word Detection'),
+                    subtitle: const Text(
+                      'Workflow: Wake Word → Listen → Execute → Confirm (e.g., "Hey Aura, remind me to submit my paper Friday.")',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vs.wakeWordStandbyActive,
+                    onChanged: vs.wakeWordEnabled
+                        ? provider.setWakeWordStandby
+                        : null,
+                    title: const Text('Hands-Free Wake Standby'),
+                    subtitle: const Text(
+                      'Keep AuraDay ready for spoken wake phrases.',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: vs.wakePhrases
+                        .map(
+                          (phrase) => InputChip(
+                            avatar: Icon(
+                              Icons.hearing_rounded,
+                              size: 16,
+                              color: aura.primaryAccent,
+                            ),
+                            label: Text(phrase),
+                            onDeleted: vs.wakePhrases.length > 1
+                                ? () => provider.removeWakePhrase(phrase)
+                                : null,
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _wakePhraseCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Add Custom Wake Phrase',
+                            hintText: 'e.g., Okay Aura, Hey Sita',
+                            isDense: true,
+                          ),
+                          onSubmitted: (v) async {
+                            await provider.addCustomWakePhrase(v);
+                            _wakePhraseCtrl.clear();
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: () async {
+                          await provider
+                              .addCustomWakePhrase(_wakePhraseCtrl.text);
+                          _wakePhraseCtrl.clear();
+                        },
+                        child: const Text('Add'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
 

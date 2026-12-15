@@ -368,3 +368,119 @@ class CalendarColorPrefs {
         localColor: json['localColor'] as int? ?? 0xFF9333EA,
       );
 }
+
+enum FocusModeType { pomodoro, deepWork }
+
+extension FocusModeTypeX on FocusModeType {
+  String get label => switch (this) {
+        FocusModeType.pomodoro => 'Pomodoro Mode',
+        FocusModeType.deepWork => 'Deep Work Block',
+      };
+
+  String get subtitle => switch (this) {
+        FocusModeType.pomodoro => '25m focus sprints · 5m short & 15m long breaks',
+        FocusModeType.deepWork => '50m or 90m uninterrupted blocks · 10m recovery break',
+      };
+}
+
+class FocusSettings {
+  final FocusModeType mode;
+  final int deepWorkMinutes; // 50 or 90
+  final bool suppressNotifications;
+  final bool enableBreakReminders;
+  final bool speakBreakReminders;
+
+  const FocusSettings({
+    this.mode = FocusModeType.pomodoro,
+    this.deepWorkMinutes = 50,
+    this.suppressNotifications = true,
+    this.enableBreakReminders = true,
+    this.speakBreakReminders = true,
+  });
+
+  int get focusMinutes =>
+      mode == FocusModeType.deepWork ? deepWorkMinutes : 25;
+
+  int get shortBreakMinutes => mode == FocusModeType.deepWork ? 10 : 5;
+
+  int get longBreakMinutes => 15;
+
+  FocusSettings copyWith({
+    FocusModeType? mode,
+    int? deepWorkMinutes,
+    bool? suppressNotifications,
+    bool? enableBreakReminders,
+    bool? speakBreakReminders,
+  }) =>
+      FocusSettings(
+        mode: mode ?? this.mode,
+        deepWorkMinutes: deepWorkMinutes ?? this.deepWorkMinutes,
+        suppressNotifications:
+            suppressNotifications ?? this.suppressNotifications,
+        enableBreakReminders: enableBreakReminders ?? this.enableBreakReminders,
+        speakBreakReminders: speakBreakReminders ?? this.speakBreakReminders,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'mode': mode.name,
+        'deepWorkMinutes': deepWorkMinutes,
+        'suppressNotifications': suppressNotifications,
+        'enableBreakReminders': enableBreakReminders,
+        'speakBreakReminders': speakBreakReminders,
+      };
+
+  factory FocusSettings.fromJson(Map<String, dynamic> json) => FocusSettings(
+        mode: FocusModeType.values.firstWhere(
+          (m) => m.name == json['mode'],
+          orElse: () => FocusModeType.pomodoro,
+        ),
+        deepWorkMinutes: json['deepWorkMinutes'] as int? ?? 50,
+        suppressNotifications: json['suppressNotifications'] as bool? ?? true,
+        enableBreakReminders: json['enableBreakReminders'] as bool? ?? true,
+        speakBreakReminders: json['speakBreakReminders'] as bool? ?? true,
+      );
+}
+
+class FocusSessionRecord {
+  final String id;
+  final FocusModeType mode;
+  final int durationMinutes;
+  final String? taskId;
+  final String? taskTitle;
+  final int tasksCompletedCount;
+  final DateTime completedAt;
+
+  const FocusSessionRecord({
+    required this.id,
+    required this.mode,
+    required this.durationMinutes,
+    this.taskId,
+    this.taskTitle,
+    this.tasksCompletedCount = 0,
+    required this.completedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'mode': mode.name,
+        'durationMinutes': durationMinutes,
+        'taskId': taskId,
+        'taskTitle': taskTitle,
+        'tasksCompletedCount': tasksCompletedCount,
+        'completedAt': completedAt.toIso8601String(),
+      };
+
+  factory FocusSessionRecord.fromJson(Map<String, dynamic> json) =>
+      FocusSessionRecord(
+        id: json['id'] as String,
+        mode: FocusModeType.values.firstWhere(
+          (m) => m.name == json['mode'],
+          orElse: () => FocusModeType.pomodoro,
+        ),
+        durationMinutes: json['durationMinutes'] as int? ?? 25,
+        taskId: json['taskId'] as String?,
+        taskTitle: json['taskTitle'] as String?,
+        tasksCompletedCount: json['tasksCompletedCount'] as int? ?? 0,
+        completedAt: DateTime.parse(json['completedAt'] as String),
+      );
+}

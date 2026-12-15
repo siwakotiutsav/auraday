@@ -78,24 +78,34 @@ class AuraProvider extends ChangeNotifier {
   AiAssistantResponse? _lastAiResponse;
   final Set<String> _dispatchedReminderIds = {};
 
-  // v2.1: Unified Natural Voice System, Voice Profiles & Voice Commands
+  // v2.1 / v2.4: Unified Natural Voice System, Wake Word Support & Voice Commands
   VoiceSystemSettings _voiceSettings = const VoiceSystemSettings();
   VoiceCommandOutcome? _lastVoiceCommandOutcome;
   bool _isListeningForVoice = false;
+  WakeWordWorkflowStage _wakeWorkflowStage = WakeWordWorkflowStage.idle;
+  String _lastWakePhraseTriggered = '';
 
   // Live Alarm ringing state
   AlarmModel? _ringingAlarm;
   String? _lastTriggeredAlarmMinuteKey;
   Timer? _clockTimer;
 
-  // Built-in Pomodoro Focus Timer
+  // Built-in AI-Assisted Focus Mode (Pomodoro + Deep Work + Suppression + Break Reminders)
   Timer? _focusTimer;
   FocusPhase _focusPhase = FocusPhase.focus;
+  FocusSettings _focusSettings = const FocusSettings();
+  List<FocusSessionRecord> _focusHistory = [];
   int _focusDurationSeconds = 25 * 60;
   int _focusRemainingSeconds = 25 * 60;
   bool _isFocusRunning = false;
   String? _focusedTaskId;
   int _completedFocusSessionsToday = 0;
+  int _focusMinutesToday = 0;
+  int _focusTasksCompletedToday = 0;
+  int _currentSessionTasksCompleted = 0;
+  final List<ReminderItem> _suppressedDuringFocus = [];
+  bool _breakReminderPending = false;
+  String _breakReminderMessage = '';
 
   List<TodoListModel> get lists => List.unmodifiable(_lists);
   List<TodoItem> get todos => List.unmodifiable(_todos);
@@ -137,14 +147,30 @@ class AuraProvider extends ChangeNotifier {
   AuraVoiceProfile get activeVoiceProfile => _voiceSettings.activeProfile;
   VoiceCommandOutcome? get lastVoiceCommandOutcome => _lastVoiceCommandOutcome;
   bool get isListeningForVoice => _isListeningForVoice;
+  WakeWordWorkflowStage get wakeWorkflowStage => _wakeWorkflowStage;
+  String get lastWakePhraseTriggered => _lastWakePhraseTriggered;
   String get lastVoiceEngineUsed => voiceService.lastEngineUsed;
 
   FocusPhase get focusPhase => _focusPhase;
+  FocusSettings get focusSettings => _focusSettings;
+  List<FocusSessionRecord> get focusHistory => List.unmodifiable(_focusHistory);
   int get focusDurationSeconds => _focusDurationSeconds;
   int get focusRemainingSeconds => _focusRemainingSeconds;
   bool get isFocusRunning => _isFocusRunning;
   String? get focusedTaskId => _focusedTaskId;
   int get completedFocusSessionsToday => _completedFocusSessionsToday;
+  int get focusMinutesToday => _focusMinutesToday;
+  int get focusTasksCompletedToday => _focusTasksCompletedToday;
+  bool get isSuppressingNotifications =>
+      _isFocusRunning &&
+      _focusPhase == FocusPhase.focus &&
+      _focusSettings.suppressNotifications;
+  List<ReminderItem> get suppressedNotificationsDuringFocus =>
+      List.unmodifiable(_suppressedDuringFocus);
+  bool get breakReminderPending => _breakReminderPending;
+  String get breakReminderMessage => _breakReminderMessage;
+  AiFocusRecommendation get aiFocusRecommendation =>
+      AiAssistantService.recommendFocusSession(todos: _todos, events: _events);
 
   TodoItem? get focusedTask {
     if (_focusedTaskId == null) return null;
@@ -277,6 +303,8 @@ class AuraProvider extends ChangeNotifier {
       );
       _useFahrenheit = prefs['useFahrenheit'] as bool? ?? true;
       _completedFocusSessionsToday = prefs['focusSessions'] as int? ?? 0;
+      _focusMinutesToday = prefs['focusMinutes'] as int? ?? 0;
+      _focusTasksCompletedToday = prefs['focusTasksCompleted'] as int? ?? 0;
     }
 
     // Start with a clean workspace — do not auto-create sample projects/lists.
@@ -339,6 +367,23 @@ class AuraProvider extends ChangeNotifier {
     final savedVoice = await _storage.loadVoiceSettings();
     if (savedVoice != null) {
       _voiceSettings = VoiceSystemSettings.fromJson(savedVoice);
+      if (_voiceSettings.wakeWordEnabled && _voiceSettings.wakeWordStandbyActive) {
+        _wakeWorkflowStage = WakeWordWorkflowStage.standby;
+      }
+    }
+
+    final savedFocus = await _storage.loadFocusSettings();
+    if (savedFocus != null) {
+      _focusSettings = FocusSettings.fromJson(savedFocus);
+      _focusDurationSeconds = _focusSettings.focusMinutes * 60;
+      _focusRemainingSeconds = _focusDurationSeconds;
+    }
+
+    final savedFocusHistory = await _storage.loadFocusHistory();
+    if (savedFocusHistory != null && savedFocusHistory.isNotEmpty) {
+      _focusHistory = savedFocusHistory
+          .map((e) => FocusSessionRecord.fromJson(e as Map<String, dynamic>))
+          .toList();
     }
 
     final savedReminders = await _storage.loadReminders();
@@ -925,9 +970,17 @@ class AuraProvider extends ChangeNotifier {
           }
         }
       }
-      // Dispatch any newly due cross-platform reminders (honoring Quiet Hours)
+      // Dispatch any newly due cross-platform reminders (honoring Quiet Hours & Focus Suppression)
       for (final rem in _reminders) {
         if (rem.isDueNow && !_dispatchedReminderIds.contains(rem.id)) {
+          if (isSuppressingNotifications &&
+              rem.type != ReminderType.morningBriefing) {
+            if (!_suppressedDuringFocus.any((r) => r.id == rem.id)) {
+              _suppressedDuringFocus.add(rem);
+              notifyListeners();
+            }
+            continue;
+          }
           _dispatchedReminderIds.add(rem.id);
           unawaited(
             ReminderService.notifyOsIfAllowed(
@@ -1082,24 +1135,120 @@ class AuraProvider extends ChangeNotifier {
     await _persistEvents();
   }
 
-  // --- Voice Assistant Command Pipeline (STT -> Intent -> Execute -> Confirm) ---
+  // --- Voice Assistant & Wake Word Pipeline (Wake Word -> Listen -> Execute -> Confirm) ---
+
+  Future<void> addCustomWakePhrase(String rawPhrase) async {
+    final clean = rawPhrase.trim();
+    if (clean.isEmpty) return;
+    final exists = _voiceSettings.wakePhrases
+        .any((p) => p.toLowerCase() == clean.toLowerCase());
+    if (exists) return;
+    await updateVoiceSettings(
+      _voiceSettings.copyWith(
+        wakePhrases: [..._voiceSettings.wakePhrases, clean],
+      ),
+    );
+  }
+
+  Future<void> removeWakePhrase(String phrase) async {
+    final updated = _voiceSettings.wakePhrases
+        .where((p) => p.toLowerCase() != phrase.toLowerCase())
+        .toList();
+    if (updated.isEmpty) return;
+    await updateVoiceSettings(_voiceSettings.copyWith(wakePhrases: updated));
+  }
+
+  Future<void> setWakeWordStandby(bool active) async {
+    _wakeWorkflowStage =
+        active ? WakeWordWorkflowStage.standby : WakeWordWorkflowStage.idle;
+    await updateVoiceSettings(
+      _voiceSettings.copyWith(wakeWordStandbyActive: active),
+    );
+  }
 
   Future<String?> listenWithMicrophone({int timeoutSeconds = 6}) async {
     _isListeningForVoice = true;
+    _wakeWorkflowStage = WakeWordWorkflowStage.listening;
     notifyListeners();
     try {
       return await captureLocalSpeechToText(timeoutSeconds: timeoutSeconds);
     } finally {
       _isListeningForVoice = false;
+      if (_wakeWorkflowStage == WakeWordWorkflowStage.listening) {
+        _wakeWorkflowStage = _voiceSettings.wakeWordStandbyActive
+            ? WakeWordWorkflowStage.standby
+            : WakeWordWorkflowStage.idle;
+      }
       notifyListeners();
     }
+  }
+
+  /// Runs the full Wake Word -> Listen -> Execute -> Confirm workflow.
+  Future<VoiceCommandOutcome?> processWakeWordUtterance(
+    String transcript, {
+    bool requireWakeWord = false,
+    bool speakConfirmation = true,
+  }) async {
+    final match = _voiceSettings.wakeWordEnabled
+        ? WakeWordDetector.detect(transcript, _voiceSettings.wakePhrases)
+        : WakeWordMatch(matched: false, remainingCommand: transcript.trim());
+
+    if (requireWakeWord && !match.matched) {
+      _wakeWorkflowStage = WakeWordWorkflowStage.standby;
+      notifyListeners();
+      return null;
+    }
+
+    if (match.matched) {
+      _lastWakePhraseTriggered = match.matchedPhrase;
+      _wakeWorkflowStage = WakeWordWorkflowStage.wakeWordDetected;
+      notifyListeners();
+
+      if (match.wakeOnlyNoCommand) {
+        _wakeWorkflowStage = WakeWordWorkflowStage.listening;
+        notifyListeners();
+        if (speakConfirmation) {
+          await speakText('Listening.');
+        }
+        return VoiceCommandOutcome(
+          command: ParsedVoiceCommand(
+            intent: VoiceIntentType.unknown,
+            rawText: transcript,
+          ),
+          confirmationSpeech:
+              'Wake phrase "${match.matchedPhrase}" detected — listening for your command.',
+          succeeded: true,
+          triggeredWakePhrase: match.matchedPhrase,
+        );
+      }
+    }
+
+    return executeVoiceCommand(
+      transcript,
+      speakConfirmation: speakConfirmation,
+    );
   }
 
   Future<VoiceCommandOutcome> executeVoiceCommand(
     String rawSpokenText, {
     bool speakConfirmation = true,
   }) async {
-    final cmd = VoiceCommandParser.parse(rawSpokenText);
+    final wakeMatch = _voiceSettings.wakeWordEnabled
+        ? WakeWordDetector.detect(rawSpokenText, _voiceSettings.wakePhrases)
+        : const WakeWordMatch(matched: false);
+    if (wakeMatch.matched) {
+      _lastWakePhraseTriggered = wakeMatch.matchedPhrase;
+      _wakeWorkflowStage = WakeWordWorkflowStage.wakeWordDetected;
+      notifyListeners();
+    }
+
+    _wakeWorkflowStage = WakeWordWorkflowStage.executing;
+    notifyListeners();
+
+    final cmd = VoiceCommandParser.parse(
+      rawSpokenText,
+      wakePhrases: _voiceSettings.wakePhrases,
+    );
     String speech = '';
     bool ok = true;
 
@@ -1289,13 +1438,17 @@ class AuraProvider extends ChangeNotifier {
 
       case VoiceIntentType.createReminder:
         final when = cmd.targetDate ?? DateTime.now().add(const Duration(hours: 1));
+        final remTitle = cmd.targetTitle.isEmpty ? 'Reminder' : cmd.targetTitle;
         await addCustomReminder(
-          title: cmd.targetTitle.isEmpty ? 'Reminder' : cmd.targetTitle,
+          title: remTitle,
           type: ReminderType.task,
           scheduledAt: when,
         );
-        speech =
-            'I will remind you to ${cmd.targetTitle} at ${DateFormat('h:mm a').format(when)}.';
+        final isToday = _isSameDay(when, DateTime.now());
+        final dayPart = isToday
+            ? 'today at ${DateFormat('h:mm a').format(when)}'
+            : DateFormat('EEEE').format(when);
+        speech = 'Done. Reminder created for $dayPart: $remTitle.';
 
       case VoiceIntentType.deleteReminder:
         final matches = _reminders.where(
@@ -1309,13 +1462,75 @@ class AuraProvider extends ChangeNotifier {
           speech = 'I could not find a reminder matching ${cmd.targetTitle}.';
         }
 
+      case VoiceIntentType.aiMostImportantToday:
+        final r = await runAiAction(
+          AiActionType.whatsMostImportantToday,
+          userInput: cmd.targetTitle,
+          speakResponse: false,
+        );
+        speech = r.text;
+
+      case VoiceIntentType.aiMoveLowPriorityTasks:
+        final r = await runAiAction(
+          AiActionType.moveLowPriorityTasks,
+          userInput: cmd.targetTitle,
+          speakResponse: false,
+        );
+        final moved = await applyAiTaskReschedules(r.taskReschedules);
+        speech = moved > 0
+            ? 'Done. Moved $moved low-priority ${moved == 1 ? 'task' : 'tasks'} to later this week so you can focus.'
+            : 'Your My Day list has no low-priority tasks to defer right now.';
+
+      case VoiceIntentType.aiGenerateFocusBlocks:
+        final r = await runAiAction(
+          AiActionType.generateFocusBlocks,
+          userInput: cmd.targetTitle,
+          speakResponse: false,
+        );
+        final addedBlocks = await applyAiTimeBlocks(r.suggestedTimeBlocks);
+        speech = addedBlocks > 0
+            ? 'Done. Scheduled $addedBlocks deep work focus ${addedBlocks == 1 ? 'block' : 'blocks'} on your calendar.'
+            : r.text;
+
+      case VoiceIntentType.aiPrepareDeadline:
+        final r = await runAiAction(
+          AiActionType.prepareForDeadline,
+          userInput: cmd.targetTitle,
+          speakResponse: false,
+        );
+        speech = r.text;
+
+      case VoiceIntentType.aiOptimizeCalendar:
+        final r = await runAiAction(
+          AiActionType.optimizeCalendar,
+          speakResponse: false,
+        );
+        speech = r.text;
+
+      case VoiceIntentType.startFocusSession:
+        final deep = cmd.targetTitle == 'deep_work';
+        final rec = await startAiRecommendedFocusSession(
+          override: deep
+              ? AiFocusRecommendation(
+                  mode: FocusModeType.deepWork,
+                  minutes: _focusSettings.deepWorkMinutes,
+                  taskId: aiFocusRecommendation.taskId,
+                  taskTitle: aiFocusRecommendation.taskTitle,
+                  reason: 'Started via voice command.',
+                )
+              : null,
+          autoStart: true,
+        );
+        speech =
+            'Done. Started a ${rec.minutes}-minute ${rec.mode.label} for ${rec.taskTitle} with notifications suppressed.';
+
       case VoiceIntentType.aiPlanWeek:
         final r = await runAiAction(AiActionType.planMyWeek,
             userInput: cmd.targetTitle, speakResponse: false);
         speech = r.text;
 
       case VoiceIntentType.aiPlanDay:
-        final r = await runAiAction(AiActionType.suggestPriorities,
+        final r = await runAiAction(AiActionType.whatsMostImportantToday,
             userInput: 'Plan my day', speakResponse: false);
         speech = r.text;
 
@@ -1350,15 +1565,17 @@ class AuraProvider extends ChangeNotifier {
       case VoiceIntentType.unknown:
         ok = false;
         speech =
-            'I heard "$rawSpokenText". Try saying "Create a task", "Remind me to...", "What meetings do I have today?", or "Plan my week".';
+            'I heard "$rawSpokenText". Try saying "Hey Aura, remind me to submit my paper Friday", "Move low priority tasks", "Generate focus blocks", or "Plan my week".';
     }
 
     final outcome = VoiceCommandOutcome(
       command: cmd,
       confirmationSpeech: speech,
       succeeded: ok,
+      triggeredWakePhrase: wakeMatch.matched ? wakeMatch.matchedPhrase : null,
     );
     _lastVoiceCommandOutcome = outcome;
+    _wakeWorkflowStage = WakeWordWorkflowStage.confirmed;
     notifyListeners();
 
     if (speakConfirmation) {
@@ -1472,7 +1689,27 @@ class AuraProvider extends ChangeNotifier {
     _scheduleCloudPush();
   }
 
-  // --- Built-in Pomodoro Focus Timer ---
+  // --- AI-Assisted Focus Mode (Pomodoro, Deep Work, Suppression & Break Reminders) ---
+
+  Future<void> updateFocusSettings(FocusSettings next) async {
+    _focusSettings = next;
+    if (!_isFocusRunning && _focusPhase == FocusPhase.focus) {
+      _focusDurationSeconds = _focusSettings.focusMinutes * 60;
+      _focusRemainingSeconds = _focusDurationSeconds;
+    }
+    notifyListeners();
+    await _storage.saveFocusSettings(_focusSettings.toJson());
+  }
+
+  Future<void> setFocusMode(FocusModeType mode, {int? deepWorkMinutes}) async {
+    await updateFocusSettings(
+      _focusSettings.copyWith(
+        mode: mode,
+        deepWorkMinutes: deepWorkMinutes ?? _focusSettings.deepWorkMinutes,
+      ),
+    );
+    setFocusPhase(FocusPhase.focus);
+  }
 
   void setFocusPhase(FocusPhase phase, {int? customMinutes}) {
     _focusTimer?.cancel();
@@ -1480,19 +1717,22 @@ class AuraProvider extends ChangeNotifier {
     _focusPhase = phase;
     final mins = customMinutes ??
         switch (phase) {
-          FocusPhase.focus => 25,
-          FocusPhase.shortBreak => 5,
-          FocusPhase.longBreak => 15,
+          FocusPhase.focus => _focusSettings.focusMinutes,
+          FocusPhase.shortBreak => _focusSettings.shortBreakMinutes,
+          FocusPhase.longBreak => _focusSettings.longBreakMinutes,
         };
     _focusDurationSeconds = mins * 60;
     _focusRemainingSeconds = _focusDurationSeconds;
+    _releaseSuppressedNotifications();
     notifyListeners();
   }
 
   void bindTaskToFocus(TodoItem? task) {
     _focusedTaskId = task?.id;
     if (task != null && !_isFocusRunning) {
-      final mins = task.estimatedMinutes.clamp(5, 90);
+      final mins = _focusSettings.mode == FocusModeType.deepWork
+          ? _focusSettings.deepWorkMinutes
+          : task.estimatedMinutes.clamp(15, 50);
       _focusPhase = FocusPhase.focus;
       _focusDurationSeconds = mins * 60;
       _focusRemainingSeconds = _focusDurationSeconds;
@@ -1504,21 +1744,16 @@ class AuraProvider extends ChangeNotifier {
     if (_isFocusRunning) {
       _focusTimer?.cancel();
       _isFocusRunning = false;
+      _releaseSuppressedNotifications();
       notifyListeners();
       return;
     }
+    _breakReminderPending = false;
     _isFocusRunning = true;
     notifyListeners();
     _focusTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (_focusRemainingSeconds <= 1) {
-        timer.cancel();
-        _isFocusRunning = false;
-        _focusRemainingSeconds = 0;
-        if (_focusPhase == FocusPhase.focus) {
-          _completedFocusSessionsToday++;
-          unawaited(_persistPrefs());
-        }
-        notifyListeners();
+        unawaited(completeCurrentFocusBlock());
       } else {
         _focusRemainingSeconds--;
         notifyListeners();
@@ -1526,10 +1761,136 @@ class AuraProvider extends ChangeNotifier {
     });
   }
 
+  /// Completes the active focus/break block, logs session metrics, releases
+  /// suppressed notifications, and triggers a Break Reminder when enabled.
+  Future<void> completeCurrentFocusBlock({bool speakAlert = true}) async {
+    _focusTimer?.cancel();
+    _isFocusRunning = false;
+    _focusRemainingSeconds = 0;
+
+    if (_focusPhase == FocusPhase.focus) {
+      final completedMins = (_focusDurationSeconds / 60).round().clamp(1, 180);
+      _completedFocusSessionsToday++;
+      _focusMinutesToday += completedMins;
+      final activeTask = focusedTask;
+      _focusHistory.insert(
+        0,
+        FocusSessionRecord(
+          id: _uuid.v4(),
+          mode: _focusSettings.mode,
+          durationMinutes: completedMins,
+          taskId: activeTask?.id,
+          taskTitle: activeTask?.title,
+          tasksCompletedCount: _currentSessionTasksCompleted,
+          completedAt: DateTime.now(),
+        ),
+      );
+      if (_focusHistory.length > 20) {
+        _focusHistory = _focusHistory.take(20).toList();
+      }
+      _currentSessionTasksCompleted = 0;
+
+      _releaseSuppressedNotifications();
+
+      final isLongBreak = _completedFocusSessionsToday % 4 == 0;
+      final breakMins = isLongBreak
+          ? _focusSettings.longBreakMinutes
+          : _focusSettings.shortBreakMinutes;
+      _focusPhase = isLongBreak ? FocusPhase.longBreak : FocusPhase.shortBreak;
+      _focusDurationSeconds = breakMins * 60;
+      _focusRemainingSeconds = _focusDurationSeconds;
+
+      if (_focusSettings.enableBreakReminders) {
+        _breakReminderPending = true;
+        _breakReminderMessage =
+            'Great $completedMins-minute ${_focusSettings.mode.label}! Take a $breakMins-minute break to stretch and hydrate.';
+        await addCustomReminder(
+          title: 'Focus Break Reminder ($breakMins min)',
+          body: _breakReminderMessage,
+          type: ReminderType.habit,
+          scheduledAt: DateTime.now(),
+        );
+        if (speakAlert && _focusSettings.speakBreakReminders) {
+          unawaited(speakText(_breakReminderMessage));
+        }
+      }
+
+      await _storage.saveFocusHistory(
+        _focusHistory.map((h) => h.toJson()).toList(),
+      );
+      await _persistPrefs();
+    } else {
+      // Break finished -> ready for next focus block
+      _breakReminderPending = false;
+      _focusPhase = FocusPhase.focus;
+      _focusDurationSeconds = _focusSettings.focusMinutes * 60;
+      _focusRemainingSeconds = _focusDurationSeconds;
+    }
+
+    notifyListeners();
+  }
+
+  void dismissBreakReminder() {
+    _breakReminderPending = false;
+    notifyListeners();
+  }
+
+  Future<void> completeFocusedTaskInSession() async {
+    final task = focusedTask;
+    if (task == null || task.isCompleted) return;
+    await toggleTodoCompleted(task.id);
+    _focusTasksCompletedToday++;
+    _currentSessionTasksCompleted++;
+    notifyListeners();
+    await _persistPrefs();
+  }
+
+  void _releaseSuppressedNotifications() {
+    if (_suppressedDuringFocus.isEmpty) return;
+    final held = List<ReminderItem>.from(_suppressedDuringFocus);
+    _suppressedDuringFocus.clear();
+    for (final rem in held) {
+      if (!_dispatchedReminderIds.contains(rem.id)) {
+        _dispatchedReminderIds.add(rem.id);
+        unawaited(
+          ReminderService.notifyOsIfAllowed(
+            reminder: rem,
+            quietHours: _quietHours,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Launches an AI-recommended Focus Session (Deep Work vs Pomodoro) bound
+  /// to the top priority task with notification suppression enabled.
+  Future<AiFocusRecommendation> startAiRecommendedFocusSession({
+    AiFocusRecommendation? override,
+    bool autoStart = true,
+  }) async {
+    final rec = override ?? aiFocusRecommendation;
+    await updateFocusSettings(
+      _focusSettings.copyWith(
+        mode: rec.mode,
+        deepWorkMinutes: rec.mode == FocusModeType.deepWork
+            ? rec.minutes
+            : _focusSettings.deepWorkMinutes,
+        suppressNotifications: true,
+      ),
+    );
+    _focusedTaskId = rec.taskId;
+    setFocusPhase(FocusPhase.focus, customMinutes: rec.minutes);
+    if (autoStart) {
+      toggleFocusTimer();
+    }
+    return rec;
+  }
+
   void resetFocusTimer() {
     _focusTimer?.cancel();
     _isFocusRunning = false;
     _focusRemainingSeconds = _focusDurationSeconds;
+    _releaseSuppressedNotifications();
     notifyListeners();
   }
 
@@ -1577,6 +1938,8 @@ class AuraProvider extends ChangeNotifier {
       'manualAtmosphere': _manualAtmosphere.name,
       'useFahrenheit': _useFahrenheit,
       'focusSessions': _completedFocusSessionsToday,
+      'focusMinutes': _focusMinutesToday,
+      'focusTasksCompleted': _focusTasksCompletedToday,
       'autoCloudSync': _autoCloudSync,
     });
     _scheduleCloudPush();
@@ -1661,6 +2024,8 @@ class AuraProvider extends ChangeNotifier {
       'manualAtmosphere': _manualAtmosphere.name,
       'useFahrenheit': _useFahrenheit,
       'focusSessions': _completedFocusSessionsToday,
+      'focusMinutes': _focusMinutesToday,
+      'focusTasksCompleted': _focusTasksCompletedToday,
       'autoCloudSync': _autoCloudSync,
     });
   }
@@ -1932,6 +2297,46 @@ class AuraProvider extends ChangeNotifier {
     }
   }
 
+  Future<AiAssistantResponse> runOrchestratorPrompt(
+    String rawPrompt, {
+    bool speakResponse = true,
+  }) async {
+    final classified = AiAssistantService.classifyProductivityRequest(rawPrompt);
+    if (classified == null) {
+      const guidance = AiAssistantResponse(
+        actionType: AiActionType.whatsMostImportantToday,
+        providerUsed: 'AuraDay Productivity Orchestrator',
+        usedOfflineFallback: true,
+        text:
+            '### AuraDay AI Focuses on Productivity Actions\n'
+            'I am built specifically to orchestrate your schedule, tasks, focus sessions, habits, and deadlines rather than general chat.\n\n'
+            'Try commands like:\n'
+            '• **"Plan my week."**\n'
+            '• **"What\'s most important today?"**\n'
+            '• **"Move low priority tasks."**\n'
+            '• **"Create a study schedule."**\n'
+            '• **"Generate focus blocks."**\n'
+            '• **"Prepare for my deadline."**',
+      );
+      _lastAiResponse = guidance;
+      notifyListeners();
+      if (speakResponse &&
+          _voiceSettings.aiVoiceEnabled &&
+          !_voiceSettings.aiMuted) {
+        unawaited(speakText(
+          'I focus on productivity actions. Try asking me to plan your week, move low priority tasks, generate focus blocks, or prepare for a deadline.',
+        ));
+      }
+      return guidance;
+    }
+
+    return runAiAction(
+      classified,
+      userInput: rawPrompt,
+      speakResponse: speakResponse,
+    );
+  }
+
   Future<int> applyAiSuggestedTasks(List<AiSuggestedTask> suggested) async {
     int count = 0;
     final now = DateTime.now();
@@ -1948,6 +2353,45 @@ class AuraProvider extends ChangeNotifier {
       count++;
     }
     return count;
+  }
+
+  Future<int> applyAiTimeBlocks(List<AiSuggestedTimeBlock> blocks) async {
+    int added = 0;
+    for (final block in blocks) {
+      final exists = _events.any(
+        (e) => e.title == block.title && e.startTime == block.startTime,
+      );
+      if (exists) continue;
+      await addCalendarEvent(
+        title: block.title,
+        location: block.isDeepWork ? 'Focus Mode · Deep Work' : 'Focus Mode · Pomodoro',
+        startTime: block.startTime,
+        endTime: block.endTime,
+        alsoAddToTodos: false,
+      );
+      added++;
+    }
+    return added;
+  }
+
+  Future<int> applyAiTaskReschedules(List<AiTaskReschedule> reschedules) async {
+    int moved = 0;
+    for (final r in reschedules) {
+      final idx = _todos.indexWhere((t) => t.id == r.taskId);
+      if (idx == -1) continue;
+      final existing = _todos[idx];
+      _todos[idx] = existing.copyWith(
+        dueDate: r.newDueDate,
+        inMyDay: r.removeFromMyDay ? false : existing.inMyDay,
+      );
+      moved++;
+    }
+    if (moved > 0) {
+      _refreshSmartReminders();
+      notifyListeners();
+      await _persistTodos();
+    }
+    return moved;
   }
 
   // --- GitHub Releases Auto-Update Checker ---

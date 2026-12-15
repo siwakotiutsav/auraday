@@ -1,6 +1,80 @@
 import '../models/models.dart';
 import 'natural_language_parser.dart';
 
+enum WakeWordWorkflowStage {
+  idle,
+  standby,
+  wakeWordDetected,
+  listening,
+  executing,
+  confirmed,
+}
+
+extension WakeWordWorkflowStageX on WakeWordWorkflowStage {
+  String get label => switch (this) {
+        WakeWordWorkflowStage.idle => 'Ready',
+        WakeWordWorkflowStage.standby => 'Wake Standby',
+        WakeWordWorkflowStage.wakeWordDetected => 'Wake Word',
+        WakeWordWorkflowStage.listening => 'Listening',
+        WakeWordWorkflowStage.executing => 'Executing',
+        WakeWordWorkflowStage.confirmed => 'Confirmed',
+      };
+}
+
+class WakeWordMatch {
+  final bool matched;
+  final String matchedPhrase;
+  final String remainingCommand;
+  final bool wakeOnlyNoCommand;
+
+  const WakeWordMatch({
+    required this.matched,
+    this.matchedPhrase = '',
+    this.remainingCommand = '',
+    this.wakeOnlyNoCommand = false,
+  });
+}
+
+/// Detects configured wake phrases ("Hey Aura", "Aura", or custom user phrases)
+/// at the start of an utterance and extracts the actionable command that follows.
+class WakeWordDetector {
+  static WakeWordMatch detect(
+    String rawTranscript,
+    List<String> wakePhrases,
+  ) {
+    final trimmed = rawTranscript.trim();
+    if (trimmed.isEmpty) {
+      return const WakeWordMatch(matched: false);
+    }
+
+    final normalizedPhrases = wakePhrases
+        .map((p) => p.trim())
+        .where((p) => p.isNotEmpty)
+        .toList()
+      ..sort((a, b) => b.length.compareTo(a.length)); // longest first ("Hey Aura" before "Aura")
+
+    for (final phrase in normalizedPhrases) {
+      final escaped = RegExp.escape(phrase).replaceAll(r'\ ', r'\s+');
+      final regex = RegExp(
+        '^$escaped(?:[,:;!?\\-\\s]+(.*))?\$',
+        caseSensitive: false,
+      );
+      final match = regex.firstMatch(trimmed);
+      if (match != null) {
+        final rest = (match.group(1) ?? '').trim();
+        return WakeWordMatch(
+          matched: true,
+          matchedPhrase: phrase,
+          remainingCommand: rest,
+          wakeOnlyNoCommand: rest.isEmpty,
+        );
+      }
+    }
+
+    return WakeWordMatch(matched: false, remainingCommand: trimmed);
+  }
+}
+
 enum VoiceIntentType {
   createTask,
   completeTask,
@@ -26,6 +100,12 @@ enum VoiceIntentType {
   aiStudySchedule,
   aiSuggestPriorities,
   aiSummarizeTomorrow,
+  aiMostImportantToday,
+  aiMoveLowPriorityTasks,
+  aiGenerateFocusBlocks,
+  aiPrepareDeadline,
+  aiOptimizeCalendar,
+  startFocusSession,
   readWeather,
   readMorningBriefing,
   unknown,
@@ -53,19 +133,30 @@ class VoiceCommandOutcome {
   final ParsedVoiceCommand command;
   final String confirmationSpeech;
   final bool succeeded;
+  final String? triggeredWakePhrase;
 
   const VoiceCommandOutcome({
     required this.command,
     required this.confirmationSpeech,
     required this.succeeded,
+    this.triggeredWakePhrase,
   });
 }
 
 /// Natural-language Intent Recognizer for AuraDay spoken assistant commands.
 class VoiceCommandParser {
-  static ParsedVoiceCommand parse(String raw, {DateTime? now}) {
+  static ParsedVoiceCommand parse(
+    String raw, {
+    DateTime? now,
+    List<String> wakePhrases = VoiceSystemSettings.defaultWakePhrases,
+  }) {
     final base = now ?? DateTime.now();
-    final trimmed = raw.trim();
+    final wakeMatch = WakeWordDetector.detect(raw, wakePhrases);
+    final effectiveRaw =
+        wakeMatch.matched && !wakeMatch.wakeOnlyNoCommand
+            ? wakeMatch.remainingCommand
+            : raw;
+    final trimmed = effectiveRaw.trim();
     final cleaned = trimmed.replaceAll(RegExp(r'[.?!]+$'), '').trim();
     final lower = cleaned.toLowerCase();
 
@@ -73,7 +164,60 @@ class VoiceCommandParser {
       return ParsedVoiceCommand(intent: VoiceIntentType.unknown, rawText: raw);
     }
 
-    // --- 1. AI Planning Commands ---
+    // --- 1. AI Productivity Orchestrator & Focus Mode Commands ---
+    if (RegExp(r"\bwhat'?s?\s+most\s+important\b|\bmost\s+important\s+today\b")
+        .hasMatch(lower)) {
+      return ParsedVoiceCommand(
+        intent: VoiceIntentType.aiMostImportantToday,
+        rawText: raw,
+        targetTitle: cleaned,
+      );
+    }
+    if (RegExp(r'\bmove\s+low\s+priorit|\bdefer\s+low\s+priorit')
+        .hasMatch(lower)) {
+      return ParsedVoiceCommand(
+        intent: VoiceIntentType.aiMoveLowPriorityTasks,
+        rawText: raw,
+        targetTitle: cleaned,
+      );
+    }
+    if (RegExp(r'\b(?:generate|create|schedule)\s+(?:deep\s+work\s+)?focus\s+blocks?\b|\btime\s*block')
+        .hasMatch(lower)) {
+      return ParsedVoiceCommand(
+        intent: VoiceIntentType.aiGenerateFocusBlocks,
+        rawText: raw,
+        targetTitle: cleaned,
+      );
+    }
+    if (RegExp(r'\bprepare\s+for\s+(?:my\s+)?deadline\b|\bdeadline\s+prep\b')
+        .hasMatch(lower)) {
+      final topic = cleaned
+          .replaceAll(
+            RegExp(r'^prepare\s+for\s+(?:my\s+)?deadline(?:\s+(?:for|on))?\s*',
+                caseSensitive: false),
+            '',
+          )
+          .trim();
+      return ParsedVoiceCommand(
+        intent: VoiceIntentType.aiPrepareDeadline,
+        rawText: raw,
+        targetTitle: topic,
+      );
+    }
+    if (RegExp(r'\boptimi[sz]e\s+(?:my\s+)?calendar\b').hasMatch(lower)) {
+      return ParsedVoiceCommand(
+        intent: VoiceIntentType.aiOptimizeCalendar,
+        rawText: raw,
+      );
+    }
+    if (RegExp(r'\bstart\s+(?:a\s+)?(?:deep\s+work|pomodoro|focus)\b')
+        .hasMatch(lower)) {
+      return ParsedVoiceCommand(
+        intent: VoiceIntentType.startFocusSession,
+        rawText: raw,
+        targetTitle: lower.contains('deep work') ? 'deep_work' : 'pomodoro',
+      );
+    }
     if (RegExp(r'\bplan\s+my\s+week\b').hasMatch(lower)) {
       return ParsedVoiceCommand(
         intent: VoiceIntentType.aiPlanWeek,
@@ -99,10 +243,11 @@ class VoiceCommandParser {
         targetTitle: project,
       );
     }
-    if (RegExp(r'\bgenerate\s+(?:a\s+)?study\s+schedule\b').hasMatch(lower)) {
+    if (RegExp(r'\b(?:generate|create)\s+(?:a\s+)?study\s+schedule\b')
+        .hasMatch(lower)) {
       final topic = cleaned
           .replaceAll(
-            RegExp(r'^generate\s+(?:a\s+)?study\s+schedule(?:\s+for)?\s*',
+            RegExp(r'^(?:generate|create)\s+(?:a\s+)?study\s+schedule(?:\s+for)?\s*',
                 caseSensitive: false),
             '',
           )

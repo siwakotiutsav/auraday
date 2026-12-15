@@ -450,6 +450,180 @@ END:VCALENDAR''';
     });
   });
 
+  group('AI Productivity Orchestrator, Focus Mode & Wake Word Support', () {
+    test('orchestrator classifies productivity commands, rejects general chat & executes actions', () async {
+      expect(
+        AiAssistantService.classifyProductivityRequest('Plan my week.'),
+        AiActionType.planMyWeek,
+      );
+      expect(
+        AiAssistantService.classifyProductivityRequest("What's most important today?"),
+        AiActionType.whatsMostImportantToday,
+      );
+      expect(
+        AiAssistantService.classifyProductivityRequest('Move low priority tasks.'),
+        AiActionType.moveLowPriorityTasks,
+      );
+      expect(
+        AiAssistantService.classifyProductivityRequest('Create a study schedule.'),
+        AiActionType.generateStudySchedule,
+      );
+      expect(
+        AiAssistantService.classifyProductivityRequest('Generate focus blocks.'),
+        AiActionType.generateFocusBlocks,
+      );
+      expect(
+        AiAssistantService.classifyProductivityRequest('Prepare for my deadline.'),
+        AiActionType.prepareForDeadline,
+      );
+      expect(
+        AiAssistantService.classifyProductivityRequest('Tell me a random joke about penguins'),
+        isNull,
+      );
+
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // Add 1 urgent deadline task and 1 low-priority My Day task
+      await provider.addFullTodo(
+        title: 'Submit Final Thesis',
+        priority: TaskPriority.urgent,
+        dueDate: DateTime.now().add(const Duration(days: 2)),
+        inMyDay: true,
+      );
+      await provider.addFullTodo(
+        title: 'Sort old desk cables',
+        priority: TaskPriority.low,
+        dueDate: DateTime.now(),
+        inMyDay: true,
+      );
+
+      // Move low-priority tasks
+      final moveResp = await provider.runOrchestratorPrompt(
+        'Move low priority tasks.',
+        speakResponse: false,
+      );
+      expect(moveResp.taskReschedules.length, 1);
+      final moved = await provider.applyAiTaskReschedules(moveResp.taskReschedules);
+      expect(moved, 1);
+      expect(
+        provider.todos.firstWhere((t) => t.title == 'Sort old desk cables').inMyDay,
+        isFalse,
+      );
+
+      // Generate & schedule focus blocks
+      final blockResp = await provider.runOrchestratorPrompt(
+        'Generate focus blocks.',
+        speakResponse: false,
+      );
+      expect(blockResp.suggestedTimeBlocks, isNotEmpty);
+      final addedBlocks = await provider.applyAiTimeBlocks(blockResp.suggestedTimeBlocks);
+      expect(addedBlocks, greaterThanOrEqualTo(1));
+      expect(provider.events.length, addedBlocks);
+
+      // Off-topic general chat redirects back to productivity actions
+      final redirect = await provider.runOrchestratorPrompt(
+        'Tell me a random joke about penguins',
+        speakResponse: false,
+      );
+      expect(redirect.text, contains('Productivity Actions'));
+      provider.dispose();
+    });
+
+    test('Focus Mode supports Deep Work, notification suppression, break reminders & task tracking', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      final task = await provider.addFullTodo(
+        title: 'Write Architecture Spec',
+        priority: TaskPriority.urgent,
+        inMyDay: true,
+      );
+
+      await provider.setFocusMode(FocusModeType.deepWork, deepWorkMinutes: 50);
+      expect(provider.focusSettings.mode, FocusModeType.deepWork);
+      expect(provider.focusDurationSeconds, 50 * 60);
+
+      provider.bindTaskToFocus(task);
+      provider.toggleFocusTimer();
+      expect(provider.isFocusRunning, isTrue);
+      expect(provider.isSuppressingNotifications, isTrue);
+
+      // Track task completion inside Focus Mode
+      await provider.completeFocusedTaskInSession();
+      expect(provider.focusTasksCompletedToday, 1);
+      expect(provider.todos.firstWhere((t) => t.id == task.id).isCompleted, isTrue);
+
+      // Finish focus block -> logs session, releases suppression, triggers break reminder
+      await provider.completeCurrentFocusBlock(speakAlert: false);
+      expect(provider.completedFocusSessionsToday, 1);
+      expect(provider.focusMinutesToday, 50);
+      expect(provider.focusHistory.length, 1);
+      expect(provider.breakReminderPending, isTrue);
+      expect(provider.focusPhase, FocusPhase.shortBreak);
+      expect(
+        provider.reminders.any((r) => r.title.contains('Focus Break Reminder')),
+        isTrue,
+      );
+      provider.dispose();
+    });
+
+    test('Wake Word supports Hey Aura, Aura, custom phrases & full voice workflow', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // Default wake phrases include Hey Aura & Aura
+      expect(provider.voiceSettings.wakePhrases, containsAll(['Hey Aura', 'Aura']));
+
+      // Full workflow: "Hey Aura, remind me to submit my paper Friday."
+      final out1 = await provider.processWakeWordUtterance(
+        'Hey Aura, remind me to submit my paper Friday.',
+        requireWakeWord: true,
+        speakConfirmation: false,
+      );
+      expect(out1, isNotNull);
+      expect(out1!.succeeded, isTrue);
+      expect(out1.triggeredWakePhrase, 'Hey Aura');
+      expect(out1.confirmationSpeech, startsWith('Done. Reminder created for'));
+      expect(provider.wakeWorkflowStage, WakeWordWorkflowStage.confirmed);
+      expect(
+        provider.reminders.any((r) => r.title.toLowerCase().contains('submit my paper')),
+        isTrue,
+      );
+
+      // Standby ignores non-wake utterances when requireWakeWord is true
+      final ignored = await provider.processWakeWordUtterance(
+        'random background conversation',
+        requireWakeWord: true,
+        speakConfirmation: false,
+      );
+      expect(ignored, isNull);
+      expect(provider.wakeWorkflowStage, WakeWordWorkflowStage.standby);
+
+      // Wake word alone transitions to listening
+      final wakeOnly = await provider.processWakeWordUtterance(
+        'Hey Aura',
+        requireWakeWord: true,
+        speakConfirmation: false,
+      );
+      expect(wakeOnly!.triggeredWakePhrase, 'Hey Aura');
+      expect(provider.wakeWorkflowStage, WakeWordWorkflowStage.listening);
+
+      // Custom wake phrase support
+      await provider.addCustomWakePhrase('Okay Sita');
+      expect(provider.voiceSettings.wakePhrases, contains('Okay Sita'));
+      final customOut = await provider.processWakeWordUtterance(
+        'Okay Sita, generate focus blocks.',
+        requireWakeWord: true,
+        speakConfirmation: false,
+      );
+      expect(customOut!.succeeded, isTrue);
+      expect(customOut.triggeredWakePhrase, 'Okay Sita');
+      expect(provider.events, isNotEmpty);
+      provider.dispose();
+    });
+  });
+
   group('Clean Workspace & Interactive Product Tour', () {
     test('new users start with a completely clean workspace (no sample data)', () async {
       final provider = AuraProvider();

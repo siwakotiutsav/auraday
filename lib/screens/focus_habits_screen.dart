@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../models/models.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/shared_widgets.dart';
@@ -47,7 +48,10 @@ class FocusHabitsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final provider = context.watch<AuraProvider>();
     final aura = context.aura;
+    final fs = provider.focusSettings;
     final focusedTask = provider.focusedTask;
+    final openTasks = provider.todos.where((t) => !t.isCompleted).toList();
+    final aiRec = provider.aiFocusRecommendation;
     final progress = provider.focusDurationSeconds == 0
         ? 0.0
         : 1.0 - (provider.focusRemainingSeconds / provider.focusDurationSeconds);
@@ -61,9 +65,55 @@ class FocusHabitsScreen extends StatelessWidget {
             'Focus & Habits',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
-          // Pomodoro Focus Timer Card
+          // Break Reminder Banner (triggers automatically when a focus block finishes)
+          if (provider.breakReminderPending) ...[
+            Card(
+              color: aura.googleBadge.withValues(alpha: 0.16),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.coffee_rounded, color: aura.googleBadge),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Break Reminder',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(provider.breakReminderMessage),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () {
+                            provider.dismissBreakReminder();
+                            provider.toggleFocusTimer();
+                          },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                          label: const Text('Start Break Timer'),
+                        ),
+                        TextButton(
+                          onPressed: provider.dismissBreakReminder,
+                          child: const Text('Dismiss'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // AI-Assisted Focus Mode Hero Card (Pomodoro + Deep Work Blocks)
           Container(
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
@@ -76,28 +126,94 @@ class FocusHabitsScreen extends StatelessWidget {
             ),
             child: Column(
               children: [
+                // Mode Switcher: Pomodoro vs Deep Work
                 Wrap(
                   spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
                   children: [
                     _PhaseChip(
-                      label: 'Focus 25m',
+                      label: 'Pomodoro (25m)',
+                      selected: fs.mode == FocusModeType.pomodoro,
+                      onTap: () => provider.setFocusMode(FocusModeType.pomodoro),
+                    ),
+                    _PhaseChip(
+                      label: 'Deep Work (50m)',
+                      selected: fs.mode == FocusModeType.deepWork &&
+                          fs.deepWorkMinutes == 50,
+                      onTap: () => provider.setFocusMode(
+                        FocusModeType.deepWork,
+                        deepWorkMinutes: 50,
+                      ),
+                    ),
+                    _PhaseChip(
+                      label: 'Deep Work (90m)',
+                      selected: fs.mode == FocusModeType.deepWork &&
+                          fs.deepWorkMinutes == 90,
+                      onTap: () => provider.setFocusMode(
+                        FocusModeType.deepWork,
+                        deepWorkMinutes: 90,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    _PhaseChip(
+                      label: 'Focus ${fs.focusMinutes}m',
                       selected: provider.focusPhase == FocusPhase.focus,
                       onTap: () => provider.setFocusPhase(FocusPhase.focus),
                     ),
                     _PhaseChip(
-                      label: 'Short Break 5m',
+                      label: 'Short Break ${fs.shortBreakMinutes}m',
                       selected: provider.focusPhase == FocusPhase.shortBreak,
                       onTap: () =>
                           provider.setFocusPhase(FocusPhase.shortBreak),
                     ),
                     _PhaseChip(
-                      label: 'Long Break 15m',
+                      label: 'Long Break ${fs.longBreakMinutes}m',
                       selected: provider.focusPhase == FocusPhase.longBreak,
                       onTap: () => provider.setFocusPhase(FocusPhase.longBreak),
                     ),
                   ],
                 ),
-                const SizedBox(height: 22),
+                if (provider.isSuppressingNotifications) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.notifications_off_rounded,
+                          color: Color(0xFFFBBF24),
+                          size: 15,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Focus Shield Active · ${provider.suppressedNotificationsDuringFocus.length} held',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
                 SizedBox(
                   width: 190,
                   height: 190,
@@ -128,9 +244,15 @@ class FocusHabitsScreen extends StatelessWidget {
                                 ),
                           ),
                           Text(
-                            provider.isFocusRunning ? 'In Focus Flow' : 'Ready',
+                            provider.isFocusRunning
+                                ? (fs.mode == FocusModeType.deepWork
+                                    ? 'Deep Work Flow'
+                                    : 'In Focus Flow')
+                                : fs.mode.label,
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.8),
+                              color: Colors.white.withValues(alpha: 0.85),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
@@ -168,17 +290,18 @@ class FocusHabitsScreen extends StatelessWidget {
                         IconButton(
                           icon: const Icon(Icons.check_circle_rounded,
                               color: Color(0xFF34D399), size: 20),
-                          tooltip: 'Mark task done',
-                          onPressed: () =>
-                              provider.toggleTodoCompleted(focusedTask.id),
+                          tooltip: 'Complete task in Focus Mode',
+                          onPressed: provider.completeFocusedTaskInSession,
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: 12),
                 ],
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
                   children: [
                     FilledButton.icon(
                       style: FilledButton.styleFrom(
@@ -193,7 +316,18 @@ class FocusHabitsScreen extends StatelessWidget {
                       ),
                       label: Text(provider.isFocusRunning ? 'Pause' : 'Start Focus'),
                     ),
-                    const SizedBox(width: 10),
+                    if (provider.isFocusRunning)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.5),
+                          ),
+                        ),
+                        onPressed: provider.completeCurrentFocusBlock,
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: const Text('Finish Block'),
+                      ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.white,
@@ -211,7 +345,131 @@ class FocusHabitsScreen extends StatelessWidget {
             ),
           ),
 
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+
+          // AI Focus Coach Recommendation Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.auto_awesome_rounded,
+                          size: 18, color: aura.primaryAccent),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'AI-Assisted Focus Recommendation',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${aiRec.mode.label} (${aiRec.minutes}m) · ${aiRec.taskTitle}',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    aiRec.reason,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    onPressed: () => provider.startAiRecommendedFocusSession(),
+                    icon: const Icon(Icons.bolt_rounded, size: 18),
+                    label: Text(
+                      'Launch ${aiRec.minutes}m ${aiRec.mode.label}',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Focus Mode Controls: Notification Suppression, Break Reminders & Task Tracker
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Focus Mode Protection & Tracking',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: fs.suppressNotifications,
+                    onChanged: (v) => provider.updateFocusSettings(
+                      fs.copyWith(suppressNotifications: v),
+                    ),
+                    title: const Text('Suppress Notifications During Focus'),
+                    subtitle: const Text(
+                      'Holds non-urgent reminders until your focus block finishes.',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: fs.enableBreakReminders,
+                    onChanged: (v) => provider.updateFocusSettings(
+                      fs.copyWith(enableBreakReminders: v),
+                    ),
+                    title: const Text('Break Reminders'),
+                    subtitle: const Text(
+                      'Prompts a stretch & hydration break when each block ends.',
+                    ),
+                  ),
+                  if (openTasks.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      isExpanded: true,
+                      initialValue: openTasks.any((t) => t.id == provider.focusedTaskId)
+                          ? provider.focusedTaskId
+                          : '',
+                      decoration: const InputDecoration(
+                        labelText: 'Track Task Completion in Focus Mode',
+                        isDense: true,
+                      ),
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
+                          child: Text(
+                            'No task linked (General Focus)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        ...openTasks.take(12).map(
+                              (t) => DropdownMenuItem(
+                                value: t.id,
+                                child: Text(
+                                  '${t.title} [${t.priority.label}]',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                      ],
+                      onChanged: (id) {
+                        if (id == null || id.isEmpty) {
+                          provider.bindTaskToFocus(null);
+                        } else {
+                          final match = openTasks.firstWhere((t) => t.id == id);
+                          provider.bindTaskToFocus(match);
+                        }
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 14),
 
           // Productivity Stats Row
           Row(
@@ -219,56 +477,75 @@ class FocusHabitsScreen extends StatelessWidget {
               Expanded(
                 child: Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
                     child: Column(
                       children: [
                         Icon(Icons.bolt_rounded, color: aura.primaryAccent),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           '${provider.completedFocusSessionsToday}',
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const Text('Focus Sessions'),
+                        const Text('Sessions', style: TextStyle(fontSize: 11)),
                       ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      children: [
+                        Icon(Icons.schedule_rounded, color: aura.secondaryAccent),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${provider.focusMinutesToday}m',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const Text('Focus Time', style: TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
                     child: Column(
                       children: [
                         Icon(Icons.check_circle_rounded,
                             color: aura.googleBadge),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
-                          '${(provider.todayCompletionRatio * 100).round()}%',
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          '${provider.focusTasksCompletedToday}',
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const Text('Today Complete'),
+                        const Text('Focus Done', style: TextStyle(fontSize: 11)),
                       ],
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: Card(
                   child: Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(12),
                     child: Column(
                       children: [
                         Icon(Icons.local_fire_department_rounded,
                             color: aura.warmHighlight),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 4),
                         Text(
                           '${provider.topHabitStreak}d',
-                          style: Theme.of(context).textTheme.headlineSmall,
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        const Text('Top Streak'),
+                        const Text('Streak', style: TextStyle(fontSize: 11)),
                       ],
                     ),
                   ),
