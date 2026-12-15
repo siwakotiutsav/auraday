@@ -217,10 +217,10 @@ jobs:
           name: koshira-ubuntu
           path: release-artifacts/Koshira-Ubuntu-x64.tar.gz
 
-  build_macos:
-    name: Build macOS (.app ZIP)
+  build_apple:
+    name: Build macOS (.app ZIP) & iOS (Unsigned IPA)
     needs: analyze_and_test
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -228,29 +228,15 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter build macos --release $DART_DEFINES
+      - name: Build macOS release
+        run: flutter build macos --release $DART_DEFINES
       - name: Package macOS ZIP
         run: |
           mkdir -p release-artifacts
           cd build/macos/Build/Products/Release
           zip -r "$GITHUB_WORKSPACE/release-artifacts/Koshira-macOS.zip" auraday.app
-      - uses: actions/upload-artifact@v4
-        with:
-          name: koshira-macos
-          path: release-artifacts/Koshira-macOS.zip
-
-  build_ios:
-    name: Build iOS (Unsigned IPA)
-    needs: analyze_and_test
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build ios --release --no-codesign $DART_DEFINES
+      - name: Build iOS release (unsigned)
+        run: flutter build ios --release --no-codesign $DART_DEFINES
       - name: Package unsigned IPA
         run: |
           mkdir -p Payload release-artifacts
@@ -258,13 +244,13 @@ jobs:
           zip -r release-artifacts/Koshira-iOS-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: koshira-ios
-          path: release-artifacts/Koshira-iOS-unsigned.ipa
+          name: koshira-apple
+          path: release-artifacts/*
 
   publish_github_release:
     name: Publish GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [ build_android, build_windows, build_windows_arm64, build_ubuntu, build_macos, build_ios ]
+    needs: [ build_android, build_windows, build_windows_arm64, build_ubuntu, build_apple ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
