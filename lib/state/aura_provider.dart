@@ -905,7 +905,7 @@ class AuraProvider extends ChangeNotifier {
 
   Future<bool> connectGoogleAccount() async {
     final result = await CalendarSyncService.signInGoogle(
-      clientId: _oauth.googleClientId,
+      clientId: AppConfig.platformGoogleClientId,
     );
     if (result == null) return false;
     _oauth = _oauth.copyWith(
@@ -2075,7 +2075,7 @@ class AuraProvider extends ChangeNotifier {
 
     try {
       final result = await GoogleCloudSyncService.signInWithGoogle(
-        clientId: _oauth.googleClientId,
+        clientId: AppConfig.platformGoogleClientId,
       );
 
       if (!result.isSuccess) {
@@ -2518,7 +2518,7 @@ class AuraProvider extends ChangeNotifier {
       if (_userProfile.isTokenExpired) {
         final refreshed = await GoogleCloudSyncService.refreshAccessToken(
           profile: _userProfile,
-          clientId: _oauth.googleClientId,
+          clientId: AppConfig.platformGoogleClientId,
         );
         if (refreshed != null) {
           _userProfile = refreshed;

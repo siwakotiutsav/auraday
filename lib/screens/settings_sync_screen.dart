@@ -21,14 +21,12 @@ class SettingsSyncScreen extends StatefulWidget {
 }
 
 class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
-  late TextEditingController _googleCtrl;
   late TextEditingController _outlookCtrl;
   bool _controllersInit = false;
 
   @override
   void dispose() {
     if (_controllersInit) {
-      _googleCtrl.dispose();
       _outlookCtrl.dispose();
     }
     super.dispose();
@@ -41,7 +39,6 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
     final oauth = provider.oauth;
 
     if (!_controllersInit) {
-      _googleCtrl = TextEditingController(text: oauth.googleClientId);
       _outlookCtrl = TextEditingController(text: oauth.outlookClientId);
       _controllersInit = true;
     }
@@ -227,7 +224,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Google Calendar & Tasks (Zero-Config 1-Click Sign-In)
+                  // Google Calendar, Tasks & Drive Sync (One-Click Sign-In)
                   Row(
                     children: [
                       Icon(Icons.event_available_rounded,
@@ -235,7 +232,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Google Calendar & Google Tasks',
+                          'Google Calendar, Tasks & Drive Sync',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
@@ -249,12 +246,14 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   const SizedBox(height: 6),
                   Text(
                     oauth.googleConnected
-                        ? 'Signed in as ${oauth.googleEmail} · Calendar, Tasks & Drive Sync active.'
-                        : 'One-click Google Sign-In is pre-configured for ${AppConfig.currentPlatformName}.',
+                        ? 'Signed in as ${oauth.googleEmail} · Google Calendar, Tasks & Drive backups stay privately in your Google account.'
+                        : 'Sign in with one click to sync your Google Calendar, Google Tasks, and private Google Drive backups. Your data remains strictly in your own Google account.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 10),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
                       FilledButton.icon(
                         onPressed: () =>
@@ -263,37 +262,15 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                         label: Text(
                           oauth.googleConnected
                               ? 'Reconnect Google'
-                              : 'Sign in with Google',
+                              : 'Sign In with Google',
                         ),
                       ),
-                      if (oauth.googleConnected) ...[
-                        const SizedBox(width: 8),
+                      if (oauth.googleConnected)
                         TextButton(
                           onPressed: () =>
                               provider.disconnectAccount(TaskSource.google),
                           child: const Text('Disconnect'),
                         ),
-                      ],
-                    ],
-                  ),
-                  ExpansionTile(
-                    tilePadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Advanced: Custom Google OAuth Override',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                    children: [
-                      TextField(
-                        controller: _googleCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Custom Google OAuth Client ID (Optional)',
-                          hintText: 'Leave blank to use built-in Koshira OAuth',
-                          isDense: true,
-                        ),
-                        onChanged: (v) =>
-                            provider.updateOAuthConfig(googleClientId: v),
-                      ),
-                      const SizedBox(height: 8),
                     ],
                   ),
 
@@ -365,7 +342,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'Tip: On Windows, macOS, and Ubuntu, Koshira uses OAuth 2.0 PKCE with an automatic local callback (http://127.0.0.1) so no client secret is required.',
+                    'Privacy guarantee: Koshira connects directly from your device to Google and Microsoft APIs with no intermediary Koshira server.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

@@ -89,8 +89,8 @@ class GoogleCloudSyncService {
       return GoogleAuthResult(
         status: GoogleAuthStatus.needsSetup,
         friendlyMessage:
-            'Google Sign-In needs a Google OAuth Client ID for ${AppConfig.currentPlatformName}. '
-            'Add one in Settings → Sync (or configure GOOGLE_CLIENT_ID in GitHub Secrets) to enable one-click Gmail Sign-In.',
+            'Google Sign-In is temporarily unavailable in this build on ${AppConfig.currentPlatformName}. '
+            'Please download the latest official Koshira release from GitHub to sign in with Google.',
       );
     }
 

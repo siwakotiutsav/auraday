@@ -1,6 +1,6 @@
-# AuraDay AI Provider Evaluation & Configuration
+# Koshira AI Provider Evaluation & Configuration
 
-AuraDay's AI Productivity Assistant uses a provider abstraction layer (`AiProviderClient` in `lib/services/ai_assistant_service.dart`) so you can switch AI models or run 100% locally without changing any app UI.
+Koshira's AI Productivity Assistant uses a provider abstraction layer (`AiProviderClient` in `lib/services/ai_assistant_service.dart`) so you can switch AI models or run 100% locally without changing any app UI.
 
 ## Provider Comparison (2026)
 
@@ -12,4 +12,4 @@ AuraDay's AI Productivity Assistant uses a provider abstraction layer (`AiProvid
 | **Ollama** | `llama3.2`, `qwen2.5:7b`, `gemma3` | 100% Free Forever | **100% Local / Offline** | Best for maximum privacy on Windows, macOS, and Ubuntu Linux |
 
 ## Offline Smart Planner Fallback
-Even before you enter any API key or launch Ollama, all 7+ AI actions (*Plan my week*, *Break project into tasks*, *Generate study schedule*, *Summarize tomorrow's agenda*, *Suggest priorities*, *Suggest habit improvements*, *Create task list*, and *AI Recurrence Suggestion*) work out-of-the-box using AuraDay's built-in smart local planner.
+Even before you enter any API key or launch Ollama, all 7+ AI actions (*Plan my week*, *Break project into tasks*, *Generate study schedule*, *Summarize tomorrow's agenda*, *Suggest priorities*, *Suggest habit improvements*, *Create task list*, and *AI Recurrence Suggestion*) work out-of-the-box using Koshira's built-in smart local planner.

@@ -318,7 +318,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
             label: Text(
               provider.userProfile.isSignedIn
                   ? 'Connected: ${provider.userProfile.email}'
-                  : 'Continue with Google (Gmail)',
+                  : 'Sign In with Google',
             ),
           ),
         ),

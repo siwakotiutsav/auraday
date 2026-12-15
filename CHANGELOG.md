@@ -1,6 +1,12 @@
 # Changelog
 
-All notable changes to **Koshira** *(formerly AuraDay)* are documented here.
+All notable changes to **Koshira** are documented here.
+
+## [2.8.0] - 2026-12-15
+### Changed (Full Koshira Rebrand & Seamless Google Auth)
+- **Complete Koshira Rebrand & Repository Rename:** Migrated repository to `siwakotiutsav/koshira`, renamed all release installers and packages to `Koshira-*` (`Koshira-Setup-Windows-arm64.exe`, `Koshira-Setup-Windows-x64.exe`, `Koshira-Windows-*.msix`, `Koshira-Android.apk`, `Koshira-Ubuntu-x64.tar.gz`, `Koshira-macOS.zip`, `Koshira-iOS-unsigned.ipa`), updated in-app branding, update dialogs, documentation, and removed legacy icon assets while keeping full migration compatibility for existing user data and app identifiers.
+- **Removed Manual Google Client ID UI:** Completely removed all manual Google OAuth Client ID text fields and technical setup prompts from Settings, Calendar Wizard, and Sign-In dialogs. Users click **"Sign In with Google"** and authenticate immediately using the embedded production OAuth configuration.
+- **Privacy-First Google Integration:** Kept existing Google OAuth credentials intact without regeneration; Google Calendar, Google Tasks, and Google Drive backups remain strictly inside the user's own Google account with zero developer-controlled servers or data collection.
 
 ## [2.7.0] - 2026-12-15
 ### Changed & Removed (Privacy-First Native Focus)

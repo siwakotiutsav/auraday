@@ -1,4 +1,4 @@
-name: AuraDay Multi-Platform Build & Release
+name: Koshira Multi-Platform Build & Release
 
 on:
   push:
@@ -73,10 +73,10 @@ jobs:
       - name: Prepare Android release APK
         run: |
           mkdir -p release-artifacts
-          cp build/app/outputs/flutter-apk/app-release.apk release-artifacts/AuraDay-Android.apk
+          cp build/app/outputs/flutter-apk/app-release.apk release-artifacts/Koshira-Android.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: auraday-android
+          name: koshira-android
           path: release-artifacts/*
 
   build_windows:
@@ -118,18 +118,18 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path release-artifacts | Out-Null
-          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath release-artifacts/AuraDay-Windows-x64.zip
-          & .\windows\installer\build-msix.ps1 -Arch x64 -ReleaseDir build/windows/x64/runner/Release -OutputMsix release-artifacts/AuraDay-Windows-x64.msix
+          Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath release-artifacts/Koshira-Windows-x64.zip
+          & .\windows\installer\build-msix.ps1 -Arch x64 -ReleaseDir build/windows/x64/runner/Release -OutputMsix release-artifacts/Koshira-Windows-x64.msix
           $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
           if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
           if (-not $iscc) {
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /DArch=x64 /DAppVersion=2.7.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
+          & $iscc /DArch=x64 /DAppVersion=2.8.0 "/DSourceDir=$PWD\build\windows\x64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: auraday-windows
+          name: koshira-windows
           path: release-artifacts/*
 
   build_windows_arm64:
@@ -178,18 +178,18 @@ jobs:
           if (-not (Test-Path build/windows/arm64/runner/Release)) {
             throw "Expected native ARM64 output at build/windows/arm64/runner/Release"
           }
-          Compress-Archive -Path build/windows/arm64/runner/Release/* -DestinationPath release-artifacts/AuraDay-Windows-arm64.zip
-          & .\windows\installer\build-msix.ps1 -Arch arm64 -ReleaseDir build/windows/arm64/runner/Release -OutputMsix release-artifacts/AuraDay-Windows-arm64.msix
+          Compress-Archive -Path build/windows/arm64/runner/Release/* -DestinationPath release-artifacts/Koshira-Windows-arm64.zip
+          & .\windows\installer\build-msix.ps1 -Arch arm64 -ReleaseDir build/windows/arm64/runner/Release -OutputMsix release-artifacts/Koshira-Windows-arm64.msix
           $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
           if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
           if (-not $iscc) {
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          & $iscc /DArch=arm64 /DAppVersion=2.7.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
+          & $iscc /DArch=arm64 /DAppVersion=2.8.0 "/DSourceDir=$PWD\build\windows\arm64\runner\Release" "/DOutputDir=$PWD\release-artifacts" windows\installer\auraday-setup.iss
       - uses: actions/upload-artifact@v4
         with:
-          name: auraday-windows-arm64
+          name: koshira-windows-arm64
           path: release-artifacts/*
 
   build_ubuntu:
@@ -211,11 +211,11 @@ jobs:
       - name: Package Ubuntu tar.gz
         run: |
           mkdir -p release-artifacts
-          tar -czf release-artifacts/AuraDay-Ubuntu-x64.tar.gz -C build/linux/x64/release/bundle .
+          tar -czf release-artifacts/Koshira-Ubuntu-x64.tar.gz -C build/linux/x64/release/bundle .
       - uses: actions/upload-artifact@v4
         with:
-          name: auraday-ubuntu
-          path: release-artifacts/AuraDay-Ubuntu-x64.tar.gz
+          name: koshira-ubuntu
+          path: release-artifacts/Koshira-Ubuntu-x64.tar.gz
 
   build_macos:
     name: Build macOS (.app ZIP)
@@ -233,11 +233,11 @@ jobs:
         run: |
           mkdir -p release-artifacts
           cd build/macos/Build/Products/Release
-          zip -r "$GITHUB_WORKSPACE/release-artifacts/AuraDay-macOS.zip" auraday.app
+          zip -r "$GITHUB_WORKSPACE/release-artifacts/Koshira-macOS.zip" auraday.app
       - uses: actions/upload-artifact@v4
         with:
-          name: auraday-macos
-          path: release-artifacts/AuraDay-macOS.zip
+          name: koshira-macos
+          path: release-artifacts/Koshira-macOS.zip
 
   build_ios:
     name: Build iOS (Unsigned IPA)
@@ -255,11 +255,11 @@ jobs:
         run: |
           mkdir -p Payload release-artifacts
           cp -r build/ios/iphoneos/Runner.app Payload/
-          zip -r release-artifacts/AuraDay-iOS-unsigned.ipa Payload
+          zip -r release-artifacts/Koshira-iOS-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: auraday-ios
-          path: release-artifacts/AuraDay-iOS-unsigned.ipa
+          name: koshira-ios
+          path: release-artifacts/Koshira-iOS-unsigned.ipa
 
   publish_github_release:
     name: Publish GitHub Release

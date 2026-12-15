@@ -18,6 +18,6 @@ Future<void> dispatchOsNotification({
       ]);
     }
   } catch (_) {
-    // Gracefully fall back to AuraDay's in-app Notification Center banner.
+    // Gracefully fall back to Koshira's in-app Notification Center banner.
   }
 }

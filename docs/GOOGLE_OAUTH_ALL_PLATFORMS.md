@@ -1,19 +1,23 @@
-# Google OAuth & Sign-In Configuration Guide (All Platforms)
+# Google OAuth & Sign-In Configuration Guide (Maintainer Reference)
 
-AuraDay uses **OAuth 2.0 with PKCE** to authenticate users with their Gmail account, sync **Google Calendar** and **Google Tasks**, and privately sync cross-device data via Google Drive's hidden `appDataFolder`.
+Koshira uses **OAuth 2.0 with PKCE** to authenticate users with their Google account, sync **Google Calendar** and **Google Tasks**, and privately sync cross-device backups inside each user's own Google Drive hidden `appDataFolder`.
+
+> **End Users:** You never need to configure or enter an OAuth Client ID. Official Koshira releases embed production OAuth configuration so clicking **"Sign In with Google"** works immediately out of the box.
+
+> **Compatibility Note:** Existing Google Cloud OAuth credentials, Android package ID (`com.auraday.auraday`), iOS Bundle ID (`com.auraday.auraday`), and custom redirect scheme (`com.auraday.app`) are preserved intentionally so existing users and Google authentication continue working seamlessly without regenerating credentials.
 
 ---
 
-## 1. Enable Required APIs in Google Cloud Console
-1. Open [Google Cloud Console](https://console.cloud.google.com/) and create/select your **AuraDay** project.
-2. Go to **APIs & Services → Library** and enable:
+## 1. Enabled APIs & Scopes in Google Cloud Console
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and select your existing Koshira OAuth project (do not recreate if already configured).
+2. Ensure these APIs are enabled under **APIs & Services → Library**:
    - **Google Calendar API**
    - **Google Tasks API**
-   - **Google Drive API** *(for hidden `appDataFolder` multi-device sync)*
-3. Configure **APIs & Services → OAuth consent screen**:
+   - **Google Drive API** *(for private user-owned `appDataFolder` multi-device backup)*
+3. Under **APIs & Services → OAuth consent screen**:
    - User Type: **External**
-   - App Name: `AuraDay`
-   - Privacy Policy URL: `https://github.com/siwakotiutsav/auraday/blob/main/PRIVACY.md`
+   - App Name: `Koshira`
+   - Privacy Policy URL: `https://github.com/siwakotiutsav/koshira/blob/main/PRIVACY.md`
    - Required Scopes:
      - `openid`
      - `email`
@@ -24,20 +28,19 @@ AuraDay uses **OAuth 2.0 with PKCE** to authenticate users with their Gmail acco
 
 ---
 
-## 2. Create OAuth Credentials per Platform
+## 2. Platform OAuth Credentials
 
 | Platform | Google Cloud Credential Type | Required Redirect URI / Identifier | Environment Variable (`--dart-define`) |
 | :--- | :--- | :--- | :--- |
 | **Windows / macOS / Linux** | **Desktop app** | `http://127.0.0.1` *(automatic loopback port)* | `GOOGLE_CLIENT_ID_DESKTOP` (or `GOOGLE_CLIENT_ID`) + `GOOGLE_CLIENT_SECRET` |
-| **Android** | **Android** | Package `com.auraday.auraday` + SHA-1 fingerprint + scheme `com.auraday.app:/oauthredirect` | `GOOGLE_CLIENT_ID_ANDROID` |
-| **iOS** | **iOS** | Bundle ID `com.auraday.auraday` + URL Scheme `com.auraday.app` | `GOOGLE_CLIENT_ID_IOS` |
-| **Web** | **Web application** | `https://siwakotiutsav.github.io/auraday/auth/callback` & `http://localhost` | `GOOGLE_CLIENT_ID_WEB` |
+| **Android** | **Android** | Package `com.auraday.auraday` + SHA-1 fingerprint + reversed client ID scheme | `GOOGLE_CLIENT_ID_ANDROID` |
+| **iOS** | **iOS** | Bundle ID `com.auraday.auraday` + reversed client ID URL scheme | `GOOGLE_CLIENT_ID_IOS` |
 
-> **Tip:** If you set `GOOGLE_CLIENT_ID` (Desktop app type), AuraDay automatically uses it as the default fallback across desktop platforms if a platform-specific variable is omitted.
+> **Tip:** Production builds embed the configured Desktop, Android, and iOS client IDs automatically via `lib/config/app_config.dart` and GitHub Actions Secrets so end users never see OAuth configuration prompts.
 
 ---
 
-## 3. Configure Environment Variables (Local Builds & GitHub Actions)
+## 3. Environment Variables (Local Maintainer Builds & GitHub Actions)
 
 ### Local Build Example
 ```bash
@@ -50,20 +53,20 @@ flutter run \
 ```
 
 ### GitHub Actions Secrets
-In your GitHub repository (**Settings → Secrets and variables → Actions**), add:
+In your GitHub repository (**Settings → Secrets and variables → Actions**), keep:
 - `GOOGLE_CLIENT_ID` *(fallback & desktop)*
 - `GOOGLE_CLIENT_SECRET` *(desktop OAuth exchange)*
-- `GOOGLE_CLIENT_ID_ANDROID` *(optional Android-specific)*
-- `GOOGLE_CLIENT_ID_IOS` *(optional iOS-specific)*
-- `GOOGLE_CLIENT_ID_DESKTOP` *(optional Desktop-specific)*
+- `GOOGLE_CLIENT_ID_ANDROID` *(Android client)*
+- `GOOGLE_CLIENT_ID_IOS` *(iOS client)*
+- `GOOGLE_CLIENT_ID_DESKTOP` *(Desktop client)*
 - `OUTLOOK_CLIENT_ID` *(optional Microsoft Entra App ID)*
 
 ---
 
-## 4. Verifying Calendar & Tasks Access
-Immediately after signing in, AuraDay calls `GoogleCloudSyncService.verifyGoogleAccess()` to confirm live connectivity to:
+## 4. Verifying Calendar, Tasks & Drive Access
+Immediately after signing in, Koshira calls `GoogleCloudSyncService.verifyGoogleAccess()` to confirm live connectivity to:
 1. **Google Calendar API** (`calendarList`)
 2. **Google Tasks API** (`users/@me/lists`)
 3. **Google Drive AppData** (`spaces=appDataFolder`)
 
-You can re-run this verification anytime from **Calendar → Calendar Wizard → Validate Sync**.
+All data stays strictly inside the user's own Google account. You can re-run verification anytime from **Calendar → Calendar Wizard → Validate Sync**.

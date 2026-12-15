@@ -175,6 +175,15 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '2.8.0',
+      date: '2026-12-15',
+      highlights: [
+        'Completed full rebrand to Koshira (repository renamed to siwakotiutsav/koshira and all release packages named Koshira-*).',
+        'Removed manual Google OAuth Client ID entry from the user interface — one-click Sign In with Google works immediately with embedded production credentials.',
+        'Reinforced privacy-first client-only Google integration: Google Calendar, Google Tasks, and Drive backups stay strictly inside your own Google account.',
+      ],
+    ),
+    ChangelogEntry(
       version: '2.7.0',
       date: '2026-12-15',
       highlights: [
@@ -187,7 +196,7 @@ class UpdateService {
       version: '2.6.0',
       date: '2026-12-15',
       highlights: [
-        'Rebranded to Koshira — Daily Todo & AI Companion (Plan. Focus. Achieve.) across all platforms, onboarding, About page, splash, and Web PWA.',
+        'Launched Koshira — Daily Todo & AI Companion (Plan. Focus. Achieve.) across all platforms, onboarding, About page, and native launchers.',
         'New Koshira app icon featuring a modern purple-gradient stylized "K" with integrated checkmark (Light & Dark variants + App Store assets).',
         'Preserved all existing Google OAuth credentials, Android package ID, iOS Bundle ID, and user data seamlessly.',
       ],

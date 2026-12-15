@@ -193,7 +193,7 @@ class _AccountProfileSheet extends StatelessWidget {
                 ],
                 const SizedBox(height: 6),
                 Text(
-                  'Syncs: Tasks, Subtasks, Custom Lists, Smart Alarms, Habit Streaks, Voice Briefing & Purple Theme via private Google Drive.',
+                  'Syncs Google Calendar, Google Tasks, and private Google Drive backups (Tasks, Subtasks, Lists, Alarms, Habits & Theme). All data remains strictly in your own Google account.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -247,7 +247,7 @@ class _AccountProfileSheet extends StatelessWidget {
                         await handleGoogleSignInWithFriendlyPrompt(context);
                       },
                 icon: const Icon(Icons.g_mobiledata_rounded, size: 26),
-                label: const Text('Continue with Google (Gmail)'),
+                label: const Text('Sign In with Google'),
               ),
             ),
           ],

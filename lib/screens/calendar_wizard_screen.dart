@@ -68,7 +68,7 @@ END:VCALENDAR''';
                   subtitle: Text(
                     provider.oauth.googleConnected
                         ? 'Connected (${provider.oauth.googleEmail})'
-                        : 'Tap Connect for OAuth 2.0 PKCE sign-in',
+                        : 'One-click Google Sign-In · Data stays in your Google account',
                   ),
                   trailing: FilledButton.tonal(
                     onPressed: () => handleGoogleSignInWithFriendlyPrompt(context),
@@ -85,7 +85,7 @@ END:VCALENDAR''';
                   subtitle: Text(
                     provider.oauth.outlookConnected
                         ? 'Connected (${provider.oauth.outlookEmail})'
-                        : 'Configure Azure Client ID in Sync tab or use Demo Mode',
+                        : 'Optional · Connect your Microsoft Outlook account in Sync Settings',
                   ),
                   trailing: FilledButton.tonal(
                     onPressed: () async {
@@ -96,7 +96,7 @@ END:VCALENDAR''';
                             content: Text(
                               ok
                                   ? 'Outlook Calendar connected!'
-                                  : 'Add your Outlook Client ID in Sync Settings or keep Demo Mode active.',
+                                  : 'Open Sync Settings to link Microsoft Outlook or import an .ics file below.',
                             ),
                           ),
                         );
@@ -255,17 +255,17 @@ END:VCALENDAR''';
                       ListTile(
                         dense: true,
                         leading: Icon(Icons.help_outline_rounded),
-                        title: Text('Google OAuth "redirect_uri_mismatch"'),
+                        title: Text('Browser sign-in did not return to Koshira'),
                         subtitle: Text(
-                          'Use a "Desktop app" OAuth Client ID for Windows/macOS/Linux (loopback 127.0.0.1 is enabled automatically).',
+                          'Complete authentication in your default browser and make sure Koshira is allowed through local firewall prompts, then tap Connect again.',
                         ),
                       ),
                       ListTile(
                         dense: true,
                         leading: Icon(Icons.help_outline_rounded),
-                        title: Text('Google Calendar or Tasks shows 403'),
+                        title: Text('Google Calendar or Tasks not showing yet'),
                         subtitle: Text(
-                          'Enable both "Google Calendar API" and "Google Tasks API" in Google Cloud Console → Library.',
+                          'Ensure Calendar and Tasks access were approved during Google Sign-In, then tap Validate Sync Now above.',
                         ),
                       ),
                       ListTile(

@@ -1,4 +1,4 @@
-; AuraDay Traditional Windows Setup Installer (x64 & ARM64)
+; Koshira Traditional Windows Setup Installer (x64 & ARM64)
 ; Build with: ISCC.exe /DArch=x64 /DSourceDir="..." /DOutputDir="..." windows\installer\auraday-setup.iss
 
 #ifndef Arch
@@ -20,14 +20,14 @@ AppName=Koshira
 AppVersion={#AppVersion}
 AppVerName=Koshira {#AppVersion}
 AppPublisher=Utsav Siwakoti
-AppPublisherURL=https://github.com/siwakotiutsav/auraday
-AppSupportURL=https://github.com/siwakotiutsav/auraday/issues
-AppUpdatesURL=https://github.com/siwakotiutsav/auraday/releases
+AppPublisherURL=https://github.com/siwakotiutsav/koshira
+AppSupportURL=https://github.com/siwakotiutsav/koshira/issues
+AppUpdatesURL=https://github.com/siwakotiutsav/koshira/releases
 DefaultDirName={autopf}\Koshira
 DefaultGroupName=Koshira
 LicenseFile=..\..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=AuraDay-Setup-Windows-{#Arch}
+OutputBaseFilename=Koshira-Setup-Windows-{#Arch}
 SetupIconFile=..\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\auraday.exe
 UninstallDisplayName=Koshira ({#Arch})

@@ -484,7 +484,7 @@ class AiAssistantService {
             endpointHost: 'openrouter.ai',
             endpointPath: '/api/v1/chat/completions',
             extraHeaders: {
-              'HTTP-Referer': 'https://github.com/siwakotiutsav/auraday',
+              'HTTP-Referer': 'https://github.com/siwakotiutsav/koshira',
               'X-Title': 'Koshira',
             },
           ),

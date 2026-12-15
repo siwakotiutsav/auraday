@@ -143,7 +143,7 @@ class VoiceCommandOutcome {
   });
 }
 
-/// Natural-language Intent Recognizer for AuraDay spoken assistant commands.
+/// Natural-language Intent Recognizer for Koshira spoken assistant commands.
 class VoiceCommandParser {
   static ParsedVoiceCommand parse(
     String raw, {

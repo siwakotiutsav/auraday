@@ -671,33 +671,33 @@ END:VCALENDAR''';
       // Platform asset selection
       final mockAssets = [
         {
-          'name': 'AuraDay-Setup-Windows-arm64.exe',
+          'name': 'Koshira-Setup-Windows-arm64.exe',
           'browser_download_url': 'https://example.com/win-arm64.exe',
         },
         {
-          'name': 'AuraDay-Setup-Windows-x64.exe',
+          'name': 'Koshira-Setup-Windows-x64.exe',
           'browser_download_url': 'https://example.com/win-x64.exe',
         },
         {
-          'name': 'AuraDay-Ubuntu-x64.tar.gz',
+          'name': 'Koshira-Ubuntu-x64.tar.gz',
           'browser_download_url': 'https://example.com/linux.tar.gz',
         },
         {
-          'name': 'AuraDay-Android.apk',
+          'name': 'Koshira-Android.apk',
           'browser_download_url': 'https://example.com/app.apk',
         },
       ];
       expect(
         UpdateService.pickPlatformAsset(mockAssets, platformHint: 'windows-arm64').name,
-        'AuraDay-Setup-Windows-arm64.exe',
+        'Koshira-Setup-Windows-arm64.exe',
       );
       expect(
         UpdateService.pickPlatformAsset(mockAssets, platformHint: 'linux-x64').name,
-        'AuraDay-Ubuntu-x64.tar.gz',
+        'Koshira-Ubuntu-x64.tar.gz',
       );
       expect(
         UpdateService.pickPlatformAsset(mockAssets, platformHint: 'android').name,
-        'AuraDay-Android.apk',
+        'Koshira-Android.apk',
       );
 
       // Provider Skip Version & Remind Me Later behavior
@@ -705,8 +705,8 @@ END:VCALENDAR''';
       await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
       provider.setDetectedUpdateForTest(
         const AppUpdateInfo(
-          latestVersion: '2.6.0',
-          releaseUrl: 'https://github.com/siwakotiutsav/auraday/releases/tag/v2.6.0',
+          latestVersion: '2.9.0',
+          releaseUrl: 'https://github.com/siwakotiutsav/koshira/releases/tag/v2.9.0',
           releaseNotes: 'Test release notes',
           hasUpdate: true,
         ),
@@ -716,8 +716,8 @@ END:VCALENDAR''';
       await provider.remindUpdateLater();
       expect(provider.shouldShowUpdatePrompt, isFalse);
 
-      await provider.skipUpdateVersion('2.6.0');
-      expect(provider.updatePrefs.skippedVersion, '2.6.0');
+      await provider.skipUpdateVersion('2.9.0');
+      expect(provider.updatePrefs.skippedVersion, '2.9.0');
       expect(provider.shouldShowUpdatePrompt, isFalse);
 
       await provider.setUpdateFrequency(UpdateCheckFrequency.monthly);
@@ -763,7 +763,7 @@ END:VCALENDAR''';
     });
   });
 
-  group('AuraDay End-to-End Widget Tests', () {
+  group('Koshira End-to-End Widget Tests', () {
     testWidgets('walks through 7-slide Interactive Product Tour and 8-step Setup Wizard', (
       WidgetTester tester,
     ) async {
@@ -935,6 +935,10 @@ END:VCALENDAR''';
       await tester.tap(find.text('Sync').last);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Sync & Purple Theme Studio'), findsOneWidget);
+      // Verify manual Google OAuth Client ID entry is removed & zero AuraDay branding appears
+      expect(find.textContaining('Google OAuth Client ID'), findsNothing);
+      expect(find.textContaining('Custom Google OAuth Override'), findsNothing);
+      expect(find.textContaining('AuraDay'), findsNothing);
       final settingsScrollable = find
           .descendant(
             of: find.byType(SettingsSyncScreen),

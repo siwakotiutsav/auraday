@@ -8,7 +8,7 @@ import '../models/models.dart';
 import 'platform_audio_player.dart';
 import 'platform_tts_fallback.dart';
 
-/// Unified Assistant Voice Engine used across ALL AuraDay features:
+/// Unified Assistant Voice Engine used across ALL Koshira features:
 /// Morning Briefings, AI Responses, Calendar Announcements, Meeting Reminders,
 /// Task Reminders, Habit Reminders, Weather Summaries, and Notification Readouts.
 ///
