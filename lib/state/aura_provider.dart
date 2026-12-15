@@ -1176,6 +1176,15 @@ class AuraProvider extends ChangeNotifier {
   Future<int> clearVoiceCache() => clearVoiceAudioCache();
   Future<int> voiceCacheFileCount() => getVoiceAudioCacheCount();
 
+  List<DetectedSystemVoice> get detectedNativeVoices =>
+      voiceService.detectedNativeVoices;
+
+  Future<List<DetectedSystemVoice>> refreshDetectedNativeVoices() async {
+    final list = await voiceService.discoverNativeVoices();
+    notifyListeners();
+    return list;
+  }
+
   // --- Habits Pause / Resume & Calendar Edit / Delete ---
 
   Future<void> setHabitPaused(String habitId, bool paused) async {

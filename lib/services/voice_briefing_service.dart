@@ -12,56 +12,270 @@ import 'platform_tts_fallback.dart';
 /// Morning Briefings, AI Responses, Calendar Announcements, Meeting Reminders,
 /// Task Reminders, Habit Reminders, Weather Summaries, and Notification Readouts.
 ///
-/// Synthesis tier order:
-/// 1. Kokoro TTS (Primary — local neural OpenAI-compatible speech endpoint)
-/// 2. Piper TTS (Secondary — local offline ONNX CLI)
-/// 3. Device Neural Voice (Built-In — auto-selects best matching OS voice for
-///    Sita, Rabina, Utsav, or Ram)
+/// Native-First Synthesis Priority (Zero Extra Downloads Required):
+///   Primary: Operating System's Highest-Quality Native Voice
+///     - Android: Google Speech Services / Gemini-integrated voices
+///     - iOS & macOS: Apple Siri voices (Enhanced / Premium)
+///     - Windows: Windows Neural Voices / Windows Speech Platform
+///     - Linux: System TTS (speech-dispatcher / espeak-ng)
+///   Optional Fallback (ONLY if no suitable native system voice exists):
+///     1. Kokoro TTS
+///     2. Piper TTS
 class VoiceBriefingService {
   final FlutterTts _tts = FlutterTts();
   bool _initialized = false;
   VoidCallback? onSpeakingStateChanged;
   bool _isSpeaking = false;
-  String _lastEngineUsed = 'Device Neural Voice';
+  String _lastEngineUsed = nativePlatformPriorityLabel();
   String _lastSpokenText = '';
-  List<Map<String, String>> _availableOsVoices = [];
+  List<DetectedSystemVoice> _detectedVoices = [];
 
   bool get isSpeaking => _isSpeaking;
   String get lastEngineUsed => _lastEngineUsed;
   String get lastSpokenText => _lastSpokenText;
+  List<DetectedSystemVoice> get detectedNativeVoices =>
+      List.unmodifiable(_detectedVoices);
 
-  Future<void> _ensureInit() async {
-    if (_initialized || isLinuxDesktop) return;
+  static String nativePlatformPriorityLabel([TargetPlatform? platform]) {
+    if (kIsWeb && platform == null) return 'Browser Native Speech';
+    final p = platform ?? defaultTargetPlatform;
+    return switch (p) {
+      TargetPlatform.android => 'Android Google Speech / Gemini Voices',
+      TargetPlatform.iOS => 'iOS Siri Voices',
+      TargetPlatform.macOS => 'macOS Siri Voices',
+      TargetPlatform.windows => 'Windows Neural / Speech Platform',
+      TargetPlatform.linux => 'Linux System TTS',
+      TargetPlatform.fuchsia => 'System Native TTS',
+    };
+  }
+
+  /// Ranks an OS-reported voice name according to platform-specific premium
+  /// voice priorities (Google/Gemini on Android, Siri on iOS/macOS,
+  /// Windows Neural/Speech Platform on Windows, System TTS on Linux).
+  static DetectedSystemVoice classifyNativeVoice({
+    required String name,
+    required String locale,
+    TargetPlatform? platform,
+  }) {
+    final p = platform ?? defaultTargetPlatform;
+    final lower = name.toLowerCase();
+
+    switch (p) {
+      case TargetPlatform.android:
+        if (lower.contains('gemini') ||
+            lower.contains('studio') ||
+            lower.contains('wavenet') ||
+            lower.contains('neural') ||
+            lower.contains('network')) {
+          return DetectedSystemVoice(
+            name: name,
+            locale: locale,
+            qualityScore: 98,
+            isPremium: true,
+            tierLabel: 'Google / Gemini Neural',
+          );
+        }
+        if (lower.contains('google') || lower.contains('en-us-x-')) {
+          return DetectedSystemVoice(
+            name: name,
+            locale: locale,
+            qualityScore: 86,
+            isPremium: true,
+            tierLabel: 'Google Speech Services',
+          );
+        }
+        return DetectedSystemVoice(
+          name: name,
+          locale: locale,
+          qualityScore: 60,
+          isPremium: false,
+          tierLabel: 'Android System Voice',
+        );
+
+      case TargetPlatform.iOS:
+      case TargetPlatform.macOS:
+        if (lower.contains('siri') ||
+            lower.contains('premium') ||
+            lower.contains('enhanced')) {
+          return DetectedSystemVoice(
+            name: name,
+            locale: locale,
+            qualityScore: 98,
+            isPremium: true,
+            tierLabel: 'Apple Siri Premium',
+          );
+        }
+        if (lower.contains('ava') ||
+            lower.contains('zoe') ||
+            lower.contains('samantha') ||
+            lower.contains('daniel') ||
+            lower.contains('alex') ||
+            lower.contains('aaron') ||
+            lower.contains('nicky')) {
+          return DetectedSystemVoice(
+            name: name,
+            locale: locale,
+            qualityScore: 88,
+            isPremium: true,
+            tierLabel: 'Apple Siri / Enhanced',
+          );
+        }
+        return DetectedSystemVoice(
+          name: name,
+          locale: locale,
+          qualityScore: 64,
+          isPremium: false,
+          tierLabel: 'Apple System Voice',
+        );
+
+      case TargetPlatform.windows:
+        if (lower.contains('natural') ||
+            lower.contains('neural') ||
+            lower.contains('online') ||
+            lower.contains('aria') ||
+            lower.contains('jenny') ||
+            lower.contains('guy') ||
+            lower.contains('davis') ||
+            lower.contains('sonia') ||
+            lower.contains('andrew') ||
+            lower.contains('emma')) {
+          return DetectedSystemVoice(
+            name: name,
+            locale: locale,
+            qualityScore: 98,
+            isPremium: true,
+            tierLabel: 'Windows Neural Voice',
+          );
+        }
+        if (lower.contains('microsoft') ||
+            lower.contains('zira') ||
+            lower.contains('david') ||
+            lower.contains('mark')) {
+          return DetectedSystemVoice(
+            name: name,
+            locale: locale,
+            qualityScore: 78,
+            isPremium: true,
+            tierLabel: 'Windows Speech Platform',
+          );
+        }
+        return DetectedSystemVoice(
+          name: name,
+          locale: locale,
+          qualityScore: 60,
+          isPremium: false,
+          tierLabel: 'Windows System Voice',
+        );
+
+      case TargetPlatform.linux:
+        return DetectedSystemVoice(
+          name: name,
+          locale: locale,
+          qualityScore: 80,
+          isPremium: false,
+          tierLabel: 'Linux System TTS',
+        );
+
+      case TargetPlatform.fuchsia:
+        return DetectedSystemVoice(
+          name: name,
+          locale: locale,
+          qualityScore: 65,
+          isPremium: false,
+          tierLabel: 'System Voice',
+        );
+    }
+  }
+
+  /// Selects the highest-quality native voice matching [profile] from a list of
+  /// detected OS voices.
+  static DetectedSystemVoice? pickBestNativeVoice({
+    required List<DetectedSystemVoice> voices,
+    required AuraVoiceProfile profile,
+    String explicitVoiceName = '',
+  }) {
+    if (voices.isEmpty) return null;
+    if (explicitVoiceName.trim().isNotEmpty) {
+      for (final v in voices) {
+        if (v.name == explicitVoiceName.trim()) return v;
+      }
+    }
+
+    final sorted = List<DetectedSystemVoice>.from(voices)
+      ..sort((a, b) => b.qualityScore.compareTo(a.qualityScore));
+
+    // Prefer highest-quality voice matching one of the profile's hints
+    for (final hint in profile.osVoiceHints) {
+      for (final v in sorted) {
+        if (v.name.toLowerCase().contains(hint)) {
+          return v;
+        }
+      }
+    }
+    return sorted.first;
+  }
+
+  Future<List<DetectedSystemVoice>> discoverNativeVoices() async {
+    await _ensureInit(forceRefreshVoices: true);
+    return detectedNativeVoices;
+  }
+
+  Future<void> _ensureInit({bool forceRefreshVoices = false}) async {
+    if (isLinuxDesktop) {
+      if (_detectedVoices.isEmpty) {
+        _detectedVoices = const [
+          DetectedSystemVoice(
+            name: 'System Speech Dispatcher (spd-say)',
+            locale: 'en-US',
+            qualityScore: 82,
+            isPremium: true,
+            tierLabel: 'Linux System TTS',
+          ),
+        ];
+      }
+      _initialized = true;
+      return;
+    }
+
+    if (_initialized && !forceRefreshVoices) return;
     try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        try {
+          await _tts.setEngine('com.google.android.tts');
+        } catch (_) {}
+      }
       await _tts.setLanguage('en-US');
-      _tts.setStartHandler(() {
-        _isSpeaking = true;
-        onSpeakingStateChanged?.call();
-      });
-      _tts.setCompletionHandler(() {
-        _isSpeaking = false;
-        onSpeakingStateChanged?.call();
-      });
-      _tts.setCancelHandler(() {
-        _isSpeaking = false;
-        onSpeakingStateChanged?.call();
-      });
-      _tts.setErrorHandler((_) {
-        _isSpeaking = false;
-        onSpeakingStateChanged?.call();
-      });
+      if (!_initialized) {
+        _tts.setStartHandler(() {
+          _isSpeaking = true;
+          onSpeakingStateChanged?.call();
+        });
+        _tts.setCompletionHandler(() {
+          _isSpeaking = false;
+          onSpeakingStateChanged?.call();
+        });
+        _tts.setCancelHandler(() {
+          _isSpeaking = false;
+          onSpeakingStateChanged?.call();
+        });
+        _tts.setErrorHandler((_) {
+          _isSpeaking = false;
+          onSpeakingStateChanged?.call();
+        });
+      }
+
       final rawVoices = await _tts.getVoices;
       if (rawVoices is List) {
-        _availableOsVoices = rawVoices
-            .whereType<Map>()
-            .map(
-              (m) => {
-                'name': (m['name'] ?? '').toString(),
-                'locale': (m['locale'] ?? '').toString(),
-              },
-            )
-            .where((v) => v['locale']!.toLowerCase().startsWith('en'))
-            .toList();
+        final discovered = <DetectedSystemVoice>[];
+        for (final entry in rawVoices) {
+          if (entry is! Map) continue;
+          final name = (entry['name'] ?? '').toString();
+          final locale = (entry['locale'] ?? '').toString();
+          if (name.isEmpty || !locale.toLowerCase().startsWith('en')) continue;
+          discovered.add(classifyNativeVoice(name: name, locale: locale));
+        }
+        discovered.sort((a, b) => b.qualityScore.compareTo(a.qualityScore));
+        _detectedVoices = discovered;
       }
     } catch (_) {
       // Gracefully continue in headless/test environments.
@@ -69,8 +283,6 @@ class VoiceBriefingService {
     _initialized = true;
   }
 
-  /// Strips Markdown syntax so AI assistant responses and briefings sound clean
-  /// and natural when read aloud.
   static String sanitizeForSpeech(String raw) {
     return raw
         .replaceAll(RegExp(r'```[\s\S]*?```'), ' code block omitted ')
@@ -163,6 +375,9 @@ class VoiceBriefingService {
   }
 
   /// Unified speech entry point used across the entire app.
+  /// Prioritizes the OS's highest-quality native voice first (zero downloads),
+  /// respecting system voice & accessibility settings, and falls back to
+  /// Kokoro TTS -> Piper TTS only if native platform voices are unavailable.
   Future<void> speakUnified({
     required String text,
     required VoiceSystemSettings settings,
@@ -177,62 +392,113 @@ class VoiceBriefingService {
     _isSpeaking = true;
     onSpeakingStateChanged?.call();
 
-    // 1. Primary: Kokoro TTS (local/offline OpenAI-compatible endpoint)
-    if (settings.preferredEngine == VoiceEnginePreference.kokoro) {
-      final ok = await _tryKokoroTts(
-        text: cleaned,
-        profile: profile,
-        settings: settings,
-      );
-      if (ok) {
-        _lastEngineUsed = 'Kokoro Neural TTS (${profile.name})';
+    // If user explicitly chose an optional fallback engine, try it first
+    if (settings.preferredEngine == VoiceEnginePreference.kokoroFallback) {
+      if (await _tryKokoroTts(text: cleaned, profile: profile, settings: settings)) {
+        _lastEngineUsed = 'Kokoro Fallback TTS (${profile.name})';
+        _isSpeaking = false;
+        onSpeakingStateChanged?.call();
+        return;
+      }
+    } else if (settings.preferredEngine == VoiceEnginePreference.piperFallback) {
+      if (await _tryPiperTts(text: cleaned, profile: profile, settings: settings)) {
+        _lastEngineUsed = 'Piper Fallback TTS (${profile.name})';
         _isSpeaking = false;
         onSpeakingStateChanged?.call();
         return;
       }
     }
 
-    // 2. Secondary: Piper TTS (local offline ONNX CLI)
-    if (settings.preferredEngine == VoiceEnginePreference.kokoro ||
-        settings.preferredEngine == VoiceEnginePreference.piper) {
-      final ok = await _tryPiperTts(
-        text: cleaned,
-        profile: profile,
-        settings: settings,
-      );
-      if (ok) {
-        _lastEngineUsed = 'Piper Offline TTS (${profile.name})';
+    // PRIMARY (Default): Highest-Quality Native Operating System Voice
+    final nativeOk = await _tryNativeSystemVoice(
+      text: cleaned,
+      profile: profile,
+      settings: settings,
+    );
+    if (nativeOk) return;
+
+    // OPTIONAL FALLBACK (only when no suitable native system voice exists):
+    // 1. Kokoro TTS -> 2. Piper TTS
+    if (settings.enableFallbackEngines) {
+      if (await _tryKokoroTts(text: cleaned, profile: profile, settings: settings)) {
+        _lastEngineUsed = 'Kokoro Fallback TTS (${profile.name})';
+        _isSpeaking = false;
+        onSpeakingStateChanged?.call();
+        return;
+      }
+      if (await _tryPiperTts(text: cleaned, profile: profile, settings: settings)) {
+        _lastEngineUsed = 'Piper Fallback TTS (${profile.name})';
         _isSpeaking = false;
         onSpeakingStateChanged?.call();
         return;
       }
     }
 
-    // 3. Built-In Device Neural Voice Fallback (Windows/macOS/Android/iOS/Linux/Web)
-    _lastEngineUsed = 'Device Neural Voice (${profile.name})';
+    _isSpeaking = false;
+    onSpeakingStateChanged?.call();
+  }
+
+  Future<bool> _tryNativeSystemVoice({
+    required String text,
+    required AuraVoiceProfile profile,
+    required VoiceSystemSettings settings,
+  }) async {
     if (isLinuxDesktop) {
-      await speakWithLinuxFallback(cleaned);
-      _isSpeaking = false;
-      onSpeakingStateChanged?.call();
-      return;
+      final ok = await speakWithLinuxFallback(text);
+      if (ok) {
+        _lastEngineUsed = 'Linux System TTS (${profile.name})';
+        _isSpeaking = false;
+        onSpeakingStateChanged?.call();
+      }
+      return ok;
     }
 
     await _ensureInit();
     try {
-      await _selectBestOsVoiceForProfile(profile);
-      final normalizedRate =
-          ((settings.speed * 0.48) + profile.defaultRateOffset).clamp(0.25, 0.85);
-      await _tts.setSpeechRate(normalizedRate);
+      // Respect the user's configured OS voice unless they chose a specific voice
+      // or a distinct profile voice was detected as a premium OS voice.
+      final chosen = pickBestNativeVoice(
+        voices: _detectedVoices,
+        profile: profile,
+        explicitVoiceName: settings.preferredOsVoiceName,
+      );
+
+      if (chosen != null &&
+          (!settings.useUserSystemVoice ||
+              settings.preferredOsVoiceName.isNotEmpty ||
+              chosen.isPremium)) {
+        await _tts.setVoice({'name': chosen.name, 'locale': chosen.locale});
+        _lastEngineUsed = '${chosen.tierLabel} (${chosen.name})';
+      } else {
+        _lastEngineUsed =
+            '${nativePlatformPriorityLabel()} (System Default · ${profile.name})';
+      }
+
+      // Respect OS accessibility speech settings when enabled
+      if (!settings.respectAccessibilitySettings ||
+          (settings.speed - 1.0).abs() > 0.02) {
+        final rate = ((settings.speed * 0.48) +
+                (settings.respectAccessibilitySettings
+                    ? 0.0
+                    : profile.defaultRateOffset))
+            .clamp(0.25, 0.85);
+        await _tts.setSpeechRate(rate);
+      }
+
       await _tts.setVolume(settings.volume.clamp(0.0, 1.0));
-      await _tts.setPitch(profile.defaultPitch.clamp(0.75, 1.35));
-      await _tts.speak(cleaned);
+      await _tts.setPitch(
+        settings.respectAccessibilitySettings
+            ? 1.0
+            : profile.defaultPitch.clamp(0.8, 1.25),
+      );
+
+      final result = await _tts.speak(text);
+      return result == 1 || result == null;
     } catch (_) {
-      _isSpeaking = false;
-      onSpeakingStateChanged?.call();
+      return false;
     }
   }
 
-  /// Backwards-compatible helper for Morning Briefing.
   Future<void> speak({
     required String script,
     required MorningBriefingConfig config,
@@ -323,21 +589,6 @@ class VoiceBriefingService {
     );
     if (!ok) return false;
     return playAudioFile(targetPath, volume: settings.volume);
-  }
-
-  Future<void> _selectBestOsVoiceForProfile(AuraVoiceProfile profile) async {
-    if (_availableOsVoices.isEmpty) return;
-    for (final hint in profile.osVoiceHints) {
-      for (final voice in _availableOsVoices) {
-        if (voice['name']!.toLowerCase().contains(hint)) {
-          await _tts.setVoice({
-            'name': voice['name']!,
-            'locale': voice['locale']!,
-          });
-          return;
-        }
-      }
-    }
   }
 
   Future<void> stop() async {

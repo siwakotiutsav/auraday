@@ -2,6 +2,12 @@
 
 All notable changes to **AuraDay** are documented here.
 
+## [2.2.0] - 2026-12-14
+### Changed
+- **Native-First OS Voice System Redesign:** Switched default voice synthesis to the operating system's highest-quality native voice with **zero extra downloads required**—automatically detecting & prioritizing **Google Speech Services / Gemini voices** on Android, **Apple Siri voices** on iOS & macOS, **Windows Neural Voices / Speech Platform** on Windows, and **System TTS** on Linux.
+- **Accessibility & User System Voice Respect:** Added default-on **Prefer User's System Voice** and **Respect OS Accessibility Voice Settings** controls plus an installed native voice selector in Voice Studio.
+- **Optional Fallback Only:** Moved **Kokoro TTS → Piper TTS** to an optional fallback tier used only when native platform voices are unavailable.
+
 ## [2.1.1] - 2026-12-14
 ### Added & Fixed
 - **Zero-Config Google Sign-In Across All Platforms:** Bundled official Desktop, Android, and iOS Google OAuth Client IDs in `AppConfig` and GitHub Actions secrets; regular users simply tap **"Sign in with Google"** with zero manual OAuth configuration.

@@ -1,19 +1,22 @@
-enum VoiceEnginePreference { kokoro, piper, systemNeural }
+enum VoiceEnginePreference { systemNative, kokoroFallback, piperFallback }
 
 extension VoiceEnginePreferenceX on VoiceEnginePreference {
   String get label => switch (this) {
-        VoiceEnginePreference.kokoro => 'Kokoro TTS (Primary · Neural Offline)',
-        VoiceEnginePreference.piper => 'Piper TTS (Secondary · Fast Offline)',
-        VoiceEnginePreference.systemNeural => 'Device Neural Voice (Built-In)',
+        VoiceEnginePreference.systemNative =>
+          'Native OS Voice (Default · Zero Download)',
+        VoiceEnginePreference.kokoroFallback =>
+          'Kokoro TTS (Optional Offline Fallback)',
+        VoiceEnginePreference.piperFallback =>
+          'Piper TTS (Optional Offline Fallback)',
       };
 
   String get subtitle => switch (this) {
-        VoiceEnginePreference.kokoro =>
-          'Ultra-natural 82M neural TTS via local Kokoro endpoint (auto-falls back to Piper / OS voice).',
-        VoiceEnginePreference.piper =>
-          'Lightweight offline ONNX neural TTS via local Piper CLI or server (auto-falls back to OS voice).',
-        VoiceEnginePreference.systemNeural =>
-          'Uses your device\'s best installed neural voice immediately with zero extra setup.',
+        VoiceEnginePreference.systemNative =>
+          'Uses your OS\'s highest-quality native voice (Google/Gemini on Android, Siri on iOS/macOS, Neural Voices on Windows, System TTS on Linux). Falls back to Kokoro/Piper only if unavailable.',
+        VoiceEnginePreference.kokoroFallback =>
+          'Optional local Kokoro neural endpoint. Only needed if your device has no suitable system voice.',
+        VoiceEnginePreference.piperFallback =>
+          'Optional local Piper ONNX engine. Only needed if your device has no suitable system voice.',
       };
 }
 
@@ -28,15 +31,31 @@ extension ExecutionPrivacyModeX on ExecutionPrivacyMode {
 
   String get description => switch (this) {
         ExecutionPrivacyMode.localOnly =>
-          'Prefers local TTS (Kokoro / Piper / OS), local speech recognition, and local Ollama / offline smart planner. Blocks outbound cloud AI requests.',
+          'Uses native on-device TTS, local speech recognition, and local Ollama / offline smart planner. Blocks outbound cloud AI requests.',
         ExecutionPrivacyMode.hybrid =>
-          'Runs voice synthesis & caching locally on your device, while using Cloud AI (Gemini / OpenAI / OpenRouter) when helpful for richer planning.',
+          'Uses your device\'s native voice locally, while using Cloud AI (Gemini / OpenAI / OpenRouter) when helpful for richer planning.',
         ExecutionPrivacyMode.cloudEnhanced =>
-          'Enables full cloud AI reasoning with highest-quality responses and optional cloud-hosted voice endpoints where available.',
+          'Enables full cloud AI reasoning with highest-quality responses alongside your device\'s best native voice.',
       };
 }
 
 enum VoiceGender { female, male }
+
+class DetectedSystemVoice {
+  final String name;
+  final String locale;
+  final int qualityScore;
+  final bool isPremium;
+  final String tierLabel; // e.g. 'Siri Enhanced', 'Windows Neural', 'Google Speech'
+
+  const DetectedSystemVoice({
+    required this.name,
+    required this.locale,
+    required this.qualityScore,
+    required this.isPremium,
+    required this.tierLabel,
+  });
+}
 
 class AuraVoiceProfile {
   final String id;
@@ -74,9 +93,20 @@ class AuraVoiceProfile {
     gender: VoiceGender.female,
     kokoroVoiceId: 'af_heart',
     piperModelName: 'en_US-amy-medium',
-    defaultPitch: 1.05,
+    defaultPitch: 1.04,
     defaultRateOffset: -0.02,
-    osVoiceHints: ['aria', 'jenny', 'samantha', 'ava', 'zira', 'female'],
+    osVoiceHints: [
+      'aria',
+      'jenny',
+      'siri',
+      'samantha',
+      'ava',
+      'zoe',
+      'en-us-x-sfg',
+      'en-us-x-tpf',
+      'zira',
+      'female',
+    ],
     previewSample:
         'Good morning! I am Sita, your warm AuraDay assistant. Today looks clear and focused—let us make it a wonderful day.',
   );
@@ -90,9 +120,18 @@ class AuraVoiceProfile {
     gender: VoiceGender.female,
     kokoroVoiceId: 'af_bella',
     piperModelName: 'en_US-lessac-medium',
-    defaultPitch: 0.98,
-    defaultRateOffset: 0.03,
-    osVoiceHints: ['sonia', 'sara', 'victoria', 'allison', 'karen', 'female'],
+    defaultPitch: 0.99,
+    defaultRateOffset: 0.02,
+    osVoiceHints: [
+      'sonia',
+      'sara',
+      'allison',
+      'victoria',
+      'karen',
+      'en-us-x-iob',
+      'siri',
+      'female',
+    ],
     previewSample:
         'Hello, I am Rabina. Your schedule is organized, your top priorities are ready, and I will keep your day running on time.',
   );
@@ -106,9 +145,18 @@ class AuraVoiceProfile {
     gender: VoiceGender.male,
     kokoroVoiceId: 'am_michael',
     piperModelName: 'en_US-ryan-medium',
-    defaultPitch: 0.88,
+    defaultPitch: 0.90,
     defaultRateOffset: 0.0,
-    osVoiceHints: ['guy', 'davis', 'daniel', 'alex', 'david', 'male'],
+    osVoiceHints: [
+      'guy',
+      'davis',
+      'daniel',
+      'alex',
+      'aaron',
+      'en-us-x-iom',
+      'david',
+      'male',
+    ],
     previewSample:
         'Hi, I am Utsav. I have reviewed your Outlook and Google calendars and lined up your key focus blocks for today.',
   );
@@ -122,9 +170,17 @@ class AuraVoiceProfile {
     gender: VoiceGender.male,
     kokoroVoiceId: 'am_adam',
     piperModelName: 'en_US-joe-medium',
-    defaultPitch: 0.94,
-    defaultRateOffset: 0.04,
-    osVoiceHints: ['andrew', 'christopher', 'tom', 'mark', 'male'],
+    defaultPitch: 0.95,
+    defaultRateOffset: 0.03,
+    osVoiceHints: [
+      'andrew',
+      'christopher',
+      'tom',
+      'nicky',
+      'en-us-x-iol',
+      'mark',
+      'male',
+    ],
     previewSample:
         'Hey there! I am Ram, your friendly AuraDay assistant. Your habit streak is going strong—ready to knock out today\'s goals?',
   );
@@ -147,6 +203,10 @@ class AuraVoiceProfile {
 class VoiceSystemSettings {
   final String selectedProfileId;
   final VoiceEnginePreference preferredEngine;
+  final bool useUserSystemVoice; // Prefer user's already-configured OS voice
+  final bool respectAccessibilitySettings; // Respect OS speech rate/accessibility
+  final String preferredOsVoiceName; // Optional explicit native OS voice pick
+  final bool enableFallbackEngines; // Optional Kokoro -> Piper if native fails
   final double speed; // 0.5 .. 1.75 (1.0 = natural normal)
   final double volume; // 0.0 .. 1.0
   final bool enableCaching;
@@ -160,7 +220,11 @@ class VoiceSystemSettings {
 
   const VoiceSystemSettings({
     this.selectedProfileId = 'sita',
-    this.preferredEngine = VoiceEnginePreference.kokoro,
+    this.preferredEngine = VoiceEnginePreference.systemNative,
+    this.useUserSystemVoice = true,
+    this.respectAccessibilitySettings = true,
+    this.preferredOsVoiceName = '',
+    this.enableFallbackEngines = true,
     this.speed = 1.0,
     this.volume = 0.95,
     this.enableCaching = true,
@@ -179,6 +243,10 @@ class VoiceSystemSettings {
   VoiceSystemSettings copyWith({
     String? selectedProfileId,
     VoiceEnginePreference? preferredEngine,
+    bool? useUserSystemVoice,
+    bool? respectAccessibilitySettings,
+    String? preferredOsVoiceName,
+    bool? enableFallbackEngines,
     double? speed,
     double? volume,
     bool? enableCaching,
@@ -193,6 +261,12 @@ class VoiceSystemSettings {
       VoiceSystemSettings(
         selectedProfileId: selectedProfileId ?? this.selectedProfileId,
         preferredEngine: preferredEngine ?? this.preferredEngine,
+        useUserSystemVoice: useUserSystemVoice ?? this.useUserSystemVoice,
+        respectAccessibilitySettings:
+            respectAccessibilitySettings ?? this.respectAccessibilitySettings,
+        preferredOsVoiceName: preferredOsVoiceName ?? this.preferredOsVoiceName,
+        enableFallbackEngines:
+            enableFallbackEngines ?? this.enableFallbackEngines,
         speed: speed ?? this.speed,
         volume: volume ?? this.volume,
         enableCaching: enableCaching ?? this.enableCaching,
@@ -208,6 +282,10 @@ class VoiceSystemSettings {
   Map<String, dynamic> toJson() => {
         'selectedProfileId': selectedProfileId,
         'preferredEngine': preferredEngine.name,
+        'useUserSystemVoice': useUserSystemVoice,
+        'respectAccessibilitySettings': respectAccessibilitySettings,
+        'preferredOsVoiceName': preferredOsVoiceName,
+        'enableFallbackEngines': enableFallbackEngines,
         'speed': speed,
         'volume': volume,
         'enableCaching': enableCaching,
@@ -225,8 +303,13 @@ class VoiceSystemSettings {
         selectedProfileId: json['selectedProfileId'] as String? ?? 'sita',
         preferredEngine: VoiceEnginePreference.values.firstWhere(
           (e) => e.name == json['preferredEngine'],
-          orElse: () => VoiceEnginePreference.kokoro,
+          orElse: () => VoiceEnginePreference.systemNative,
         ),
+        useUserSystemVoice: json['useUserSystemVoice'] as bool? ?? true,
+        respectAccessibilitySettings:
+            json['respectAccessibilitySettings'] as bool? ?? true,
+        preferredOsVoiceName: json['preferredOsVoiceName'] as String? ?? '',
+        enableFallbackEngines: json['enableFallbackEngines'] as bool? ?? true,
         speed: (json['speed'] as num?)?.toDouble() ?? 1.0,
         volume: (json['volume'] as num?)?.toDouble() ?? 0.95,
         enableCaching: json['enableCaching'] as bool? ?? true,

@@ -11,6 +11,7 @@ import 'package:auraday/services/voice_command_engine.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
 import 'package:auraday/theme/aura_theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -255,12 +256,56 @@ END:VCALENDAR''';
   });
 
   group('Natural Voice Profiles, Voice Commands & Privacy Modes', () {
-    test('defines Sita (default), Rabina, Utsav, and Ram profiles & cache keys', () {
+    test('defines Sita (default), Rabina, Utsav, and Ram profiles & native-first defaults', () {
+      const defaults = VoiceSystemSettings();
       expect(AuraVoiceProfile.builtInProfiles.length, 4);
-      expect(const VoiceSystemSettings().activeProfile.id, 'sita');
+      expect(defaults.activeProfile.id, 'sita');
+      expect(defaults.preferredEngine, VoiceEnginePreference.systemNative);
+      expect(defaults.useUserSystemVoice, isTrue);
+      expect(defaults.respectAccessibilitySettings, isTrue);
       expect(AuraVoiceProfile.byId('rabina').name, 'Rabina');
       expect(AuraVoiceProfile.byId('utsav').name, 'Utsav');
       expect(AuraVoiceProfile.byId('ram').name, 'Ram');
+
+      // Platform-specific premium voice ranking tests
+      final androidGemini = VoiceBriefingService.classifyNativeVoice(
+        name: 'en-us-x-gemini-neural',
+        locale: 'en-US',
+        platform: TargetPlatform.android,
+      );
+      final androidBasic = VoiceBriefingService.classifyNativeVoice(
+        name: 'basic-tts-voice',
+        locale: 'en-US',
+        platform: TargetPlatform.android,
+      );
+      expect(androidGemini.qualityScore, greaterThan(androidBasic.qualityScore));
+      expect(androidGemini.isPremium, isTrue);
+
+      final iosSiri = VoiceBriefingService.classifyNativeVoice(
+        name: 'com.apple.voice.enhanced.en-US.Siri',
+        locale: 'en-US',
+        platform: TargetPlatform.iOS,
+      );
+      expect(iosSiri.tierLabel, contains('Siri'));
+      expect(iosSiri.isPremium, isTrue);
+
+      final winNeural = VoiceBriefingService.classifyNativeVoice(
+        name: 'Microsoft Aria Online (Natural)',
+        locale: 'en-US',
+        platform: TargetPlatform.windows,
+      );
+      final winLegacy = VoiceBriefingService.classifyNativeVoice(
+        name: 'Microsoft Zira Desktop',
+        locale: 'en-US',
+        platform: TargetPlatform.windows,
+      );
+      expect(winNeural.qualityScore, greaterThan(winLegacy.qualityScore));
+
+      final picked = VoiceBriefingService.pickBestNativeVoice(
+        voices: [winLegacy, winNeural],
+        profile: AuraVoiceProfile.sita,
+      );
+      expect(picked?.name, 'Microsoft Aria Online (Natural)');
 
       final k1 = VoiceBriefingService.computeCacheKey(
         engine: 'kokoro',
@@ -482,13 +527,16 @@ END:VCALENDAR''';
       expect(find.text('AuraDay AI Assistant'), findsOneWidget);
       expect(find.text('Voice: Sita'), findsOneWidget);
 
-      // Open Voice & Privacy Studio and switch profile to Rabina
+      // Open Voice & Privacy Studio and verify native-first voice UI & profiles
       await tester.tap(find.text('Voice: Sita'));
       await tester.pumpAndSettle();
       expect(find.text('AuraDay Voice & Privacy Studio'), findsOneWidget);
+      expect(find.text('Native Operating System Voice'), findsOneWidget);
+      await tester.dragFrom(const Offset(400, 450), const Offset(0, -450));
+      await tester.pumpAndSettle();
       expect(find.text('Sita'), findsOneWidget);
       expect(find.text('Rabina'), findsOneWidget);
-      await tester.dragFrom(const Offset(400, 450), const Offset(0, -320));
+      await tester.dragFrom(const Offset(400, 450), const Offset(0, -360));
       await tester.pumpAndSettle();
       expect(find.text('Utsav'), findsOneWidget);
       expect(find.text('Ram'), findsOneWidget);
