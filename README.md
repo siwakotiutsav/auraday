@@ -6,15 +6,14 @@
 
 **Daily Todo & AI Companion** · *Plan. Focus. Achieve.* · *Your AI Productivity Companion.*
 
-**Koshira** *(formerly AuraDay)* is a modern, purple-themed cross-platform Daily Todo, Unified Calendar, Focus Mode, AI Productivity Orchestrator, Live Weather, and Natural Voice Assistant built with Flutter for **Web (PWA), Android, iOS, Windows, macOS, and Ubuntu Linux**.
+**Koshira** *(formerly AuraDay)* is a privacy-first, local-first purple-themed cross-platform Daily Todo, Unified Calendar, Focus Mode, AI Productivity Orchestrator, Live Weather, and Natural Voice Assistant built with Flutter for **Windows, Android, iOS, Linux, and macOS**.
 
-## Download & Launch Koshira (Latest Release)
+## Download Koshira (Latest GitHub Release)
 
-Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/latest), launch directly in your browser, or download for your platform:
+Visit the [GitHub Releases Page](https://github.com/siwakotiutsav/auraday/releases/latest) or download directly for your platform:
 
 | Platform | Direct Download | How to Install |
 | :--- | :--- | :--- |
-| **Web App (PWA)** | [Open Koshira Web App](https://siwakotiutsav.github.io/auraday/) | Runs directly in Desktop, Tablet & Mobile browsers — installable as a PWA, auto-deployed from `main` ([docs/WEB_DEPLOYMENT_AND_PAGES.md](docs/WEB_DEPLOYMENT_AND_PAGES.md)) |
 | **Windows ARM64 (Installer)** | [Download AuraDay-Setup-Windows-arm64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-arm64.exe) | Traditional Windows installer (`Program Files`, Start Menu, optional Desktop shortcut & Uninstaller) for Snapdragon/ARM64 PCs |
 | **Windows x64 (Installer)** | [Download AuraDay-Setup-Windows-x64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-x64.exe) | Traditional Windows installer for Intel / AMD PCs |
 | **Windows MSIX (Store-Ready)** | [x64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.msix) · [ARM64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.msix) | Microsoft Store / MSIX package format |
@@ -25,8 +24,8 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 | **iOS** | [Download AuraDay-iOS-unsigned.ipa](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |
 
 ## Highlights
-- **Flutter Web PWA + Automatic GitHub Pages Deployment:** Run AuraDay right in your browser at [siwakotiutsav.github.io/auraday](https://siwakotiutsav.github.io/auraday/) with responsive Desktop, Tablet, and Mobile layouts, PWA installability, and automatic publishing on every push to `main`.
-- **Cross-Platform Application Update Manager (`Settings → Updates`):** Semantic version comparison against GitHub Releases & Web deployments, configurable frequency (*Every launch / Daily / Weekly / Monthly / Manual only*), Release Notes, Changelog, *Skip Version*, *Remind Me Later*, Windows/Linux package download & install prompts, and Web refresh alerts.
+- **Privacy-First Local-First Architecture:** Zero developer-controlled cloud databases, zero central servers, zero telemetry, and no hosted public web instances. Your calendars and tasks stay strictly in your own Google/Microsoft accounts, and backups stay in your chosen storage provider (local JSON export/import or your own Google Drive `appDataFolder`). See [PRIVACY.md](PRIVACY.md).
+- **GitHub Releases-Only Application Update Manager (`Settings → Updates`):** Checks only public GitHub Releases version metadata and assets—no telemetry, no user account, and no central server—with configurable frequency (*Check on startup / Daily / Weekly / Monthly / Manual only*), Release Notes, Changelog, *Skip Version*, *Remind Me Later*, and platform installer downloads.
 - **AI Productivity Orchestrator:** Action-first AI focused strictly on schedule planning, time blocking, focus sessions, task management, habit tracking, deadline management, and calendar optimization (*"Plan my week"*, *"What's most important today?"*, *"Move low priority tasks"*, *"Generate focus blocks"*, *"Prepare for my deadline"*) with one-tap execution.
 - **AI-Assisted Focus Mode:** Switch between **Pomodoro Mode (25m)** and **Deep Work Blocks (50m / 90m)** with **Notification Suppression**, automatic **Break Reminders**, **AI Focus recommendations**, and live **Task Completion Tracking**.
 - **Wake Word Support (`Hey Aura`, `Aura`, Custom Phrases):** Hands-free **Wake Word → Listen → Execute → Confirm** voice pipeline (e.g., *"Hey Aura, remind me to submit my paper Friday."* → *"Done. Reminder created for Friday."*), customizable with your own wake phrases in Voice Studio.

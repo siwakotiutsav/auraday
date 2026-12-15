@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
 import 'platform_updater.dart';
@@ -14,7 +13,7 @@ enum UpdateCheckFrequency {
 
 extension UpdateCheckFrequencyX on UpdateCheckFrequency {
   String get label => switch (this) {
-        UpdateCheckFrequency.everyLaunch => 'On every app launch',
+        UpdateCheckFrequency.everyLaunch => 'Check on startup',
         UpdateCheckFrequency.daily => 'Daily',
         UpdateCheckFrequency.weekly => 'Weekly',
         UpdateCheckFrequency.monthly => 'Monthly',
@@ -41,20 +40,10 @@ extension UpdateChannelX on UpdateChannel {
 
 enum UpdateSourceType {
   githubReleases,
-  webDeployment,
-  microsoftStore,
-  googlePlay,
-  appleAppStore,
 }
 
 extension UpdateSourceTypeX on UpdateSourceType {
-  String get label => switch (this) {
-        UpdateSourceType.githubReleases => 'GitHub Releases',
-        UpdateSourceType.webDeployment => 'GitHub Pages Web Deployment',
-        UpdateSourceType.microsoftStore => 'Microsoft Store (Future)',
-        UpdateSourceType.googlePlay => 'Google Play Store (Future)',
-        UpdateSourceType.appleAppStore => 'Apple App Store (Future)',
-      };
+  String get label => 'GitHub Releases';
 }
 
 class UpdatePreferences {
@@ -154,7 +143,6 @@ class AppUpdateInfo {
   final DateTime? publishedAt;
   final UpdateChannel channel;
   final UpdateSourceType source;
-  final bool isWebDeploymentUpdate;
 
   const AppUpdateInfo({
     required this.latestVersion,
@@ -166,7 +154,6 @@ class AppUpdateInfo {
     this.publishedAt,
     this.channel = UpdateChannel.stable,
     this.source = UpdateSourceType.githubReleases,
-    this.isWebDeploymentUpdate = false,
   });
 }
 
@@ -182,12 +169,20 @@ class ChangelogEntry {
   });
 }
 
-/// Cross-platform Application Update Manager supporting GitHub Releases
-/// (Windows x64/ARM64 installer download, Linux package workflow, Android APK
-/// link, macOS/iOS packages), Web deployment detection (`version.json`), and
-/// future Store channel adapters.
+/// Privacy-first Application Update Manager using GitHub Releases only.
+/// Checks strictly for public version metadata and release assets—no telemetry,
+/// no user account required, and no central application server.
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
+    ChangelogEntry(
+      version: '2.7.0',
+      date: '2026-12-15',
+      highlights: [
+        'Disabled public web hosting & GitHub Pages deployment to focus strictly on native Windows, Android, iOS, Linux, and macOS apps.',
+        'Reinforced Privacy-First Local-First architecture with zero developer servers, zero telemetry, and local JSON backup export/import for any user-chosen storage provider.',
+        'Refined Application Updates to query GitHub Releases only (Check on startup / Daily / Weekly / Monthly / Manual only).',
+      ],
+    ),
     ChangelogEntry(
       version: '2.6.0',
       date: '2026-12-15',
@@ -338,17 +333,12 @@ class UpdateService {
     return (url: '', name: '');
   }
 
+  /// Queries public GitHub Releases metadata only (version info & release assets).
+  /// Sends no telemetry, requires no user account, and uses no central server.
   static Future<AppUpdateInfo?> checkForUpdate({
     String currentVersion = AppConfig.appVersion,
     UpdateChannel channel = UpdateChannel.stable,
   }) async {
-    // On Web, check the live deployed version.json first to detect new GitHub
-    // Pages deployments immediately.
-    if (kIsWeb) {
-      final webInfo = await _checkWebDeployment(currentVersion: currentVersion);
-      if (webInfo != null) return webInfo;
-    }
-
     try {
       final path = channel == UpdateChannel.beta
           ? '/repos/${AppConfig.githubRepo}/releases'
@@ -398,37 +388,6 @@ class UpdateService {
     }
   }
 
-  static Future<AppUpdateInfo?> _checkWebDeployment({
-    required String currentVersion,
-  }) async {
-    try {
-      final cacheBuster = DateTime.now().millisecondsSinceEpoch;
-      final uri = Uri.base.resolve('version.json?ts=$cacheBuster');
-      final resp = await http.get(uri).timeout(const Duration(seconds: 6));
-      if (resp.statusCode != 200) return null;
-      final data = jsonDecode(resp.body) as Map<String, dynamic>;
-      final deployedVersion = (data['version'] as String? ?? '')
-          .replaceFirst(RegExp(r'^[vV]'), '');
-      if (deployedVersion.isEmpty) return null;
-      final hasNew = isNewerVersion(deployedVersion, currentVersion);
-      return AppUpdateInfo(
-        latestVersion: deployedVersion,
-        releaseUrl: 'https://github.com/${AppConfig.githubRepo}/releases/latest',
-        releaseNotes: hasNew
-            ? 'A newer Koshira Web version (v$deployedVersion) has been deployed to GitHub Pages. Refresh to load the latest build.'
-            : 'You are running the latest deployed Koshira Web build (v$deployedVersion).',
-        hasUpdate: hasNew,
-        publishedAt: data['deployedAt'] != null
-            ? DateTime.tryParse(data['deployedAt'] as String)
-            : null,
-        source: UpdateSourceType.webDeployment,
-        isWebDeploymentUpdate: true,
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
   static Future<String?> downloadPlatformPackage({
     required AppUpdateInfo info,
     void Function(double progress)? onProgress,
@@ -445,6 +404,4 @@ class UpdateService {
 
   static Future<bool> launchInstaller(String filePath) =>
       launchDownloadedInstaller(filePath);
-
-  static Future<void> reloadWebApp() => triggerWebAppReload();
 }

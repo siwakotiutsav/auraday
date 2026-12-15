@@ -2,6 +2,12 @@
 
 All notable changes to **Koshira** *(formerly AuraDay)* are documented here.
 
+## [2.7.0] - 2026-12-15
+### Changed & Removed (Privacy-First Native Focus)
+- **Removed Public Web Deployment:** Disabled GitHub Pages and removed `.github/workflows/deploy-web-pages.yml` and web publishing pipelines. Koshira focuses strictly on native **Windows, Android, iOS, Linux, and macOS** builds with zero hosted web instances.
+- **Privacy-First Local-First Architecture:** Added an in-app **Privacy-First Local Architecture** section in Settings with **Export Local Backup (JSON)** and **Import Backup** so users can keep backups in any chosen storage provider with zero developer-controlled servers or telemetry, and expanded `PRIVACY.md`.
+- **GitHub Releases-Only Application Updates:** Restricted update checks strictly to public **GitHub Releases** version metadata & assets (*Check on startup*, *Daily*, *Weekly*, *Monthly*, *Manual only*) — no telemetry, no user account, and no central application server.
+
 ## [2.6.0] - 2026-12-15
 ### Changed (Branding & Icon Refresh)
 - **Rebranded to Koshira — Daily Todo & AI Companion** (*Plan. Focus. Achieve.* / *Your AI Productivity Companion.*): Updated app display names across Android, iOS, macOS, Windows, Linux, and Web PWA, splash screen, 7-slide Interactive Product Tour, 8-step Setup Wizard, dedicated **About Koshira** dialog in Settings, GitHub Pages metadata, and documentation.

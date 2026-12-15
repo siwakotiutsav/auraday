@@ -1,4 +1,4 @@
-/// Stub fallback for platforms without direct file download or web reload.
+/// Stub fallback for platforms without direct file download.
 String detectPlatformAssetHint() => 'generic';
 
 Future<String?> downloadUpdateFile({
@@ -9,5 +9,3 @@ Future<String?> downloadUpdateFile({
     null;
 
 Future<bool> launchDownloadedInstaller(String filePath) async => false;
-
-Future<void> triggerWebAppReload() async {}

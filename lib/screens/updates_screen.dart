@@ -9,10 +9,10 @@ import '../services/update_service.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 
-/// Settings -> Updates screen: cross-platform Application Update Manager
-/// supporting GitHub Releases (Windows/Linux/Android/macOS/iOS), Web
-/// deployment refresh detection, frequencies, Skip Version, Remind Me Later,
-/// Release Notes, and in-app Changelog.
+/// Settings -> Updates screen: privacy-first Application Update Manager using
+/// GitHub Releases only (Windows, Android, iOS, Linux, macOS).
+/// Checks only for version info and release assets — zero telemetry, no user
+/// account required, and no central application server.
 class UpdatesScreen extends StatefulWidget {
   const UpdatesScreen({super.key});
 
@@ -52,37 +52,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
         ? info!.releaseUrl
         : 'https://github.com/${AppConfig.githubRepo}/releases/latest';
 
-    // 1. Web: Detect new deployment & prompt user to refresh
-    if (kIsWeb) {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Refresh Koshira Web'),
-          content: Text(
-            info?.hasUpdate == true
-                ? 'A newer deployment (v${info!.latestVersion}) is live on GitHub Pages. Refresh now to load the latest version?'
-                : 'Reload Koshira Web and clear cached assets to ensure you are running the latest deployment?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Later'),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(ctx, true),
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Refresh Now'),
-            ),
-          ],
-        ),
-      );
-      if (confirm == true) {
-        await UpdateService.reloadWebApp();
-      }
-      return;
-    }
-
-    // 2. Desktop Windows & Linux: Download matching GitHub Release package
+    // 1. Desktop Windows & Linux: Download matching GitHub Release package
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
     final isLinux = defaultTargetPlatform == TargetPlatform.linux;
 
@@ -253,9 +223,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            kIsWeb
-                                ? 'Web PWA · GitHub Pages Auto-Deploy'
-                                : 'Primary Source: GitHub Releases (${AppConfig.currentPlatformName})',
+                            'GitHub Releases only (${AppConfig.currentPlatformName}) · No telemetry · No account needed',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.88),
                               fontSize: 12,
@@ -362,13 +330,11 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                       onPressed: _downloading
                           ? null
                           : () => _handleUpdateNow(info),
-                      icon: Icon(
-                        kIsWeb
-                            ? Icons.browser_updated_rounded
-                            : Icons.system_update_alt_rounded,
+                      icon: const Icon(
+                        Icons.system_update_alt_rounded,
                         size: 18,
                       ),
-                      label: Text(kIsWeb ? 'Update Now' : 'Update Now'),
+                      label: const Text('Update Now'),
                     ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
@@ -493,7 +459,7 @@ class _UpdatesScreenState extends State<UpdatesScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Supported Update Sources: GitHub Releases (Active) · GitHub Pages Web Refresh (Active) · Future store support ready for Microsoft Store, Google Play, and Apple App Store.',
+                    'Update Source: GitHub Releases only. Koshira checks solely for public version information and release assets—no telemetry, no user account, and no central application server required.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],

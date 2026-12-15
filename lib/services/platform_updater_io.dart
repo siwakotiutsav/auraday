@@ -99,5 +99,3 @@ Future<bool> launchDownloadedInstaller(String filePath) async {
     return false;
   }
 }
-
-Future<void> triggerWebAppReload() async {}

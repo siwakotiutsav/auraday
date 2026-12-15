@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
@@ -2557,6 +2558,32 @@ class AuraProvider extends ChangeNotifier {
     } finally {
       _isCloudSyncing = false;
       notifyListeners();
+    }
+  }
+
+  /// Exports the user's entire local-first Koshira workspace as formatted JSON
+  /// so backups can be saved in any user-selected storage provider without any
+  /// developer-controlled server.
+  String exportLocalBackupJson() {
+    final snapshot = _buildLocalSnapshot();
+    return const JsonEncoder.withIndent('  ').convert(snapshot.toJson());
+  }
+
+  /// Imports and merges a user-supplied JSON backup into the local workspace.
+  Future<bool> importLocalBackupJson(String rawJson) async {
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) return false;
+      final incoming = CloudSyncSnapshot.fromJson(decoded);
+      final merged = GoogleCloudSyncService.mergeSnapshots(
+        local: _buildLocalSnapshot(),
+        remote: incoming,
+      );
+      await _applyMergedSnapshot(merged);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

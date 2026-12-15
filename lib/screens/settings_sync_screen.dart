@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -374,6 +375,71 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
 
           const SizedBox(height: 20),
 
+          // Privacy-First Local-First Architecture & User-Owned Backups
+          Text(
+            'Privacy-First Local Architecture',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.verified_user_rounded,
+                          color: aura.googleBadge),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '100% Local-First · Zero Developer Servers',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'No developer-controlled cloud database, no telemetry, and no hosted web server. Calendars and tasks stay strictly in your own Google or Microsoft accounts, and backups stay in your own chosen storage provider.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () {
+                          final jsonStr = provider.exportLocalBackupJson();
+                          Clipboard.setData(ClipboardData(text: jsonStr));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Local backup JSON copied to clipboard — save it in your preferred storage provider.',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.download_rounded, size: 18),
+                        label: const Text('Export Local Backup'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _showImportBackupDialog(context, provider),
+                        icon: const Icon(Icons.upload_rounded, size: 18),
+                        label: const Text('Import Backup'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
           Card(
             child: Column(
               children: [
@@ -507,7 +573,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
             Text('Copyright © 2026 Utsav Siwakoti'),
             SizedBox(height: 8),
             Text(
-              'Cross-platform productivity suite for Windows, macOS, Ubuntu Linux, Android, iOS, and Web PWA.',
+              'Privacy-first local productivity suite for Windows, Android, iOS, Linux, and macOS.',
               style: TextStyle(fontSize: 12),
             ),
           ],
@@ -527,5 +593,51 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showImportBackupDialog(
+    BuildContext context,
+    AuraProvider provider,
+  ) async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import Local Backup (JSON)'),
+        content: TextField(
+          controller: ctrl,
+          maxLines: 6,
+          decoration: const InputDecoration(
+            hintText: 'Paste exported Koshira backup JSON...',
+            alignLabelWithHint: true,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Import & Merge'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && ctrl.text.trim().isNotEmpty && context.mounted) {
+      final merged = await provider.importLocalBackupJson(ctrl.text.trim());
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              merged
+                  ? 'Local backup imported and merged cleanly!'
+                  : 'Invalid backup JSON — please paste an exported Koshira backup.',
+            ),
+          ),
+        );
+      }
+    }
+    ctrl.dispose();
   }
 }

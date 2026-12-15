@@ -722,7 +722,25 @@ END:VCALENDAR''';
 
       await provider.setUpdateFrequency(UpdateCheckFrequency.monthly);
       expect(provider.updatePrefs.frequency, UpdateCheckFrequency.monthly);
+      expect(UpdateCheckFrequency.everyLaunch.label, 'Check on startup');
+      expect(UpdateSourceType.values, [UpdateSourceType.githubReleases]);
+
+      // Local-first JSON backup export/import round-trip (zero developer servers)
+      await provider.addFullTodo(title: 'Local Privacy Backup Task');
+      final exported = provider.exportLocalBackupJson();
       provider.dispose();
+
+      SharedPreferences.setMockInitialValues({});
+      final restored = AuraProvider();
+      await restored.initialize(fetchLiveWeather: false, skipWelcome: true);
+      expect(restored.todos, isEmpty);
+      final ok = await restored.importLocalBackupJson(exported);
+      expect(ok, isTrue);
+      expect(
+        restored.todos.any((t) => t.title == 'Local Privacy Backup Task'),
+        isTrue,
+      );
+      restored.dispose();
     });
   });
 
