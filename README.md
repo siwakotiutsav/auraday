@@ -8,6 +8,7 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 
 | Platform | Direct Download | How to Install |
 | :--- | :--- | :--- |
+| **Web App (PWA)** | [Open AuraDay Web App](https://siwakotiutsav.github.io/auraday/) | Runs directly in Desktop, Tablet & Mobile browsers — installable as a PWA, auto-deployed from `main` ([docs/WEB_DEPLOYMENT_AND_PAGES.md](docs/WEB_DEPLOYMENT_AND_PAGES.md)) |
 | **Windows ARM64 (Installer)** | [Download AuraDay-Setup-Windows-arm64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-arm64.exe) | Traditional Windows installer (`Program Files`, Start Menu, optional Desktop shortcut & Uninstaller) for Snapdragon/ARM64 PCs |
 | **Windows x64 (Installer)** | [Download AuraDay-Setup-Windows-x64.exe](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Setup-Windows-x64.exe) | Traditional Windows installer for Intel / AMD PCs |
 | **Windows MSIX (Store-Ready)** | [x64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-x64.msix) · [ARM64 .msix](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-Windows-arm64.msix) | Microsoft Store / MSIX package format |
@@ -18,6 +19,8 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 | **iOS** | [Download AuraDay-iOS-unsigned.ipa](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |
 
 ## Highlights
+- **Flutter Web PWA + Automatic GitHub Pages Deployment:** Run AuraDay right in your browser at [siwakotiutsav.github.io/auraday](https://siwakotiutsav.github.io/auraday/) with responsive Desktop, Tablet, and Mobile layouts, PWA installability, and automatic publishing on every push to `main`.
+- **Cross-Platform Application Update Manager (`Settings → Updates`):** Semantic version comparison against GitHub Releases & Web deployments, configurable frequency (*Every launch / Daily / Weekly / Monthly / Manual only*), Release Notes, Changelog, *Skip Version*, *Remind Me Later*, Windows/Linux package download & install prompts, and Web refresh alerts.
 - **AI Productivity Orchestrator:** Action-first AI focused strictly on schedule planning, time blocking, focus sessions, task management, habit tracking, deadline management, and calendar optimization (*"Plan my week"*, *"What's most important today?"*, *"Move low priority tasks"*, *"Generate focus blocks"*, *"Prepare for my deadline"*) with one-tap execution.
 - **AI-Assisted Focus Mode:** Switch between **Pomodoro Mode (25m)** and **Deep Work Blocks (50m / 90m)** with **Notification Suppression**, automatic **Break Reminders**, **AI Focus recommendations**, and live **Task Completion Tracking**.
 - **Wake Word Support (`Hey Aura`, `Aura`, Custom Phrases):** Hands-free **Wake Word → Listen → Execute → Confirm** voice pipeline (e.g., *"Hey Aura, remind me to submit my paper Friday."* → *"Done. Reminder created for Friday."*), customizable with your own wake phrases in Voice Studio.

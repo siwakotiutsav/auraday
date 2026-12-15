@@ -10,6 +10,7 @@ import '../widgets/shared_widgets.dart';
 import 'product_tour_screen.dart';
 import 'reminders_screen.dart';
 import 'todo_wizard_screen.dart';
+import 'updates_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
   final VoidCallback onJumpToCalendar;
@@ -150,6 +151,61 @@ class DashboardScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
           children: [
+            // Non-intrusive Update Banner (honors Skip Version & Remind Me Later)
+            if (provider.shouldShowUpdatePrompt &&
+                provider.availableUpdate != null) ...[
+              Card(
+                color: aura.primaryAccent.withValues(alpha: 0.16),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.system_update_alt_rounded,
+                              color: aura.primaryAccent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'AuraDay v${provider.availableUpdate!.latestVersion} is available',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          FilledButton(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const UpdatesScreen(),
+                              ),
+                            ),
+                            child: const Text('Update Now'),
+                          ),
+                          OutlinedButton(
+                            onPressed: provider.remindUpdateLater,
+                            child: const Text('Remind Me Later'),
+                          ),
+                          TextButton(
+                            onPressed: () => provider.skipUpdateVersion(
+                              provider.availableUpdate!.latestVersion,
+                            ),
+                            child: const Text('Skip Version'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
             // Dynamic Purple Morning Hero Banner
             Container(
               padding: const EdgeInsets.all(22),

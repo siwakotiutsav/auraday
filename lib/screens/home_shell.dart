@@ -28,7 +28,10 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final provider = context.watch<AuraProvider>();
     final aura = context.aura;
-    final wide = MediaQuery.of(context).size.width >= 820;
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isTabletOrDesktop = screenWidth >= 680;
+    final isExtendedDesktop = screenWidth >= 1120;
+    final isVeryNarrowMobile = screenWidth < 420;
 
     final screens = [
       DashboardScreen(
@@ -55,19 +58,29 @@ class _HomeShellState extends State<HomeShell> {
     ];
 
     final mainBody = SafeArea(
-      child: IndexedStack(index: _index, children: screens),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isTabletOrDesktop ? 1080 : double.infinity,
+          ),
+          child: IndexedStack(index: _index, children: screens),
+        ),
+      ),
     );
 
     return Stack(
       children: [
-        if (wide)
+        if (isTabletOrDesktop)
           Scaffold(
             body: Row(
               children: [
                 NavigationRail(
                   selectedIndex: _index,
                   onDestinationSelected: _selectTab,
-                  extended: MediaQuery.of(context).size.width >= 1120,
+                  extended: isExtendedDesktop,
+                  labelType: isExtendedDesktop
+                      ? NavigationRailLabelType.none
+                      : NavigationRailLabelType.all,
                   backgroundColor: aura.cardBackground,
                   indicatorColor: aura.primaryAccent.withValues(alpha: 0.2),
                   leading: Padding(
@@ -83,7 +96,7 @@ class _HomeShellState extends State<HomeShell> {
                             height: 38,
                           ),
                         ),
-                        if (MediaQuery.of(context).size.width >= 1120) ...[
+                        if (isExtendedDesktop) ...[
                           const SizedBox(width: 10),
                           Text(
                             'AuraDay',
@@ -118,6 +131,9 @@ class _HomeShellState extends State<HomeShell> {
             bottomNavigationBar: NavigationBar(
               selectedIndex: _index,
               onDestinationSelected: _selectTab,
+              labelBehavior: isVeryNarrowMobile
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
               backgroundColor: aura.cardBackground,
               indicatorColor: aura.primaryAccent.withValues(alpha: 0.22),
               destinations: navItems
@@ -137,7 +153,7 @@ class _HomeShellState extends State<HomeShell> {
         if (provider.isFocusRunning && _index != 5)
           Positioned(
             right: 18,
-            bottom: wide ? 24 : 88,
+            bottom: isTabletOrDesktop ? 24 : 88,
             child: Material(
               elevation: 8,
               borderRadius: BorderRadius.circular(24),
@@ -173,8 +189,8 @@ class _HomeShellState extends State<HomeShell> {
 
         // Floating Unified Voice Assistant Mic Button (accessible from any tab)
         Positioned(
-          left: wide ? 92 : 16,
-          bottom: wide ? 22 : 84,
+          left: isExtendedDesktop ? 272 : (isTabletOrDesktop ? 94 : 16),
+          bottom: isTabletOrDesktop ? 22 : 84,
           child: Semantics(
             button: true,
             label: 'Open AuraDay Voice Assistant',

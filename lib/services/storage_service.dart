@@ -22,6 +22,7 @@ class StorageService {
   static const _kVoiceSettings = 'auraday_voice_settings_v2';
   static const _kFocusSettings = 'auraday_focus_settings_v2';
   static const _kFocusHistory = 'auraday_focus_history_v2';
+  static const _kUpdatePrefs = 'auraday_update_prefs_v2';
 
   SharedPreferences? _prefs;
 
@@ -155,4 +156,9 @@ class StorageService {
       saveJson(_kFocusHistory, data);
   Future<List<dynamic>?> loadFocusHistory() async =>
       (await loadJson(_kFocusHistory)) as List<dynamic>?;
+
+  Future<void> saveUpdatePrefs(Map<String, dynamic> data) =>
+      saveJson(_kUpdatePrefs, data);
+  Future<Map<String, dynamic>?> loadUpdatePrefs() async =>
+      (await loadJson(_kUpdatePrefs)) as Map<String, dynamic>?;
 }

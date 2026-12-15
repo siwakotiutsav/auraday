@@ -1,35 +1,39 @@
 {
-    "name": "auraday",
-    "short_name": "auraday",
-    "start_url": ".",
-    "display": "standalone",
-    "background_color": "#2D1057",
-    "theme_color": "#7C3AED",
-    "description": "AuraDay: Smart Purple Calendar, To-Do Wizard, Live Weather & Voice Morning Briefing Alarm",
-    "orientation": "portrait-primary",
-    "prefer_related_applications": false,
-    "icons": [
-        {
-            "src": "icons/Icon-192.png",
-            "sizes": "192x192",
-            "type": "image/png"
-        },
-        {
-            "src": "icons/Icon-512.png",
-            "sizes": "512x512",
-            "type": "image/png"
-        },
-        {
-            "src": "icons/Icon-maskable-192.png",
-            "sizes": "192x192",
-            "type": "image/png",
-            "purpose": "maskable"
-        },
-        {
-            "src": "icons/Icon-maskable-512.png",
-            "sizes": "512x512",
-            "type": "image/png",
-            "purpose": "maskable"
-        }
-    ]
+  "id": "./",
+  "name": "AuraDay — Smart Calendar, To-Do & Voice Assistant",
+  "short_name": "AuraDay",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "background_color": "#130824",
+  "theme_color": "#7C3AED",
+  "description": "AuraDay: Modern purple cross-platform Calendar, Smart To-Do Wizard, Live Weather, Focus Mode, AI Productivity Orchestrator & Voice Morning Briefing Assistant.",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "categories": ["productivity", "utilities", "lifestyle"],
+  "icons": [
+    {
+      "src": "icons/Icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/Icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/Icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
 }

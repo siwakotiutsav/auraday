@@ -2,6 +2,11 @@
 
 All notable changes to **AuraDay** are documented here.
 
+## [2.5.0] - 2026-12-15
+### Added
+- **Flutter Web + Automatic GitHub Pages Deployment:** Enabled installable Flutter Web PWA (`web/manifest.json`, branded purple splash & metadata in `web/index.html`, `web/version.json`, offline UI caching) with responsive Desktop (`>=1120px`), Tablet (`680–1119px`), and Mobile (`<680px`) layouts and automatic GitHub Actions deployment to `https://siwakotiutsav.github.io/auraday/` on every push to `main` (`.github/workflows/deploy-web-pages.yml` & `docs/WEB_DEPLOYMENT_AND_PAGES.md`).
+- **Application Update Manager (`Settings → Updates`):** Complete cross-platform update manager powered by GitHub Releases & Web deployment detection (`version.json`), featuring configurable update frequencies (*On every app launch*, *Daily*, *Weekly*, *Monthly*, *Manual only*), disable-auto-check switch, semantic version comparison, **Release Notes**, in-app **Changelog**, **Check Now**, **Update Now**, **Remind Me Later**, and **Skip Version**, plus Windows installer download + prompt, Linux package download + install workflow, Android release link, and Web refresh prompt.
+
 ## [2.4.0] - 2026-12-14
 ### Added
 - **AI Productivity Orchestrator:** Action-focused AI orchestrator targeting schedule planning, time blocking, focus sessions, task management, habit tracking, deadline management, and calendar optimization. Supports natural commands (*"Plan my week."*, *"What's most important today?"*, *"Move low priority tasks."*, *"Create a study schedule."*, *"Generate focus blocks."*, *"Prepare for my deadline."*) with one-tap executable actions (add tasks, schedule calendar focus blocks, defer low-priority tasks, and launch recommended focus sessions).

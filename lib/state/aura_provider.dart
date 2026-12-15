@@ -74,6 +74,8 @@ class AuraProvider extends ChangeNotifier {
   AiSettings _aiSettings = const AiSettings();
   CalendarColorPrefs _calendarColors = const CalendarColorPrefs();
   AppUpdateInfo? _availableUpdate;
+  UpdatePreferences _updatePrefs = const UpdatePreferences();
+  bool _isCheckingForUpdates = false;
   bool _isAiBusy = false;
   AiAssistantResponse? _lastAiResponse;
   final Set<String> _dispatchedReminderIds = {};
@@ -140,6 +142,12 @@ class AuraProvider extends ChangeNotifier {
   AiSettings get aiSettings => _aiSettings;
   CalendarColorPrefs get calendarColors => _calendarColors;
   AppUpdateInfo? get availableUpdate => _availableUpdate;
+  UpdatePreferences get updatePrefs => _updatePrefs;
+  bool get isCheckingForUpdates => _isCheckingForUpdates;
+  bool get shouldShowUpdatePrompt => UpdateService.shouldPromptUser(
+        info: _availableUpdate,
+        prefs: _updatePrefs,
+      );
   bool get isAiBusy => _isAiBusy;
   AiAssistantResponse? get lastAiResponse => _lastAiResponse;
 
@@ -279,7 +287,9 @@ class AuraProvider extends ChangeNotifier {
 
     if (fetchLiveWeather) {
       unawaited(refreshWeather());
-      unawaited(checkForAppUpdates());
+      if (UpdateService.shouldAutoCheck(_updatePrefs)) {
+        unawaited(checkForAppUpdates());
+      }
     }
 
     if (_userProfile.isSignedIn && _autoCloudSync) {
@@ -384,6 +394,25 @@ class AuraProvider extends ChangeNotifier {
       _focusHistory = savedFocusHistory
           .map((e) => FocusSessionRecord.fromJson(e as Map<String, dynamic>))
           .toList();
+    }
+
+    final savedUpdatePrefs = await _storage.loadUpdatePrefs();
+    if (savedUpdatePrefs != null) {
+      _updatePrefs = UpdatePreferences.fromJson(savedUpdatePrefs);
+      if (_updatePrefs.lastKnownLatestVersion.isNotEmpty) {
+        _availableUpdate = AppUpdateInfo(
+          latestVersion: _updatePrefs.lastKnownLatestVersion,
+          releaseUrl: _updatePrefs.lastKnownReleaseUrl.isNotEmpty
+              ? _updatePrefs.lastKnownReleaseUrl
+              : 'https://github.com/${AppConfig.githubRepo}/releases/latest',
+          releaseNotes: _updatePrefs.lastKnownReleaseNotes,
+          hasUpdate: UpdateService.isNewerVersion(
+            _updatePrefs.lastKnownLatestVersion,
+            AppConfig.appVersion,
+          ),
+          channel: _updatePrefs.channel,
+        );
+      }
     }
 
     final savedReminders = await _storage.loadReminders();
@@ -2394,15 +2423,86 @@ class AuraProvider extends ChangeNotifier {
     return moved;
   }
 
-  // --- GitHub Releases Auto-Update Checker ---
+  // --- Application Update Manager (GitHub Releases & Web Deployment) ---
 
-  Future<AppUpdateInfo?> checkForAppUpdates() async {
-    final info = await UpdateService.checkForUpdate();
-    if (info != null) {
-      _availableUpdate = info;
+  Future<void> updateUpdatePreferences(UpdatePreferences next) async {
+    _updatePrefs = next;
+    notifyListeners();
+    await _storage.saveUpdatePrefs(_updatePrefs.toJson());
+  }
+
+  Future<void> setUpdateFrequency(UpdateCheckFrequency freq) =>
+      updateUpdatePreferences(
+        _updatePrefs.copyWith(
+          frequency: freq,
+          autoCheckEnabled: freq != UpdateCheckFrequency.manualOnly,
+        ),
+      );
+
+  Future<void> setUpdateAutoCheckEnabled(bool enabled) =>
+      updateUpdatePreferences(
+        _updatePrefs.copyWith(
+          autoCheckEnabled: enabled,
+          frequency: enabled &&
+                  _updatePrefs.frequency == UpdateCheckFrequency.manualOnly
+              ? UpdateCheckFrequency.daily
+              : (!enabled
+                  ? UpdateCheckFrequency.manualOnly
+                  : _updatePrefs.frequency),
+        ),
+      );
+
+  Future<void> setUpdateChannel(UpdateChannel channel) =>
+      updateUpdatePreferences(_updatePrefs.copyWith(channel: channel));
+
+  Future<void> skipUpdateVersion([String? version]) async {
+    final target = version ?? _availableUpdate?.latestVersion ?? '';
+    if (target.isEmpty) return;
+    await updateUpdatePreferences(
+      _updatePrefs.copyWith(skippedVersion: target, clearRemindAfter: true),
+    );
+  }
+
+  Future<void> clearSkippedVersion() => updateUpdatePreferences(
+        _updatePrefs.copyWith(skippedVersion: '', clearRemindAfter: true),
+      );
+
+  Future<void> remindUpdateLater({Duration snooze = const Duration(hours: 24)}) =>
+      updateUpdatePreferences(
+        _updatePrefs.copyWith(remindAfter: DateTime.now().add(snooze)),
+      );
+
+  void setDetectedUpdateForTest(AppUpdateInfo info) {
+    _availableUpdate = info;
+    notifyListeners();
+  }
+
+  Future<AppUpdateInfo?> checkForAppUpdates({bool manual = false}) async {
+    _isCheckingForUpdates = true;
+    notifyListeners();
+    try {
+      final info = await UpdateService.checkForUpdate(
+        channel: _updatePrefs.channel,
+      );
+      final checkedAt = DateTime.now();
+      if (info != null) {
+        _availableUpdate = info;
+        _updatePrefs = _updatePrefs.copyWith(
+          lastCheckedAt: checkedAt,
+          lastKnownLatestVersion: info.latestVersion,
+          lastKnownReleaseUrl: info.releaseUrl,
+          lastKnownReleaseNotes: info.releaseNotes,
+          clearRemindAfter: manual,
+        );
+      } else {
+        _updatePrefs = _updatePrefs.copyWith(lastCheckedAt: checkedAt);
+      }
+      await _storage.saveUpdatePrefs(_updatePrefs.toJson());
+      return info;
+    } finally {
+      _isCheckingForUpdates = false;
       notifyListeners();
     }
-    return info;
   }
 
   Future<bool> syncCloudNow({bool silent = false}) async {

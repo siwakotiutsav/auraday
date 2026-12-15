@@ -1,13 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../config/app_config.dart';
 import '../models/models.dart';
+import '../services/update_service.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
 import '../widgets/google_setup_dialog.dart';
 import 'product_tour_screen.dart';
+import 'updates_screen.dart';
 import 'voice_studio_screen.dart';
 
 class SettingsSyncScreen extends StatefulWidget {
@@ -388,26 +389,16 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   subtitle: Text(
                     provider.availableUpdate?.hasUpdate == true
                         ? 'Update available: v${provider.availableUpdate!.latestVersion}'
-                        : 'Cross-platform · GNU GPL v3.0 · Automatic updates enabled',
+                        : 'Cross-platform · GNU GPL v3.0 · ${provider.updatePrefs.frequency.label}',
                   ),
                   trailing: FilledButton.tonal(
-                    onPressed: () async {
-                      final info = await provider.checkForAppUpdates();
-                      if (!context.mounted) return;
-                      if (info != null && info.hasUpdate) {
-                        await launchUrl(
-                          Uri.parse(info.releaseUrl),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      } else {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('AuraDay is up to date!'),
-                          ),
-                        );
-                      }
-                    },
-                    child: const Text('Check Updates'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const UpdatesScreen()),
+                    ),
+                    child: const Text('Updates'),
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const UpdatesScreen()),
                   ),
                 ),
                 const Divider(height: 1),

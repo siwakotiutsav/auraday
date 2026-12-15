@@ -1,64 +1,441 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../config/app_config.dart';
+import 'platform_updater.dart';
+
+enum UpdateCheckFrequency {
+  everyLaunch,
+  daily,
+  weekly,
+  monthly,
+  manualOnly,
+}
+
+extension UpdateCheckFrequencyX on UpdateCheckFrequency {
+  String get label => switch (this) {
+        UpdateCheckFrequency.everyLaunch => 'On every app launch',
+        UpdateCheckFrequency.daily => 'Daily',
+        UpdateCheckFrequency.weekly => 'Weekly',
+        UpdateCheckFrequency.monthly => 'Monthly',
+        UpdateCheckFrequency.manualOnly => 'Manual only',
+      };
+
+  Duration? get interval => switch (this) {
+        UpdateCheckFrequency.everyLaunch => Duration.zero,
+        UpdateCheckFrequency.daily => const Duration(hours: 24),
+        UpdateCheckFrequency.weekly => const Duration(days: 7),
+        UpdateCheckFrequency.monthly => const Duration(days: 30),
+        UpdateCheckFrequency.manualOnly => null,
+      };
+}
+
+enum UpdateChannel { stable, beta }
+
+extension UpdateChannelX on UpdateChannel {
+  String get label => switch (this) {
+        UpdateChannel.stable => 'Stable (GitHub Releases)',
+        UpdateChannel.beta => 'Beta (Pre-releases)',
+      };
+}
+
+enum UpdateSourceType {
+  githubReleases,
+  webDeployment,
+  microsoftStore,
+  googlePlay,
+  appleAppStore,
+}
+
+extension UpdateSourceTypeX on UpdateSourceType {
+  String get label => switch (this) {
+        UpdateSourceType.githubReleases => 'GitHub Releases',
+        UpdateSourceType.webDeployment => 'GitHub Pages Web Deployment',
+        UpdateSourceType.microsoftStore => 'Microsoft Store (Future)',
+        UpdateSourceType.googlePlay => 'Google Play Store (Future)',
+        UpdateSourceType.appleAppStore => 'Apple App Store (Future)',
+      };
+}
+
+class UpdatePreferences {
+  final UpdateCheckFrequency frequency;
+  final UpdateChannel channel;
+  final bool autoCheckEnabled;
+  final String skippedVersion;
+  final DateTime? lastCheckedAt;
+  final DateTime? remindAfter;
+  final String lastKnownLatestVersion;
+  final String lastKnownReleaseUrl;
+  final String lastKnownReleaseNotes;
+
+  const UpdatePreferences({
+    this.frequency = UpdateCheckFrequency.daily,
+    this.channel = UpdateChannel.stable,
+    this.autoCheckEnabled = true,
+    this.skippedVersion = '',
+    this.lastCheckedAt,
+    this.remindAfter,
+    this.lastKnownLatestVersion = '',
+    this.lastKnownReleaseUrl = '',
+    this.lastKnownReleaseNotes = '',
+  });
+
+  UpdatePreferences copyWith({
+    UpdateCheckFrequency? frequency,
+    UpdateChannel? channel,
+    bool? autoCheckEnabled,
+    String? skippedVersion,
+    DateTime? lastCheckedAt,
+    DateTime? remindAfter,
+    bool clearRemindAfter = false,
+    String? lastKnownLatestVersion,
+    String? lastKnownReleaseUrl,
+    String? lastKnownReleaseNotes,
+  }) =>
+      UpdatePreferences(
+        frequency: frequency ?? this.frequency,
+        channel: channel ?? this.channel,
+        autoCheckEnabled: autoCheckEnabled ?? this.autoCheckEnabled,
+        skippedVersion: skippedVersion ?? this.skippedVersion,
+        lastCheckedAt: lastCheckedAt ?? this.lastCheckedAt,
+        remindAfter:
+            clearRemindAfter ? null : (remindAfter ?? this.remindAfter),
+        lastKnownLatestVersion:
+            lastKnownLatestVersion ?? this.lastKnownLatestVersion,
+        lastKnownReleaseUrl: lastKnownReleaseUrl ?? this.lastKnownReleaseUrl,
+        lastKnownReleaseNotes:
+            lastKnownReleaseNotes ?? this.lastKnownReleaseNotes,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'frequency': frequency.name,
+        'channel': channel.name,
+        'autoCheckEnabled': autoCheckEnabled,
+        'skippedVersion': skippedVersion,
+        'lastCheckedAt': lastCheckedAt?.toIso8601String(),
+        'remindAfter': remindAfter?.toIso8601String(),
+        'lastKnownLatestVersion': lastKnownLatestVersion,
+        'lastKnownReleaseUrl': lastKnownReleaseUrl,
+        'lastKnownReleaseNotes': lastKnownReleaseNotes,
+      };
+
+  factory UpdatePreferences.fromJson(Map<String, dynamic> json) =>
+      UpdatePreferences(
+        frequency: UpdateCheckFrequency.values.firstWhere(
+          (f) => f.name == json['frequency'],
+          orElse: () => UpdateCheckFrequency.daily,
+        ),
+        channel: UpdateChannel.values.firstWhere(
+          (c) => c.name == json['channel'],
+          orElse: () => UpdateChannel.stable,
+        ),
+        autoCheckEnabled: json['autoCheckEnabled'] as bool? ?? true,
+        skippedVersion: json['skippedVersion'] as String? ?? '',
+        lastCheckedAt: json['lastCheckedAt'] != null
+            ? DateTime.tryParse(json['lastCheckedAt'] as String)
+            : null,
+        remindAfter: json['remindAfter'] != null
+            ? DateTime.tryParse(json['remindAfter'] as String)
+            : null,
+        lastKnownLatestVersion:
+            json['lastKnownLatestVersion'] as String? ?? '',
+        lastKnownReleaseUrl: json['lastKnownReleaseUrl'] as String? ?? '',
+        lastKnownReleaseNotes: json['lastKnownReleaseNotes'] as String? ?? '',
+      );
+}
 
 class AppUpdateInfo {
   final String latestVersion;
   final String releaseUrl;
   final String releaseNotes;
   final bool hasUpdate;
+  final String assetDownloadUrl;
+  final String assetFileName;
+  final DateTime? publishedAt;
+  final UpdateChannel channel;
+  final UpdateSourceType source;
+  final bool isWebDeploymentUpdate;
 
   const AppUpdateInfo({
     required this.latestVersion,
     required this.releaseUrl,
     this.releaseNotes = '',
     required this.hasUpdate,
+    this.assetDownloadUrl = '',
+    this.assetFileName = '',
+    this.publishedAt,
+    this.channel = UpdateChannel.stable,
+    this.source = UpdateSourceType.githubReleases,
+    this.isWebDeploymentUpdate = false,
   });
 }
 
-/// Checks GitHub Releases for newer AuraDay builds so desktop & mobile users
-/// get automatic update notifications pointing straight to their platform installer.
+class ChangelogEntry {
+  final String version;
+  final String date;
+  final List<String> highlights;
+
+  const ChangelogEntry({
+    required this.version,
+    required this.date,
+    required this.highlights,
+  });
+}
+
+/// Cross-platform Application Update Manager supporting GitHub Releases
+/// (Windows x64/ARM64 installer download, Linux package workflow, Android APK
+/// link, macOS/iOS packages), Web deployment detection (`version.json`), and
+/// future Store channel adapters.
 class UpdateService {
+  static const List<ChangelogEntry> builtInChangelog = [
+    ChangelogEntry(
+      version: '2.5.0',
+      date: '2026-12-15',
+      highlights: [
+        'Flutter Web + Progressive Web App (PWA) with automatic GitHub Pages deployment.',
+        'Responsive desktop, tablet, and mobile browser layouts with offline UI caching.',
+        'Full Application Update Manager in Settings → Updates (frequency, release notes, changelog, Skip Version, Remind Later, Windows/Linux downloads & Web refresh prompt).',
+      ],
+    ),
+    ChangelogEntry(
+      version: '2.4.0',
+      date: '2026-12-14',
+      highlights: [
+        'AI Productivity Orchestrator focused on executable actions (time blocks, task triage, deadline prep, weekly planning).',
+        'AI-Assisted Focus Mode with Pomodoro & Deep Work blocks, Notification Suppression, Break Reminders & task tracking.',
+        'Wake Word Support ("Hey Aura", "Aura", custom phrases) with Wake Word → Listen → Execute → Confirm pipeline.',
+      ],
+    ),
+    ChangelogEntry(
+      version: '2.3.0',
+      date: '2026-12-14',
+      highlights: [
+        'Removed automatic sample data so new users begin with a 100% clean workspace.',
+        'Added swipeable 7-slide Interactive Product Tour with restart anytime from Settings.',
+      ],
+    ),
+    ChangelogEntry(
+      version: '2.2.0',
+      date: '2026-12-14',
+      highlights: [
+        'Native-first OS voice redesign (Google/Gemini, Apple Siri, Windows Neural, Linux System TTS) with optional Kokoro/Piper fallback.',
+      ],
+    ),
+    ChangelogEntry(
+      version: '2.1.1',
+      date: '2026-12-14',
+      highlights: [
+        'Zero-config one-click Google Sign-In across Windows, macOS, Linux, Android & iOS.',
+      ],
+    ),
+  ];
+
+  /// Compares two semantic versions (e.g. "2.5.0", "v2.5.1-beta.1").
+  /// Returns > 0 if [a] is newer than [b], 0 if equal, < 0 if older.
+  static int compareSemVer(String a, String b) {
+    final cleanA = a.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    final cleanB = b.trim().replaceFirst(RegExp(r'^[vV]'), '');
+    final partsA = cleanA.split('-');
+    final partsB = cleanB.split('-');
+
+    final numsA =
+        partsA.first.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final numsB =
+        partsB.first.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    final len = numsA.length > numsB.length ? numsA.length : numsB.length;
+    for (int i = 0; i < len; i++) {
+      final va = i < numsA.length ? numsA[i] : 0;
+      final vb = i < numsB.length ? numsB[i] : 0;
+      if (va != vb) return va.compareTo(vb);
+    }
+
+    // Stable (no prerelease suffix) > prerelease (e.g. 2.5.0 > 2.5.0-beta.1)
+    final preA = partsA.length > 1 ? partsA.sublist(1).join('-') : '';
+    final preB = partsB.length > 1 ? partsB.sublist(1).join('-') : '';
+    if (preA.isEmpty && preB.isNotEmpty) return 1;
+    if (preA.isNotEmpty && preB.isEmpty) return -1;
+    return preA.compareTo(preB);
+  }
+
+  static bool isNewerVersion(String latest, String current) =>
+      compareSemVer(latest, current) > 0;
+
+  /// Determines whether an automatic update check should run now given the
+  /// user's configured frequency and last check timestamp.
+  static bool shouldAutoCheck(UpdatePreferences prefs, {DateTime? now}) {
+    if (!prefs.autoCheckEnabled ||
+        prefs.frequency == UpdateCheckFrequency.manualOnly) {
+      return false;
+    }
+    if (prefs.frequency == UpdateCheckFrequency.everyLaunch) {
+      return true;
+    }
+    if (prefs.lastCheckedAt == null) return true;
+    final interval = prefs.frequency.interval;
+    if (interval == null) return false;
+    final current = now ?? DateTime.now();
+    return current.difference(prefs.lastCheckedAt!) >= interval;
+  }
+
+  /// Determines whether the UI should surface an update prompt banner (respecting
+  /// Skip Version and Remind Me Later snooze).
+  static bool shouldPromptUser({
+    required AppUpdateInfo? info,
+    required UpdatePreferences prefs,
+    DateTime? now,
+  }) {
+    if (info == null || !info.hasUpdate) return false;
+    if (prefs.skippedVersion.isNotEmpty &&
+        compareSemVer(info.latestVersion, prefs.skippedVersion) <= 0) {
+      return false;
+    }
+    final current = now ?? DateTime.now();
+    if (prefs.remindAfter != null && current.isBefore(prefs.remindAfter!)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Selects the best GitHub Release asset matching the current OS & CPU arch.
+  static ({String url, String name}) pickPlatformAsset(
+    List<dynamic> rawAssets, {
+    String? platformHint,
+  }) {
+    final hint = (platformHint ?? detectPlatformAssetHint()).toLowerCase();
+    final assets = rawAssets
+        .whereType<Map<String, dynamic>>()
+        .map(
+          (a) => (
+            name: a['name'] as String? ?? '',
+            url: a['browser_download_url'] as String? ?? '',
+          ),
+        )
+        .where((a) => a.name.isNotEmpty && a.url.isNotEmpty)
+        .toList();
+
+    bool Function(String lower) matcher = switch (hint) {
+      'windows-arm64' => (l) => l.contains('windows-arm64') && l.endsWith('.exe'),
+      'windows-x64' => (l) => l.contains('windows-x64') && l.endsWith('.exe'),
+      'linux-x64' => (l) => l.contains('ubuntu') && l.endsWith('.tar.gz'),
+      'android' => (l) => l.endsWith('.apk'),
+      'macos' => (l) => l.contains('macos') && l.endsWith('.zip'),
+      'ios' => (l) => l.endsWith('.ipa'),
+      _ => (_) => false,
+    };
+
+    for (final a in assets) {
+      if (matcher(a.name.toLowerCase())) return a;
+    }
+    return (url: '', name: '');
+  }
+
   static Future<AppUpdateInfo?> checkForUpdate({
     String currentVersion = AppConfig.appVersion,
+    UpdateChannel channel = UpdateChannel.stable,
   }) async {
+    // On Web, check the live deployed version.json first to detect new GitHub
+    // Pages deployments immediately.
+    if (kIsWeb) {
+      final webInfo = await _checkWebDeployment(currentVersion: currentVersion);
+      if (webInfo != null) return webInfo;
+    }
+
     try {
-      final uri = Uri.https(
-        'api.github.com',
-        '/repos/${AppConfig.githubRepo}/releases/latest',
-      );
+      final path = channel == UpdateChannel.beta
+          ? '/repos/${AppConfig.githubRepo}/releases'
+          : '/repos/${AppConfig.githubRepo}/releases/latest';
+      final uri = Uri.https('api.github.com', path);
       final resp = await http.get(
         uri,
         headers: {'Accept': 'application/vnd.github+json'},
-      ).timeout(const Duration(seconds: 8));
+      ).timeout(const Duration(seconds: 10));
       if (resp.statusCode != 200) return null;
-      final data = jsonDecode(resp.body) as Map<String, dynamic>;
-      final tag = (data['tag_name'] as String? ?? '').replaceFirst(RegExp(r'^v'), '');
-      final htmlUrl = data['html_url'] as String? ??
-          'https://github.com/${AppConfig.githubRepo}/releases/latest';
-      final body = data['body'] as String? ?? '';
+
+      final decoded = jsonDecode(resp.body);
+      Map<String, dynamic>? release;
+      if (decoded is Map<String, dynamic>) {
+        release = decoded;
+      } else if (decoded is List<dynamic> && decoded.isNotEmpty) {
+        release = decoded.first as Map<String, dynamic>;
+      }
+      if (release == null) return null;
+
+      final tag = (release['tag_name'] as String? ?? '')
+          .replaceFirst(RegExp(r'^[vV]'), '');
       if (tag.isEmpty) return null;
+
+      final htmlUrl = release['html_url'] as String? ??
+          'https://github.com/${AppConfig.githubRepo}/releases/latest';
+      final body = release['body'] as String? ?? '';
+      final publishedAt = release['published_at'] != null
+          ? DateTime.tryParse(release['published_at'] as String)
+          : null;
+      final assets = release['assets'] as List<dynamic>? ?? const [];
+      final picked = pickPlatformAsset(assets);
+
       return AppUpdateInfo(
         latestVersion: tag,
         releaseUrl: htmlUrl,
         releaseNotes: body,
-        hasUpdate: _isNewer(tag, currentVersion),
+        hasUpdate: isNewerVersion(tag, currentVersion),
+        assetDownloadUrl: picked.url,
+        assetFileName: picked.name,
+        publishedAt: publishedAt,
+        channel: channel,
+        source: UpdateSourceType.githubReleases,
       );
     } catch (_) {
       return null;
     }
   }
 
-  static bool _isNewer(String latest, String current) {
-    final l = latest.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final c = current.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-    final len = l.length > c.length ? l.length : c.length;
-    for (int i = 0; i < len; i++) {
-      final lv = i < l.length ? l[i] : 0;
-      final cv = i < c.length ? c[i] : 0;
-      if (lv > cv) return true;
-      if (lv < cv) return false;
+  static Future<AppUpdateInfo?> _checkWebDeployment({
+    required String currentVersion,
+  }) async {
+    try {
+      final cacheBuster = DateTime.now().millisecondsSinceEpoch;
+      final uri = Uri.base.resolve('version.json?ts=$cacheBuster');
+      final resp = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (resp.statusCode != 200) return null;
+      final data = jsonDecode(resp.body) as Map<String, dynamic>;
+      final deployedVersion = (data['version'] as String? ?? '')
+          .replaceFirst(RegExp(r'^[vV]'), '');
+      if (deployedVersion.isEmpty) return null;
+      final hasNew = isNewerVersion(deployedVersion, currentVersion);
+      return AppUpdateInfo(
+        latestVersion: deployedVersion,
+        releaseUrl: 'https://github.com/${AppConfig.githubRepo}/releases/latest',
+        releaseNotes: hasNew
+            ? 'A newer AuraDay Web version (v$deployedVersion) has been deployed to GitHub Pages. Refresh to load the latest build.'
+            : 'You are running the latest deployed AuraDay Web build (v$deployedVersion).',
+        hasUpdate: hasNew,
+        publishedAt: data['deployedAt'] != null
+            ? DateTime.tryParse(data['deployedAt'] as String)
+            : null,
+        source: UpdateSourceType.webDeployment,
+        isWebDeploymentUpdate: true,
+      );
+    } catch (_) {
+      return null;
     }
-    return false;
   }
+
+  static Future<String?> downloadPlatformPackage({
+    required AppUpdateInfo info,
+    void Function(double progress)? onProgress,
+  }) {
+    if (info.assetDownloadUrl.isEmpty || info.assetFileName.isEmpty) {
+      return Future.value(null);
+    }
+    return downloadUpdateFile(
+      url: info.assetDownloadUrl,
+      filename: info.assetFileName,
+      onProgress: onProgress,
+    );
+  }
+
+  static Future<bool> launchInstaller(String filePath) =>
+      launchDownloadedInstaller(filePath);
+
+  static Future<void> reloadWebApp() => triggerWebAppReload();
 }

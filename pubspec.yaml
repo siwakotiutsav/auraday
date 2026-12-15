@@ -1,7 +1,7 @@
 name: auraday
 description: "AuraDay: Smart Purple Calendar, To-Do Wizard, Live Weather & Voice Morning Briefing Alarm"
 publish_to: 'none'
-version: 2.4.0+9
+version: 2.5.0+10
 
 environment:
   sdk: ^3.14.3

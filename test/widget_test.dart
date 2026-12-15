@@ -8,6 +8,7 @@ import 'package:auraday/services/google_cloud_sync_service.dart';
 import 'package:auraday/services/ics_import_service.dart';
 import 'package:auraday/services/natural_language_parser.dart';
 import 'package:auraday/services/reminder_service.dart';
+import 'package:auraday/services/update_service.dart';
 import 'package:auraday/services/voice_briefing_service.dart';
 import 'package:auraday/services/voice_command_engine.dart';
 import 'package:auraday/services/weather_service.dart';
@@ -624,6 +625,107 @@ END:VCALENDAR''';
     });
   });
 
+  group('Application Update System', () {
+    test('compares semantic versions, enforces frequencies, Skip Version & Remind Later', () async {
+      expect(UpdateService.isNewerVersion('2.6.0', '2.5.0'), isTrue);
+      expect(UpdateService.isNewerVersion('v2.5.1', '2.5.0'), isTrue);
+      expect(UpdateService.isNewerVersion('2.5.0', '2.5.0-beta.1'), isTrue);
+      expect(UpdateService.isNewerVersion('2.4.9', '2.5.0'), isFalse);
+
+      final now = DateTime(2026, 12, 15, 12, 0);
+      expect(
+        UpdateService.shouldAutoCheck(
+          const UpdatePreferences(frequency: UpdateCheckFrequency.everyLaunch),
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateService.shouldAutoCheck(
+          UpdatePreferences(
+            frequency: UpdateCheckFrequency.daily,
+            lastCheckedAt: now.subtract(const Duration(hours: 6)),
+          ),
+          now: now,
+        ),
+        isFalse,
+      );
+      expect(
+        UpdateService.shouldAutoCheck(
+          UpdatePreferences(
+            frequency: UpdateCheckFrequency.weekly,
+            lastCheckedAt: now.subtract(const Duration(days: 8)),
+          ),
+          now: now,
+        ),
+        isTrue,
+      );
+      expect(
+        UpdateService.shouldAutoCheck(
+          const UpdatePreferences(frequency: UpdateCheckFrequency.manualOnly),
+          now: now,
+        ),
+        isFalse,
+      );
+
+      // Platform asset selection
+      final mockAssets = [
+        {
+          'name': 'AuraDay-Setup-Windows-arm64.exe',
+          'browser_download_url': 'https://example.com/win-arm64.exe',
+        },
+        {
+          'name': 'AuraDay-Setup-Windows-x64.exe',
+          'browser_download_url': 'https://example.com/win-x64.exe',
+        },
+        {
+          'name': 'AuraDay-Ubuntu-x64.tar.gz',
+          'browser_download_url': 'https://example.com/linux.tar.gz',
+        },
+        {
+          'name': 'AuraDay-Android.apk',
+          'browser_download_url': 'https://example.com/app.apk',
+        },
+      ];
+      expect(
+        UpdateService.pickPlatformAsset(mockAssets, platformHint: 'windows-arm64').name,
+        'AuraDay-Setup-Windows-arm64.exe',
+      );
+      expect(
+        UpdateService.pickPlatformAsset(mockAssets, platformHint: 'linux-x64').name,
+        'AuraDay-Ubuntu-x64.tar.gz',
+      );
+      expect(
+        UpdateService.pickPlatformAsset(mockAssets, platformHint: 'android').name,
+        'AuraDay-Android.apk',
+      );
+
+      // Provider Skip Version & Remind Me Later behavior
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+      provider.setDetectedUpdateForTest(
+        const AppUpdateInfo(
+          latestVersion: '2.6.0',
+          releaseUrl: 'https://github.com/siwakotiutsav/auraday/releases/tag/v2.6.0',
+          releaseNotes: 'Test release notes',
+          hasUpdate: true,
+        ),
+      );
+      expect(provider.shouldShowUpdatePrompt, isTrue);
+
+      await provider.remindUpdateLater();
+      expect(provider.shouldShowUpdatePrompt, isFalse);
+
+      await provider.skipUpdateVersion('2.6.0');
+      expect(provider.updatePrefs.skippedVersion, '2.6.0');
+      expect(provider.shouldShowUpdatePrompt, isFalse);
+
+      await provider.setUpdateFrequency(UpdateCheckFrequency.monthly);
+      expect(provider.updatePrefs.frequency, UpdateCheckFrequency.monthly);
+      provider.dispose();
+    });
+  });
+
   group('Clean Workspace & Interactive Product Tour', () {
     test('new users start with a completely clean workspace (no sample data)', () async {
       final provider = AuraProvider();
@@ -835,6 +937,23 @@ END:VCALENDAR''';
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(find.text('Restart Interactive Product Tour'), findsOneWidget);
+
+      // Open Settings -> Updates and verify required labels & buttons
+      await tester.ensureVisible(find.text('Updates'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Updates'));
+      await tester.pumpAndSettle();
+      expect(find.text('Application Updates'), findsOneWidget);
+      expect(find.text('Current Version'), findsOneWidget);
+      expect(find.text('Latest Version'), findsOneWidget);
+      expect(find.text('Last Checked'), findsOneWidget);
+      expect(find.text('Update Channel'), findsWidgets);
+      expect(find.text('Check Now'), findsOneWidget);
+      expect(find.text('Update Now'), findsOneWidget);
+      expect(find.text('Remind Me Later'), findsOneWidget);
+      expect(find.text('Skip Version'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
     });
   });
 }
