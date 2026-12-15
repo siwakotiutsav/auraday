@@ -14,6 +14,7 @@ class StorageService {
   static const _kUserProfile = 'auraday_user_profile_v1';
   static const _kOnboardingDone = 'auraday_onboarding_done_v1';
   static const _kOnboardingProgress = 'auraday_onboarding_progress_v2';
+  static const _kProductTourDone = 'auraday_product_tour_done_v1';
   static const _kReminders = 'auraday_reminders_v2';
   static const _kQuietHours = 'auraday_quiet_hours_v2';
   static const _kAiSettings = 'auraday_ai_settings_v2';
@@ -101,6 +102,16 @@ class StorageService {
   Future<bool> isOnboardingDone() async {
     final p = await _instance();
     return p.getBool(_kOnboardingDone) ?? false;
+  }
+
+  Future<void> setProductTourDone(bool done) async {
+    final p = await _instance();
+    await p.setBool(_kProductTourDone, done);
+  }
+
+  Future<bool> isProductTourDone() async {
+    final p = await _instance();
+    return p.getBool(_kProductTourDone) ?? false;
   }
 
   Future<void> saveOnboardingProgress(Map<String, dynamic> data) =>

@@ -2,6 +2,11 @@
 
 All notable changes to **AuraDay** are documented here.
 
+## [2.3.0] - 2026-12-14
+### Changed & Added
+- **Clean Workspace by Default (Sample Data Removed):** New users now start with a 100% clean workspace—zero auto-created example tasks, habits, projects/lists, reminders, alarms, or demo calendar entries—paired with welcoming, actionable empty states on every screen.
+- **Interactive 7-Slide Product Tour:** Replaced pre-seeded sample data with a modern purple-themed, swipeable first-run Product Tour covering **AuraDay Overview**, **Calendar Integration**, **Task Management**, **Habits and Reminders**, **AI Assistant**, **Voice Assistant**, and **Getting Started**, featuring custom UI illustrations, touch & desktop mouse/keyboard navigation, a Skip button, and one-tap restart anytime from **Settings → Restart Interactive Product Tour**.
+
 ## [2.2.0] - 2026-12-14
 ### Changed
 - **Native-First OS Voice System Redesign:** Switched default voice synthesis to the operating system's highest-quality native voice with **zero extra downloads required**—automatically detecting & prioritizing **Google Speech Services / Gemini voices** on Android, **Apple Siri voices** on iOS & macOS, **Windows Neural Voices / Speech Platform** on Windows, and **System TTS** on Linux.

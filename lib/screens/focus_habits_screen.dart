@@ -295,7 +295,40 @@ class FocusHabitsScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          ...provider.habits.map((habit) {
+          if (provider.habits.isEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.local_fire_department_rounded,
+                      size: 40,
+                      color: aura.primaryAccent.withValues(alpha: 0.6),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'No habits yet',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Create your own daily habits and track 7-day streaks at your own pace.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _showAddHabitDialog(context),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Create First Habit'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...provider.habits.map((habit) {
             final doneToday = habit.isDoneOn(now);
             final streak = habit.currentStreak(now);
             return Card(

@@ -275,7 +275,41 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
 
           Text('Your Alarms', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 10),
-          ...provider.alarms.map((alarm) {
+          if (provider.alarms.isEmpty)
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.alarm_add_rounded,
+                      size: 40,
+                      color: aura.primaryAccent.withValues(alpha: 0.65),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'No alarms scheduled yet',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Add a morning alarm to wake up with your personalized voice weather & agenda briefing.',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      onPressed: () => _showAlarmEditor(),
+                      icon: const Icon(Icons.add_alarm_rounded, size: 18),
+                      label: const Text('Create Morning Alarm'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            ...provider.alarms.map((alarm) {
             const names = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
             final repeatText = alarm.weekdays.length == 7
                 ? 'Every day'

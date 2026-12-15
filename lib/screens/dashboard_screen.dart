@@ -7,6 +7,7 @@ import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
 import '../widgets/shared_widgets.dart';
+import 'product_tour_screen.dart';
 import 'reminders_screen.dart';
 import 'todo_wizard_screen.dart';
 
@@ -570,10 +571,27 @@ class DashboardScreen extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             if (todayEvents.isEmpty)
-              const Card(
+              Card(
                 child: Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('No calendar events scheduled for today.'),
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.event_available_rounded,
+                        color: aura.primaryAccent.withValues(alpha: 0.7),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'No calendar events today. Connect Google or Outlook Calendar or add an event.',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: onJumpToCalendar,
+                        child: const Text('Open'),
+                      ),
+                    ],
+                  ),
                 ),
               )
             else
@@ -637,17 +655,71 @@ class DashboardScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            ...todayTodos
-                .where((t) => t.source == TaskSource.local)
-                .map(
-                  (task) => AuraTaskCard(
-                    task: task,
-                    onStartFocus: () {
-                      provider.bindTaskToFocus(task);
-                      onJumpToFocus();
-                    },
+            if (todayTodos.where((t) => t.source == TaskSource.local).isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.auto_awesome_rounded,
+                              color: aura.primaryAccent),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Your workspace is clean and ready',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Add your first task with Quick Add above, build a guided plan with the Smart To-Do Wizard, or take the quick Product Tour.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const TodoWizardScreen(),
+                              ),
+                            ),
+                            icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                            label: const Text('Smart To-Do Wizard'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    const ProductTourScreen(isModal: true),
+                              ),
+                            ),
+                            icon: const Icon(Icons.explore_rounded, size: 18),
+                            label: const Text('Product Tour'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
+              )
+            else
+              ...todayTodos
+                  .where((t) => t.source == TaskSource.local)
+                  .map(
+                    (task) => AuraTaskCard(
+                      task: task,
+                      onStartFocus: () {
+                        provider.bindTaskToFocus(task);
+                        onJumpToFocus();
+                      },
+                    ),
+                  ),
 
             const SizedBox(height: 16),
 
@@ -657,24 +729,49 @@ class DashboardScreen extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: provider.habits.map((h) {
-                final done = h.isDoneOn(DateTime.now());
-                final streak = h.currentStreak(DateTime.now());
-                return FilterChip(
-                  selected: done,
-                  avatar: Icon(
-                    iconFromName(h.iconName),
-                    size: 16,
-                    color: done ? aura.primaryAccent : null,
+            if (provider.habits.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.local_fire_department_rounded,
+                        color: aura.warmHighlight,
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'No habits tracked yet. Add a daily habit to start your streak.',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: onJumpToFocus,
+                        child: const Text('Add Habit'),
+                      ),
+                    ],
                   ),
-                  label: Text('${h.title} · 🔥$streak'),
-                  onSelected: (_) => provider.toggleHabitToday(h.id),
-                );
-              }).toList(),
-            ),
+                ),
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: provider.habits.map((h) {
+                  final done = h.isDoneOn(DateTime.now());
+                  final streak = h.currentStreak(DateTime.now());
+                  return FilterChip(
+                    selected: done,
+                    avatar: Icon(
+                      iconFromName(h.iconName),
+                      size: 16,
+                      color: done ? aura.primaryAccent : null,
+                    ),
+                    label: Text('${h.title} · 🔥$streak'),
+                    onSelected: (_) => provider.toggleHabitToday(h.id),
+                  );
+                }).toList(),
+              ),
           ],
         ),
       ),

@@ -54,12 +54,13 @@ class AuraProvider extends ChangeNotifier {
   OAuthIntegrationState _oauth = const OAuthIntegrationState();
 
   bool _isSyncingCalendar = false;
-  String _syncStatusMessage = 'Demo Mode · Outlook & Google active';
+  String _syncStatusMessage = 'Ready · Connect Google or Outlook Calendar';
   bool _isLoadingWeather = false;
 
   // User Profile & Multi-Device Google Drive Cloud Sync
   UserProfile _userProfile = const UserProfile();
   bool _hasCompletedWelcome = false;
+  bool _hasCompletedProductTour = false;
   bool _autoCloudSync = true;
   bool _isCloudSyncing = false;
   String _cloudSyncStatus = 'Local device only · Sign in with Gmail to sync';
@@ -94,7 +95,7 @@ class AuraProvider extends ChangeNotifier {
   int _focusRemainingSeconds = 25 * 60;
   bool _isFocusRunning = false;
   String? _focusedTaskId;
-  int _completedFocusSessionsToday = 2;
+  int _completedFocusSessionsToday = 0;
 
   List<TodoListModel> get lists => List.unmodifiable(_lists);
   List<TodoItem> get todos => List.unmodifiable(_todos);
@@ -113,6 +114,7 @@ class AuraProvider extends ChangeNotifier {
 
   UserProfile get userProfile => _userProfile;
   bool get hasCompletedWelcome => _hasCompletedWelcome;
+  bool get hasCompletedProductTour => _hasCompletedProductTour;
   bool get autoCloudSync => _autoCloudSync;
   bool get isCloudSyncing => _isCloudSyncing;
   String get cloudSyncStatus => _cloudSyncStatus;
@@ -233,12 +235,16 @@ class AuraProvider extends ChangeNotifier {
   Future<void> initialize({
     bool fetchLiveWeather = true,
     bool skipWelcome = false,
+    bool skipTour = false,
   }) async {
     if (_isLoaded) return;
 
     await _loadOrSeedData();
     if (skipWelcome) {
       _hasCompletedWelcome = true;
+      _hasCompletedProductTour = true;
+    } else if (skipTour) {
+      _hasCompletedProductTour = true;
     }
     _isLoaded = true;
     notifyListeners();
@@ -270,45 +276,17 @@ class AuraProvider extends ChangeNotifier {
         orElse: () => AuraAtmosphere.dawnLavender,
       );
       _useFahrenheit = prefs['useFahrenheit'] as bool? ?? true;
-      _completedFocusSessionsToday = prefs['focusSessions'] as int? ?? 2;
+      _completedFocusSessionsToday = prefs['focusSessions'] as int? ?? 0;
     }
 
+    // Start with a clean workspace — do not auto-create sample projects/lists.
     final savedLists = await _storage.loadLists();
     if (savedLists != null && savedLists.isNotEmpty) {
       _lists = savedLists
           .map((e) => TodoListModel.fromJson(e as Map<String, dynamic>))
           .toList();
     } else {
-      _lists = const [
-        TodoListModel(
-          id: 'personal',
-          name: 'Personal',
-          iconName: 'home',
-          colorValue: 0xFF8B5CF6,
-          isBuiltIn: true,
-        ),
-        TodoListModel(
-          id: 'work',
-          name: 'Work & Projects',
-          iconName: 'work',
-          colorValue: 0xFFA855F7,
-          isBuiltIn: true,
-        ),
-        TodoListModel(
-          id: 'health',
-          name: 'Health & Wellness',
-          iconName: 'fitness',
-          colorValue: 0xFFEC4899,
-          isBuiltIn: true,
-        ),
-        TodoListModel(
-          id: 'groceries',
-          name: 'Errands & Shopping',
-          iconName: 'shopping',
-          colorValue: 0xFF6366F1,
-          isBuiltIn: true,
-        ),
-      ];
+      _lists = [];
     }
 
     final savedOAuth = await _storage.loadOAuth();
@@ -316,7 +294,7 @@ class AuraProvider extends ChangeNotifier {
       _oauth = OAuthIntegrationState.fromJson(savedOAuth);
     } else if (AppConfig.hasBundledGoogleAuth || AppConfig.hasBundledOutlookAuth) {
       _oauth = OAuthIntegrationState(
-        demoMode: true,
+        demoMode: false,
         googleClientId: AppConfig.googleClientId,
         outlookClientId: AppConfig.outlookClientId,
       );
@@ -337,6 +315,8 @@ class AuraProvider extends ChangeNotifier {
         _onboardingProgress.completed ||
         await _storage.isOnboardingDone() ||
         _userProfile.isSignedIn;
+    _hasCompletedProductTour =
+        await _storage.isProductTourDone() || _hasCompletedWelcome;
     if (prefs != null) {
       _autoCloudSync = prefs['autoCloudSync'] as bool? ?? true;
     }
@@ -366,8 +346,9 @@ class AuraProvider extends ChangeNotifier {
       _reminders = savedReminders
           .map((e) => ReminderItem.fromJson(e as Map<String, dynamic>))
           .toList();
+    } else {
+      _reminders = [];
     }
-    _refreshSmartReminders();
 
     final savedWeather = await _storage.loadWeather();
     if (savedWeather != null) {
@@ -379,13 +360,15 @@ class AuraProvider extends ChangeNotifier {
       _briefingConfig = MorningBriefingConfig.fromJson(savedBriefing);
     }
 
+    // Start with a clean workspace — no auto-seeded tasks, calendar entries,
+    // alarms, habits, or reminders.
     final savedTodos = await _storage.loadTodos();
     if (savedTodos != null && savedTodos.isNotEmpty) {
       _todos = savedTodos
           .map((e) => TodoItem.fromJson(e as Map<String, dynamic>))
           .toList();
     } else {
-      _seedInitialTodos();
+      _todos = [];
     }
 
     final savedEvents = await _storage.loadEvents();
@@ -394,14 +377,7 @@ class AuraProvider extends ChangeNotifier {
           .map((e) => CalendarEvent.fromJson(e as Map<String, dynamic>))
           .toList();
     } else {
-      final demo = CalendarSyncService.buildDemoSyncData();
-      _events = demo.events;
-      for (final st in demo.scheduledTodos) {
-        if (!_todos.any((t) => t.id == st.id)) {
-          _todos.add(st);
-        }
-      }
-      _syncStatusMessage = demo.message;
+      _events = [];
     }
 
     final savedAlarms = await _storage.loadAlarms();
@@ -410,30 +386,7 @@ class AuraProvider extends ChangeNotifier {
           .map((e) => AlarmModel.fromJson(e as Map<String, dynamic>))
           .toList();
     } else {
-      _alarms = const [
-        AlarmModel(
-          id: 'alarm_morning_1',
-          label: 'Morning Voice Briefing',
-          hour: 7,
-          minute: 0,
-          enabled: true,
-          weekdays: [1, 2, 3, 4, 5],
-          speakMorningBriefing: true,
-          gradualFadeIn: true,
-          challengeType: WakeChallengeType.mathPuzzle,
-        ),
-        AlarmModel(
-          id: 'alarm_weekend_1',
-          label: 'Weekend Slow Sunrise',
-          hour: 8,
-          minute: 30,
-          enabled: false,
-          weekdays: [6, 7],
-          speakMorningBriefing: true,
-          gradualFadeIn: true,
-          challengeType: WakeChallengeType.tapSequence,
-        ),
-      ];
+      _alarms = [];
     }
 
     final savedHabits = await _storage.loadHabits();
@@ -442,103 +395,15 @@ class AuraProvider extends ChangeNotifier {
           .map((e) => HabitItem.fromJson(e as Map<String, dynamic>))
           .toList();
     } else {
-      final now = DateTime.now();
-      String iso(int daysAgo) {
-        final d = now.subtract(Duration(days: daysAgo));
-        return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-      }
-
-      _habits = [
-        HabitItem(
-          id: 'hab_1',
-          title: 'Morning Hydration',
-          iconName: 'water',
-          completedDates: [iso(4), iso(3), iso(2), iso(1), iso(0)],
-        ),
-        HabitItem(
-          id: 'hab_2',
-          title: '20m Deep Focus',
-          iconName: 'bolt',
-          completedDates: [iso(3), iso(2), iso(1)],
-        ),
-        HabitItem(
-          id: 'hab_3',
-          title: 'Evening Plan Review',
-          iconName: 'moon',
-          completedDates: [iso(5), iso(4), iso(2), iso(1)],
-        ),
-        HabitItem(
-          id: 'hab_4',
-          title: '30m Movement',
-          iconName: 'fitness',
-          completedDates: [iso(2), iso(1), iso(0)],
-        ),
-      ];
+      _habits = [];
     }
-  }
 
-  void _seedInitialTodos() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    _todos = [
-      TodoItem(
-        id: 'todo_1',
-        title: 'Launch AuraDay v1.0 on GitHub',
-        notes: 'Verify Android, iOS, Windows, macOS & Ubuntu builds',
-        listId: 'work',
-        isImportant: true,
-        inMyDay: true,
-        dueDate: today.add(const Duration(hours: 17)),
-        priority: TaskPriority.urgent,
-        estimatedMinutes: 45,
-        subTasks: const [
-          SubTask(id: 'st_1', title: 'Polish purple UI & dynamic theme', isCompleted: true),
-          SubTask(id: 'st_2', title: 'Test voice morning briefing script', isCompleted: true),
-          SubTask(id: 'st_3', title: 'Review Outlook & Google calendar sync', isCompleted: false),
-          SubTask(id: 'st_4', title: 'Push release tag v1.0.0 to GitHub', isCompleted: false),
-        ],
-        createdAt: today,
-      ),
-      TodoItem(
-        id: 'todo_2',
-        title: '30-minute morning workout & stretch',
-        listId: 'health',
-        inMyDay: true,
-        dueDate: today.add(const Duration(hours: 8)),
-        priority: TaskPriority.medium,
-        recurrence: RecurrenceRule.daily,
-        estimatedMinutes: 30,
-        subTasks: const [
-          SubTask(id: 'st_2a', title: 'Warm-up mobility (5 min)', isCompleted: true),
-          SubTask(id: 'st_2b', title: 'Core & cardio circuit', isCompleted: false),
-        ],
-        createdAt: today,
-      ),
-      TodoItem(
-        id: 'todo_3',
-        title: 'Pick up fresh berries, oat milk & coffee beans',
-        listId: 'groceries',
-        inMyDay: true,
-        dueDate: today.add(const Duration(hours: 18)),
-        priority: TaskPriority.low,
-        estimatedMinutes: 20,
-        createdAt: today,
-      ),
-      TodoItem(
-        id: 'todo_4',
-        title: 'Prepare weekend trip packing list',
-        listId: 'personal',
-        inMyDay: false,
-        dueDate: today.add(const Duration(days: 2, hours: 10)),
-        priority: TaskPriority.medium,
-        estimatedMinutes: 15,
-        subTasks: const [
-          SubTask(id: 'st_4a', title: 'Check 3-day weather forecast', isCompleted: false),
-          SubTask(id: 'st_4b', title: 'Pack portable charger & headphones', isCompleted: false),
-        ],
-        createdAt: today,
-      ),
-    ];
+    if (_todos.isNotEmpty ||
+        _events.isNotEmpty ||
+        _habits.isNotEmpty ||
+        _alarms.isNotEmpty) {
+      _refreshSmartReminders();
+    }
   }
 
   // --- Derived Views & Metrics ---
@@ -582,7 +447,7 @@ class AuraProvider extends ChangeNotifier {
 
   double get todayCompletionRatio {
     final todayItems = myDayTodos;
-    if (todayItems.isEmpty) return 1.0;
+    if (todayItems.isEmpty) return 0.0;
     final done = todayItems.where((t) => t.isCompleted).length;
     return done / todayItems.length;
   }
@@ -607,7 +472,7 @@ class AuraProvider extends ChangeNotifier {
 
   Future<TodoItem> addQuickTask(String rawInput, {String? fallbackListId}) async {
     final parsed = NaturalLanguageParser.parse(rawInput);
-    String resolvedListId = fallbackListId ?? 'personal';
+    String resolvedListId = fallbackListId ?? '';
     if (parsed.listTag != null) {
       final match = _lists.where(
         (l) => l.name.toLowerCase().contains(parsed.listTag!.toLowerCase()),
@@ -1888,11 +1753,33 @@ class AuraProvider extends ChangeNotifier {
   }
 
   Future<void> reopenOnboardingWizard() async {
+    _hasCompletedProductTour = true;
     _hasCompletedWelcome = false;
     _onboardingProgress = _onboardingProgress.copyWith(completed: false);
     notifyListeners();
+    await _storage.setProductTourDone(true);
     await _storage.setOnboardingDone(false);
     await _storage.saveOnboardingProgress(_onboardingProgress.toJson());
+  }
+
+  Future<void> completeProductTour({bool alsoSkipSetup = false}) async {
+    _hasCompletedProductTour = true;
+    if (alsoSkipSetup) {
+      _hasCompletedWelcome = true;
+      _onboardingProgress = _onboardingProgress.copyWith(completed: true);
+    }
+    notifyListeners();
+    await _storage.setProductTourDone(true);
+    if (alsoSkipSetup) {
+      await _storage.setOnboardingDone(true);
+      await _storage.saveOnboardingProgress(_onboardingProgress.toJson());
+    }
+  }
+
+  Future<void> restartProductTour() async {
+    _hasCompletedProductTour = false;
+    notifyListeners();
+    await _storage.setProductTourDone(false);
   }
 
   // --- Calendar Wizard: ICS Import & Calendar Colors ---

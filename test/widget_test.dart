@@ -1,5 +1,7 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
+import 'package:auraday/screens/dashboard_screen.dart';
+import 'package:auraday/screens/settings_sync_screen.dart';
 import 'package:auraday/services/ai_assistant_service.dart';
 import 'package:auraday/services/calendar_sync_service.dart';
 import 'package:auraday/services/google_cloud_sync_service.dart';
@@ -370,7 +372,12 @@ END:VCALENDAR''';
       expect(r4.succeeded, isTrue);
       expect(r4.command.recurrence.frequency, RecurrenceFrequency.weekdays);
 
-      // 5. Move calendar event
+      // 5. Create & move calendar event
+      await provider.addCalendarEvent(
+        title: 'Dentist Appointment',
+        startTime: DateTime(2026, 12, 15, 14, 0),
+        endTime: DateTime(2026, 12, 15, 15, 0),
+      );
       final r5 = await provider.executeVoiceCommand(
         'Move my dentist appointment to Friday.',
         speakConfirmation: false,
@@ -443,13 +450,55 @@ END:VCALENDAR''';
     });
   });
 
+  group('Clean Workspace & Interactive Product Tour', () {
+    test('new users start with a completely clean workspace (no sample data)', () async {
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false);
+
+      expect(provider.todos, isEmpty);
+      expect(provider.habits, isEmpty);
+      expect(provider.lists, isEmpty);
+      expect(provider.reminders, isEmpty);
+      expect(provider.events, isEmpty);
+      expect(provider.alarms, isEmpty);
+      expect(provider.completedFocusSessionsToday, 0);
+      expect(provider.todayCompletionRatio, 0.0);
+      expect(provider.oauth.demoMode, isFalse);
+      expect(provider.hasCompletedProductTour, isFalse);
+      provider.dispose();
+    });
+  });
+
   group('AuraDay End-to-End Widget Tests', () {
-    testWidgets('walks through 8-step First-Run Setup Wizard and enters app', (
+    testWidgets('walks through 7-slide Interactive Product Tour and 8-step Setup Wizard', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
         const AuraDayApp(useGoogleFonts: false, fetchLiveWeather: false),
       );
+      await tester.pumpAndSettle();
+
+      // Slide 1..7 of Interactive Product Tour
+      const tourTitles = [
+        'AuraDay Overview',
+        'Calendar Integration',
+        'Task Management',
+        'Habits and Reminders',
+        'AI Assistant',
+        'Voice Assistant',
+        'Getting Started',
+      ];
+      for (var i = 0; i < tourTitles.length; i++) {
+        expect(find.text(tourTitles[i]), findsOneWidget);
+        expect(find.text('${i + 1} / 7'), findsOneWidget);
+        if (i < tourTitles.length - 1) {
+          await tester.tap(find.text('Next'));
+          await tester.pumpAndSettle();
+        }
+      }
+
+      // Proceed from Product Tour to 8-Step Setup Wizard
+      await tester.tap(find.text('Continue to Setup'));
       await tester.pumpAndSettle();
 
       expect(find.text('Step 1 of 8'), findsOneWidget);
@@ -463,6 +512,18 @@ END:VCALENDAR''';
       await tester.tap(find.text('Skip Setup'));
       await tester.pumpAndSettle();
       expect(find.text('Play Morning Briefing'), findsOneWidget);
+      final dashScrollable = find
+          .descendant(
+            of: find.byType(DashboardScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Your workspace is clean and ready'),
+        250,
+        scrollable: dashScrollable,
+      );
+      expect(find.text('Your workspace is clean and ready'), findsOneWidget);
     });
 
     testWidgets('navigates all 7 tabs, Smart To-Do Wizard, Calendar Wizard, AI & Reminders', (
@@ -576,10 +637,30 @@ END:VCALENDAR''';
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Focus & Habits'), findsOneWidget);
 
-      // 7. Sync & Theme Studio
+      // 7. Sync & Theme Studio + Restart Interactive Product Tour from Settings
       await tester.tap(find.text('Sync').last);
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Sync & Purple Theme Studio'), findsOneWidget);
+      final settingsScrollable = find
+          .descendant(
+            of: find.byType(SettingsSyncScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Re-run 8-Step Setup Wizard'),
+        250,
+        scrollable: settingsScrollable,
+      );
+      await tester.ensureVisible(find.text('Restart Interactive Product Tour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Restart Interactive Product Tour'));
+      await tester.pumpAndSettle();
+      expect(find.text('AuraDay Tour'), findsOneWidget);
+      expect(find.text('AuraDay Overview'), findsOneWidget);
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      expect(find.text('Restart Interactive Product Tour'), findsOneWidget);
     });
   });
 }

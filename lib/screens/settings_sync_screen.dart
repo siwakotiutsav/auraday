@@ -7,6 +7,7 @@ import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
 import '../widgets/google_setup_dialog.dart';
+import 'product_tour_screen.dart';
 import 'voice_studio_screen.dart';
 
 class SettingsSyncScreen extends StatefulWidget {
@@ -223,17 +224,6 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: oauth.demoMode,
-                    onChanged: (v) => provider.updateOAuthConfig(demoMode: v),
-                    title: const Text('Built-In Demo Mode'),
-                    subtitle: const Text(
-                      'Shows realistic Outlook & Google Calendar schedules immediately until you add your own OAuth Client IDs.',
-                    ),
-                  ),
-                  const Divider(height: 24),
-
                   // Google Calendar & Tasks (Zero-Config 1-Click Sign-In)
                   Row(
                     children: [
@@ -433,6 +423,20 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => const VoiceStudioScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.explore_rounded),
+                  title: const Text('Restart Interactive Product Tour'),
+                  subtitle: const Text(
+                    'Replay the 7-slide guided walkthrough of AuraDay features',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const ProductTourScreen(isModal: true),
                     ),
                   ),
                 ),

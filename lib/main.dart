@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'screens/home_shell.dart';
+import 'screens/product_tour_screen.dart';
 import 'screens/welcome_sign_in_screen.dart';
 import 'state/aura_provider.dart';
 import 'theme/aura_theme.dart';
@@ -17,12 +18,14 @@ class AuraDayApp extends StatefulWidget {
   final bool useGoogleFonts;
   final bool fetchLiveWeather;
   final bool skipWelcome;
+  final bool skipTour;
 
   const AuraDayApp({
     super.key,
     this.useGoogleFonts = true,
     this.fetchLiveWeather = true,
     this.skipWelcome = false,
+    this.skipTour = false,
   });
 
   @override
@@ -39,6 +42,7 @@ class _AuraDayAppState extends State<AuraDayApp> {
       ..initialize(
         fetchLiveWeather: widget.fetchLiveWeather,
         skipWelcome: widget.skipWelcome,
+        skipTour: widget.skipTour,
       );
   }
 
@@ -73,9 +77,11 @@ class _AuraDayAppState extends State<AuraDayApp> {
                 ? const Scaffold(
                     body: Center(child: CircularProgressIndicator()),
                   )
-                : (provider.hasCompletedWelcome
-                    ? const HomeShell()
-                    : const WelcomeSignInScreen()),
+                : !provider.hasCompletedProductTour
+                    ? const ProductTourScreen()
+                    : (!provider.hasCompletedWelcome
+                        ? const WelcomeSignInScreen()
+                        : const HomeShell()),
           );
         },
       ),

@@ -323,19 +323,12 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: provider.oauth.demoMode,
-          activeThumbColor: Colors.white,
-          title: const Text(
-            'Enable Demo Calendar & Tasks',
-            style: TextStyle(color: Colors.white),
+        Text(
+          'You can also connect Google Calendar, Outlook Calendar, or import .ics files anytime from the Calendar Wizard or Settings.',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.8),
+            fontSize: 12,
           ),
-          subtitle: Text(
-            'Shows sample Outlook & Google items until you connect live keys.',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.75)),
-          ),
-          onChanged: (v) => provider.updateOAuthConfig(demoMode: v),
         ),
       ],
     );

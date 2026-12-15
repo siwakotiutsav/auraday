@@ -237,7 +237,7 @@ class CalendarSyncService {
       return const SyncResult(
         events: [],
         scheduledTodos: [],
-        message: 'Connect Google or Outlook in Settings, or turn on Demo Mode.',
+        message: 'Connect Google or Outlook Calendar in Settings or Calendar Wizard.',
       );
     }
 

@@ -18,6 +18,7 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
 | **iOS** | [Download AuraDay-iOS-unsigned.ipa](https://github.com/siwakotiutsav/auraday/releases/latest/download/AuraDay-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |
 
 ## Highlights
+- **Clean Workspace & Interactive 7-Slide Product Tour:** New users start with zero example clutter—no pre-created tasks, habits, projects, reminders, or calendar entries—guided instead by a modern purple-themed, swipeable Product Tour across desktop and mobile that can be skipped or replayed anytime from **Settings**.
 - **Native OS Premium Voice & Profiles (Sita, Rabina, Utsav, Ram):** Uses your device's highest-quality native voice out of the box with zero extra downloads—**Google Speech / Gemini** (Android), **Apple Siri** (iOS/macOS), **Windows Neural Voices** (Windows), and **System TTS** (Linux)—respecting OS accessibility settings, with optional **Kokoro → Piper** fallback only if native voices are unavailable ([docs/NATURAL_VOICE_SETUP.md](docs/NATURAL_VOICE_SETUP.md)).
 - **Spoken Voice Assistant & AI Voice Integration:** Speak commands like *"Create a task to finish my physics report tomorrow"*, *"Remind me to call Rabina at 6 PM"*, *"Move my dentist appointment to Friday"*, or *"Plan my week"*—with Text-Only vs Voice-Enabled AI modes and **Local Only / Hybrid / Cloud Enhanced** privacy modes.
 - **One-Click Gmail Sign-In & Multi-Device Cloud Sync:** Sign in with your Google (Gmail) account to load your profile & avatar, personalize your Morning Voice Briefing, link Google Calendar/Tasks, and privately sync all tasks, subtasks, lists, alarms, habits, and theme across **Android, iOS, Windows, macOS & Ubuntu** via Google Drive's hidden `appDataFolder` (with full offline guest mode too). See [docs/GOOGLE_SIGNIN_SETUP.md](docs/GOOGLE_SIGNIN_SETUP.md) to enable one-click sign-in via GitHub Secrets.
@@ -30,7 +31,7 @@ Visit the [Releases Page](https://github.com/siwakotiutsav/auraday/releases/late
   - **Natural-Language Quick-Add** (e.g., `"Gym tomorrow 7am !high #Health every day"`)
 - **Unified Outlook + Google Calendar Sync:**
   - Real **Google Calendar v3 / Google Tasks** and **Microsoft Graph (Outlook Calendar / MS To Do)** OAuth 2.0 PKCE integration
-  - Built-in **Demo Mode** so every feature works right away before adding API client IDs
+  - Built-in **Calendar Setup Wizard** with `.ics` file import, custom calendar colors, and sync diagnostics
 - **Live Weather (Open-Meteo):** Free real-time weather & hourly forecast for any city worldwide (zero API key needed) + weather-aware outfit/umbrella advice.
 - **Built-In Pomodoro Focus Timer & Habit Streaks:** Link any task to a focus session, track 7-day habit streaks, and watch your daily completion ring fill up.
 

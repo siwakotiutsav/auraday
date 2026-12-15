@@ -101,7 +101,12 @@ class _TodoScreenState extends State<TodoScreen> {
       _ => provider.lists
           .firstWhere(
             (l) => l.id == _selectedView,
-            orElse: () => provider.lists.first,
+            orElse: () => const TodoListModel(
+              id: 'all',
+              name: 'All Tasks',
+              iconName: 'list',
+              colorValue: 0xFF8B5CF6,
+            ),
           )
           .name,
     };
@@ -182,6 +187,15 @@ class _TodoScreenState extends State<TodoScreen> {
                           onTap: () =>
                               setState(() => _selectedView = 'from_calendars'),
                         ),
+                        _ViewChip(
+                          label: 'All Tasks',
+                          icon: Icons.inbox_rounded,
+                          count: provider.todos
+                              .where((t) => !t.isCompleted)
+                              .length,
+                          selected: _selectedView == 'all',
+                          onTap: () => setState(() => _selectedView = 'all'),
+                        ),
                         ...provider.lists.map(
                           (list) => _ViewChip(
                             label: list.name,
@@ -197,7 +211,7 @@ class _TodoScreenState extends State<TodoScreen> {
                         ),
                         ActionChip(
                           avatar: const Icon(Icons.add_rounded, size: 16),
-                          label: const Text('New List'),
+                          label: const Text('New Project / List'),
                           onPressed: _showCreateListDialog,
                         ),
                       ],
@@ -208,7 +222,7 @@ class _TodoScreenState extends State<TodoScreen> {
                     defaultListId:
                         provider.lists.any((l) => l.id == _selectedView)
                             ? _selectedView
-                            : 'personal',
+                            : '',
                     onOpenWizard: _openWizard,
                   ),
                   const SizedBox(height: 10),
@@ -240,14 +254,20 @@ class _TodoScreenState extends State<TodoScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'All clear in $viewTitle',
+                        'Your workspace is clean',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Use Quick Add above or launch a To-Do Wizard to break a goal into steps.',
+                        'Use Quick Add above, create a project list, or launch the Smart To-Do Wizard to plan a goal.',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 14),
+                      FilledButton.tonalIcon(
+                        onPressed: _openWizard,
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                        label: const Text('Launch Smart To-Do Wizard'),
                       ),
                     ],
                   ),

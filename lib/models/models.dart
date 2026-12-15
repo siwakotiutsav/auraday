@@ -957,7 +957,7 @@ class OAuthIntegrationState {
   final DateTime? lastSyncedAt;
 
   const OAuthIntegrationState({
-    this.demoMode = true,
+    this.demoMode = false,
     this.googleClientId = '',
     this.googleAccessToken = '',
     this.googleEmail = '',
@@ -1010,7 +1010,7 @@ class OAuthIntegrationState {
 
   factory OAuthIntegrationState.fromJson(Map<String, dynamic> json) =>
       OAuthIntegrationState(
-        demoMode: json['demoMode'] as bool? ?? true,
+        demoMode: json['demoMode'] as bool? ?? false,
         googleClientId: json['googleClientId'] as String? ?? '',
         googleAccessToken: json['googleAccessToken'] as String? ?? '',
         googleEmail: json['googleEmail'] as String? ?? '',
