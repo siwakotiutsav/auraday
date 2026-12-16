@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
@@ -19,6 +21,8 @@ class MainActivity : FlutterActivity() {
     private var oauthChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingSpeechResult: MethodChannel.Result? = null
+    private var activePlayer: MediaPlayer? = null
+    private var pendingPlayResult: MethodChannel.Result? = null
 
     companion object {
         private const val REQ_VOICE_PERMISSIONS = 4101
@@ -44,8 +48,71 @@ class MainActivity : FlutterActivity() {
                     handleStartSpeechCapture(prompt, result)
                 }
                 "getInstalledApps" -> handleGetInstalledApps(result)
+                "getAppCacheDir" -> result.success(cacheDir.absolutePath)
+                "playWavFile" -> {
+                    val path = call.argument<String>("path")
+                    if (path.isNullOrEmpty()) {
+                        result.success(false)
+                    } else {
+                        handlePlayWavFile(path, result)
+                    }
+                }
+                "stopWavFile" -> {
+                    stopActivePlayer(completed = false)
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun stopActivePlayer(completed: Boolean) {
+        try {
+            activePlayer?.let { mp ->
+                if (mp.isPlaying) {
+                    mp.stop()
+                }
+                mp.release()
+            }
+        } catch (_: Exception) {
+        } finally {
+            activePlayer = null
+        }
+        pendingPlayResult?.let { pending ->
+            pendingPlayResult = null
+            try {
+                pending.success(completed)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun handlePlayWavFile(path: String, result: MethodChannel.Result) {
+        stopActivePlayer(completed = false)
+        try {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                setDataSource(path)
+                setOnCompletionListener {
+                    stopActivePlayer(completed = true)
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopActivePlayer(completed = false)
+                    true
+                }
+                prepare()
+                start()
+            }
+            activePlayer = mp
+            pendingPlayResult = result
+        } catch (_: Exception) {
+            stopActivePlayer(completed = false)
+            result.success(false)
         }
     }
 
@@ -141,6 +208,11 @@ class MainActivity : FlutterActivity() {
             pendingSpeechResult?.success(spoken)
             pendingSpeechResult = null
         }
+    }
+
+    override fun onDestroy() {
+        stopActivePlayer(completed = false)
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -35,6 +35,9 @@ class KoshiraVoiceService {
   bool get isSpeaking => _isSpeaking;
   String get activeVoiceLabel => _activeVoiceLabel;
   String get lastUsedEngine => _lastUsedEngine;
+  String get lastDiagnostic => kokoro.lastDiagnostic;
+  bool get usedFallbackOnLastSpeech =>
+      _lastUsedEngine.contains('Auto Fallback');
 
   static const _femaleNames = [
     'aria',
@@ -263,14 +266,16 @@ class KoshiraVoiceService {
         speechRate: settings.speechRate,
       );
       if (playedOffline) {
-        _lastUsedEngine = 'Kokoro TTS (${kokoroPack.voiceId})';
+        _lastUsedEngine =
+            'Kokoro TTS (${kokoroPack.voiceId}) · 24 kHz Neural';
         _isSpeaking = false;
         onStateChanged?.call();
         return;
       }
-      // Automatic fallback to Device/System Voice if offline synthesis fails
+      // Automatic fallback to Device/System Voice with honest diagnostic detail
+      final reason = kokoro.lastError ?? 'runtime unavailable';
       _lastUsedEngine =
-          'Device/System Voice (Auto Fallback from ${kokoroPack.voiceId})';
+          'Device/System Voice (Auto Fallback from ${kokoroPack.voiceId}: $reason)';
     } else {
       _lastUsedEngine = 'Device/System Voice';
     }

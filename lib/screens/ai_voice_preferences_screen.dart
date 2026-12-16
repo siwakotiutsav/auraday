@@ -416,6 +416,39 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (provider.voiceService.usedFallbackOnLastSpeech
+                              ? Colors.orangeAccent
+                              : aura.primaryAccent)
+                          .withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: aura.glassBorder),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Engine: ${provider.voiceService.lastUsedEngine}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          provider.voiceService.lastDiagnostic,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 12),
                   Text(
                     'Speaking Speed (${(vp.speechRate * 2).toStringAsFixed(1)}x)',

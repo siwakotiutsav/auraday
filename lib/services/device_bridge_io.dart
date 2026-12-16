@@ -1,5 +1,50 @@
+import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
+
+typedef _WinPlaySoundCNative = Int32 Function(
+  Pointer<Utf16> pszSound,
+  IntPtr hmod,
+  Uint32 fdwSound,
+);
+typedef _WinPlaySoundCDart = int Function(
+  Pointer<Utf16> pszSound,
+  int hmod,
+  int fdwSound,
+);
+
+const int _sndSync = 0x0000;
+const int _sndNodefault = 0x0002;
+const int _sndFilename = 0x00020000;
+
+bool _playWindowsWavSync(String path) {
+  try {
+    final winmm = DynamicLibrary.open('winmm.dll');
+    final playSound = winmm.lookupFunction<_WinPlaySoundCNative, _WinPlaySoundCDart>(
+      'PlaySoundW',
+    );
+    final ptr = path.toNativeUtf16();
+    try {
+      return playSound(ptr, 0, _sndFilename | _sndSync | _sndNodefault) != 0;
+    } finally {
+      calloc.free(ptr);
+    }
+  } catch (_) {
+    return false;
+  }
+}
+
+void _stopWindowsWav() {
+  try {
+    final winmm = DynamicLibrary.open('winmm.dll');
+    final playSound = winmm.lookupFunction<_WinPlaySoundCNative, _WinPlaySoundCDart>(
+      'PlaySoundW',
+    );
+    playSound(nullptr, 0, 0);
+  } catch (_) {}
+}
 
 class DeviceAppEntry {
   final String name;
@@ -15,6 +60,7 @@ class DeviceAppEntry {
 
 class DeviceBridge {
   static const MethodChannel _channel = MethodChannel('com.koshira.app/device');
+  static Process? _activeUnixAudioProc;
 
   static const List<DeviceAppEntry> fallbackApps = [
     DeviceAppEntry(name: 'YouTube', identifier: 'youtube', category: 'Video'),
@@ -250,5 +296,89 @@ try {
       }
     } catch (_) {}
     return null;
+  }
+
+  /// Returns a writable per-app cache directory across Android, iOS, Windows,
+  /// macOS, and Linux (safe on Android 14–16 scoped storage / Pixel 10 Pro).
+  static Future<String> getAppCacheDir() async {
+    if (Platform.isAndroid || Platform.isIOS) {
+      try {
+        final dir = await _channel.invokeMethod<String>('getAppCacheDir');
+        if (dir != null && dir.isNotEmpty) return dir;
+      } catch (_) {}
+      return Directory.systemTemp.path;
+    }
+    if (Platform.isWindows) {
+      final base =
+          Platform.environment['LOCALAPPDATA'] ?? Directory.systemTemp.path;
+      return '$base\\Koshira';
+    }
+    if (Platform.isMacOS) {
+      final home = Platform.environment['HOME'] ?? Directory.systemTemp.path;
+      return '$home/Library/Caches/Koshira';
+    }
+    if (Platform.isLinux) {
+      final home = Platform.environment['HOME'] ?? Directory.systemTemp.path;
+      return '$home/.cache/koshira';
+    }
+    return Directory.systemTemp.path;
+  }
+
+  /// Plays a local PCM WAV file natively with low latency across every platform:
+  /// - Android: `android.media.MediaPlayer` (`USAGE_ASSISTANT` / `SPEECH`)
+  /// - iOS: `AVAudioPlayer` (`AVAudioSession .playback / .spokenAudio`)
+  /// - Windows (x64 & ARM64): Win32 `PlaySoundW` (`winmm.dll` via FFI)
+  /// - macOS: `afplay`
+  /// - Linux: `paplay` (PulseAudio / PipeWire) with fallback to `aplay`
+  static Future<bool> playWavFile(String wavPath) async {
+    await stopWavFile();
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        final ok = await _channel.invokeMethod<bool>(
+          'playWavFile',
+          {'path': wavPath},
+        );
+        return ok ?? false;
+      }
+      if (Platform.isWindows) {
+        return await Isolate.run(() => _playWindowsWavSync(wavPath));
+      }
+      if (Platform.isMacOS) {
+        _activeUnixAudioProc = await Process.start('afplay', [wavPath]);
+        final code = await _activeUnixAudioProc!.exitCode;
+        _activeUnixAudioProc = null;
+        return code == 0;
+      }
+      if (Platform.isLinux) {
+        try {
+          _activeUnixAudioProc = await Process.start('paplay', [wavPath]);
+          final code = await _activeUnixAudioProc!.exitCode;
+          _activeUnixAudioProc = null;
+          if (code == 0) return true;
+        } catch (_) {}
+        _activeUnixAudioProc = await Process.start('aplay', [wavPath]);
+        final code = await _activeUnixAudioProc!.exitCode;
+        _activeUnixAudioProc = null;
+        return code == 0;
+      }
+    } catch (_) {
+      _activeUnixAudioProc = null;
+    }
+    return false;
+  }
+
+  static Future<void> stopWavFile() async {
+    try {
+      if (Platform.isAndroid || Platform.isIOS) {
+        await _channel.invokeMethod<void>('stopWavFile');
+      } else if (Platform.isWindows) {
+        _stopWindowsWav();
+      } else {
+        _activeUnixAudioProc?.kill();
+        _activeUnixAudioProc = null;
+      }
+    } catch (_) {
+      _activeUnixAudioProc = null;
+    }
   }
 }

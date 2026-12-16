@@ -2,6 +2,12 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.1.5] - 2026-12-16
+### Real In-Process Kokoro ONNX Neural Voice Engine Fix (Android ARM64, Windows ARM64/x64, macOS, iOS & Linux)
+- **Fixed Kokoro Falling Back to OS Voice:** Replaced the broken external `kokoro-tts` CLI call with a genuine in-process **`sherpa_onnx` (`kokoro-int8-multi-lang-v1_0`)** ONNX Runtime inference engine producing native **24 kHz neural audio** for **Koshira Female Voice (`af_heart`, sid=3)** and **Koshira Male Voice (`am_michael`, sid=16)** with zero external binaries or runtime downloads.
+- **Verified Cross-Platform Native Playback & Windows 11 ARM64 Fix:** Preloads the bundled `onnxruntime.dll` on Windows 11 (x64 & Snapdragon X Elite ARM64) so `C:\Windows\System32\onnxruntime.dll` cannot shadow it, extracts bundled Kokoro assets once into app cache, plays WAV natively (`MediaPlayer` on Android, `AVAudioPlayer` on iOS, Win32 `PlaySoundW` on Windows, `afplay` on macOS, `paplay`/`aplay` on Linux), and releases `OfflineTts` immediately after every utterance.
+- **Custom Pronunciation Lexicon & Honest Engine Diagnostics:** Bundled `lexicon-koshira.txt` so Kokoro pronounces *"Koshira"*, *"Pomodoro"*, *"Detox"*, and *"Subtasks"* naturally, and added a live **Engine Status** indicator in **Settings → Voice & Wake Word Settings**.
+
 ## [4.1.4] - 2026-12-15
 ### Built-In Kokoro Offline Voice + Single-Scrolling Focus Productivity Center
 - **Built-In Kokoro Offline TTS (`af_heart` & `am_michael`):** Bundled the Kokoro engine and both `af_heart` (Female) and `am_michael` (Male) voices automatically with Koshira — zero extra download required — while keeping **Device/System Voice** as the default.

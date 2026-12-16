@@ -175,6 +175,16 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.1.5',
+      date: '2026-12-16',
+      highlights: [
+        'Fixed built-in Kokoro Offline AI Voices (af_heart & am_michael) falling back to Device/System voice on Android (Pixel 10 Pro / ARM64), Windows ARM64 (Snapdragon X Elite), Windows x64, macOS, iOS, and Linux.',
+        'Replaced the external CLI stub with a real in-process sherpa-onnx neural TTS engine (kokoro-int8-multi-lang-v1_0, 24 kHz) bundled with native FFI libraries, custom "Koshira" pronunciation lexicon, and native OS WAV playback.',
+        'Fixed Windows 11 System32 onnxruntime.dll (v1.17.1) shadowing by explicitly preloading the bundled onnxruntime.dll before initializing Kokoro inference in a background isolate.',
+        'Added live Engine Status diagnostics in Voice Settings showing the exact active neural engine & latency (or exact fallback reason) while keeping lazy loading and immediate idle resource release.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.1.4',
       date: '2026-12-15',
       highlights: [

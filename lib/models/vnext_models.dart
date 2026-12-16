@@ -450,6 +450,13 @@ extension KokoroVoicePackX on KokoroVoicePack {
         KokoroVoicePack.amMichael => 'am_michael',
       };
 
+  /// Exact speaker ID (`sid`) in `kokoro-int8-multi-lang-v1_0/voices.bin`
+  /// verified byte-for-byte against official Kokoro-82M embeddings.
+  int get speakerId => switch (this) {
+        KokoroVoicePack.afHeart => 3,
+        KokoroVoicePack.amMichael => 16,
+      };
+
   String get displayName => switch (this) {
         KokoroVoicePack.afHeart => 'Koshira Female Voice (af_heart)',
         KokoroVoicePack.amMichael => 'Koshira Male Voice (am_michael)',

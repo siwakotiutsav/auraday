@@ -40,4 +40,10 @@ class DeviceBridge {
     List<String> blockedApps,
   ) async =>
       null;
+
+  static Future<String> getAppCacheDir() async => '';
+
+  static Future<bool> playWavFile(String wavPath) async => false;
+
+  static Future<void> stopWavFile() async {}
 }

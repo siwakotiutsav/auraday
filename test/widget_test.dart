@@ -928,7 +928,11 @@ END:VCALENDAR''';
       expect(provider.voicePrefs.voiceType, KoshiraVoiceType.deviceSystem);
       expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
 
-      // Both built-in Kokoro voice embeddings are bundled with Koshira
+      // Both built-in Kokoro voice speaker IDs match kokoro-int8-multi-lang-v1_0 voices.bin
+      expect(KokoroVoicePack.afHeart.speakerId, 3);
+      expect(KokoroVoicePack.amMichael.speakerId, 16);
+
+      // Both built-in Kokoro voice assets / tokens are bundled with Koshira
       expect(
         await provider.voiceService.kokoro
             .hasBundledVoiceAsset(KokoroVoicePack.afHeart),
@@ -947,12 +951,14 @@ END:VCALENDAR''';
         'Koshira Female Voice (af_heart)',
       );
       await provider.speakText('Detox Mode active. Stay focused.');
-      // Releases resources immediately when idle & falls back safely to system voice
+      // Releases resources immediately when idle & records honest engine diagnostic
       expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
       expect(
         provider.voiceService.lastUsedEngine,
         contains('Device/System Voice'),
       );
+      expect(provider.voiceService.usedFallbackOnLastSpeech, isTrue);
+      expect(provider.voiceService.lastDiagnostic, isNotEmpty);
 
       // Switch instantly to Koshira Male Voice (am_michael)
       await provider.setVoiceType(KoshiraVoiceType.koshiraMaleAmMichael);

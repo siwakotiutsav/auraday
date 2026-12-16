@@ -1,18 +1,23 @@
 {
-  "engine": "kokoro-82m-v1.0-onnx",
-  "modelAsset": "assets/kokoro/kokoro-v1.0-quantized.onnx",
+  "engine": "sherpa-onnx-kokoro-int8-multi-lang-v1_0",
+  "sampleRate": 24000,
+  "modelAsset": "assets/kokoro/model.int8.onnx",
+  "voicesAsset": "assets/kokoro/voices.bin",
+  "tokensAsset": "assets/kokoro/tokens.txt",
+  "lexiconAsset": "assets/kokoro/lexicon-us-en.txt",
+  "customLexiconAsset": "assets/kokoro/lexicon-koshira.txt",
   "bundledVoices": [
     {
       "id": "af_heart",
+      "sid": 3,
       "label": "Koshira Female Voice (af_heart)",
-      "gender": "female",
-      "asset": "assets/kokoro/voices/af_heart.bin"
+      "gender": "female"
     },
     {
       "id": "am_michael",
+      "sid": 16,
       "label": "Koshira Male Voice (am_michael)",
-      "gender": "male",
-      "asset": "assets/kokoro/voices/am_michael.bin"
+      "gender": "male"
     }
   ],
   "lazyLoad": true,

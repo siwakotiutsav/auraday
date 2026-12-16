@@ -52,5 +52,7 @@ android/key.properties
 *.jks
 *.keystore
 
-# Large Kokoro ONNX model fetched automatically during CI release builds
+# Large Kokoro ONNX model & voice table fetched automatically during CI release builds
 assets/kokoro/*.onnx
+assets/kokoro/voices.bin
+assets/kokoro/lexicon-us-en.txt
