@@ -1,0 +1,20 @@
+{
+  "engine": "kokoro-82m-v1.0-onnx",
+  "modelAsset": "assets/kokoro/kokoro-v1.0-quantized.onnx",
+  "bundledVoices": [
+    {
+      "id": "af_heart",
+      "label": "Koshira Female Voice (af_heart)",
+      "gender": "female",
+      "asset": "assets/kokoro/voices/af_heart.bin"
+    },
+    {
+      "id": "am_michael",
+      "label": "Koshira Male Voice (am_michael)",
+      "gender": "male",
+      "asset": "assets/kokoro/voices/am_michael.bin"
+    }
+  ],
+  "lazyLoad": true,
+  "releaseOnIdle": true
+}

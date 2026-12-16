@@ -10,7 +10,6 @@ import '../services/calendar_sync_service.dart';
 import '../services/device_bridge.dart';
 import '../services/google_cloud_sync_service.dart';
 import '../services/ics_import_service.dart';
-import '../services/kokoro_tts_service.dart';
 import '../services/koshira_voice_service.dart';
 import '../services/morning_briefing_service.dart';
 import '../services/natural_language_parser.dart';
@@ -95,9 +94,6 @@ class AuraProvider extends ChangeNotifier {
   String? _activeDetoxBlockedTarget;
   bool _isListeningVoice = false;
   String _voiceStatusMessage = '';
-  bool _isInstallingKokoro = false;
-  double _kokoroInstallProgress = 0.0;
-  String _kokoroInstallStatus = '';
   bool _isFocusSessionFullscreen = false;
   bool _isActiveSessionResearch = false;
   ProductivityCommandOutcome? _lastAssistantCommandOutcome;
@@ -172,9 +168,6 @@ class AuraProvider extends ChangeNotifier {
   bool get isSpeaking => voiceService.isSpeaking;
   bool get isListeningVoice => _isListeningVoice;
   String get voiceStatusMessage => _voiceStatusMessage;
-  bool get isInstallingKokoro => _isInstallingKokoro;
-  double get kokoroInstallProgress => _kokoroInstallProgress;
-  String get kokoroInstallStatus => _kokoroInstallStatus;
   bool get isFocusSessionFullscreen => _isFocusSessionFullscreen;
   bool get isActiveSessionResearch => _isActiveSessionResearch;
   String? get activeDetoxBlockedTarget => _activeDetoxBlockedTarget;
@@ -1081,7 +1074,11 @@ class AuraProvider extends ChangeNotifier {
               quietHours: _quietHours,
             ),
           );
-          if (_voicePrefs.speakReminders) {
+          final shouldSpeakRem = (rem.type == ReminderType.meeting &&
+                  _voicePrefs.speakMeetingReminders) ||
+              (rem.type != ReminderType.meeting &&
+                  _voicePrefs.speakTaskReminders);
+          if (shouldSpeakRem) {
             unawaited(speakReminder(rem));
           }
           notifyListeners();
@@ -1153,13 +1150,14 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  // --- Unified Voice System (Online/System + Optional Kokoro Offline Packs) ---
+  // --- Unified Voice System (Device/System Voice + Built-in Kokoro TTS) ---
 
   bool get _hasVoiceReadoutsActive =>
-      _voicePrefs.voiceMode == KoshiraVoiceMode.offlineKokoro ||
+      _voicePrefs.voiceType.isKokoroOffline ||
       _voicePrefs.speakMorningBriefing ||
       _voicePrefs.speakAssistantReplies ||
-      _voicePrefs.speakReminders;
+      _voicePrefs.speakTaskReminders ||
+      _voicePrefs.speakMeetingReminders;
 
   Future<void> updateVoicePrefs(KoshiraVoiceSettings next) async {
     _voicePrefs = next;
@@ -1167,65 +1165,17 @@ class AuraProvider extends ChangeNotifier {
     await _storage.saveKoshiraVoice(_voicePrefs.toJson());
   }
 
-  Future<void> setVoiceMode(KoshiraVoiceMode mode) async {
-    await updateVoicePrefs(_voicePrefs.copyWith(voiceMode: mode));
-  }
-
-  /// Installs the Kokoro TTS engine (if needed) and **ONLY ONE** selected
-  /// offline voice (`af_heart` or `am_michael`), then sets it as the default
-  /// voice across Koshira. Never downloads or retains both voices.
-  Future<KokoroInstallResult> installKokoroVoicePack(
-    KokoroVoicePack pack, {
-    bool simulateForTesting = false,
-  }) async {
-    if (_isInstallingKokoro) {
-      return const KokoroInstallResult(
-        success: false,
-        message: 'Installation already in progress.',
-      );
-    }
-    _isInstallingKokoro = true;
-    _kokoroInstallProgress = 0.02;
-    _kokoroInstallStatus = 'Preparing ${pack.displayName}...';
-    notifyListeners();
-
-    try {
-      final result = await voiceService.kokoro.installSingleVoicePack(
-        pack,
-        simulateForTesting: simulateForTesting,
-        onProgress: (progress, status) {
-          _kokoroInstallProgress = progress;
-          _kokoroInstallStatus = status;
-          notifyListeners();
-        },
-      );
-      if (result.success) {
-        await updateVoicePrefs(
-          _voicePrefs.copyWith(
-            voiceMode: KoshiraVoiceMode.offlineKokoro,
-            kokoroEngineInstalled: true,
-            installedKokoroVoice: pack,
-            voiceChoice: pack.fallbackVoiceChoice,
-          ),
-        );
-      }
-      _kokoroInstallStatus = result.message;
-      return result;
-    } finally {
-      _isInstallingKokoro = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> uninstallKokoroVoicePack() async {
-    await voiceService.kokoro.uninstallAll();
-    _kokoroInstallProgress = 0.0;
-    _kokoroInstallStatus = 'Offline voice pack removed. Switched to Online Voice.';
+  /// Switches between Device/System Voice (Default), Koshira Female Voice
+  /// (af_heart), and Koshira Male Voice (am_michael) instantly with zero downloads.
+  Future<void> setVoiceType(KoshiraVoiceType type) async {
     await updateVoicePrefs(
       _voicePrefs.copyWith(
-        voiceMode: KoshiraVoiceMode.onlineSystem,
-        kokoroEngineInstalled: false,
-        clearInstalledKokoroVoice: true,
+        voiceType: type,
+        voiceChoice: type == KoshiraVoiceType.koshiraFemaleAfHeart
+            ? KoshiraVoiceChoice.bestFemale
+            : type == KoshiraVoiceType.koshiraMaleAmMichael
+                ? KoshiraVoiceChoice.bestMale
+                : _voicePrefs.voiceChoice,
       ),
     );
   }

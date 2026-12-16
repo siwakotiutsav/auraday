@@ -2,6 +2,13 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.1.4] - 2026-12-15
+### Built-In Kokoro Offline Voice + Single-Scrolling Focus Productivity Center
+- **Built-In Kokoro Offline TTS (`af_heart` & `am_michael`):** Bundled the Kokoro engine and both `af_heart` (Female) and `am_michael` (Male) voices automatically with Koshira — zero extra download required — while keeping **Device/System Voice** as the default.
+- **3-Option Voice Type Selector & Lazy Resource Lifecycle:** Replaced download prompts with 3 instant radio options (*Device/System Voice (Default)*, *Koshira Female Voice (af_heart)*, *Koshira Male Voice (am_michael)*). Kokoro loads strictly during speech generation and releases resources immediately when idle to minimize CPU & battery usage, with automatic Device/System fallback.
+- **Unified Voice Across 7 Areas:** Selected voice powers **AI Responses**, **Morning Briefings**, **Task Reminders**, **Meeting Reminders**, **Focus Notifications**, **Research Mode Updates**, and **Detox Mode Messages**.
+- **Single-Scrolling Focus Productivity Center:** Removed internal sub-tabs and segmented panel selectors from the **Focus** tab in favor of a single clean scrolling page: **Focus Sessions → Research Mode → Detox Mode → Statistics → History**, matching the spacing and typography of Tasks, Habits, and Settings.
+
 ## [4.1.3] - 2026-12-15
 ### Voice System Rework — Optional Kokoro TTS Offline Natural AI Voice Packs
 - **Preserved Online/System Voice (Default):** All existing OS natural/neural voice functionality (*Best Female Voice* / *Best Male Voice*) remains untouched as the lightweight default with zero extra downloads.

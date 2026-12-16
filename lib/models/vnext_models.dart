@@ -405,25 +405,43 @@ class AiSettings {
       );
 }
 
-/// Voice Mode: Online/System Voice (default) or Optional Offline Natural Voice (Kokoro TTS).
-enum KoshiraVoiceMode { onlineSystem, offlineKokoro }
+/// Voice Type selection in Koshira Voice Settings:
+/// - Device/System Voice (Default)
+/// - Koshira Female Voice (af_heart) — Built-in Kokoro TTS
+/// - Koshira Male Voice (am_michael) — Built-in Kokoro TTS
+enum KoshiraVoiceType {
+  deviceSystem,
+  koshiraFemaleAfHeart,
+  koshiraMaleAmMichael,
+}
 
-extension KoshiraVoiceModeX on KoshiraVoiceMode {
+extension KoshiraVoiceTypeX on KoshiraVoiceType {
   String get label => switch (this) {
-        KoshiraVoiceMode.onlineSystem => 'Online Voice',
-        KoshiraVoiceMode.offlineKokoro => 'Offline Natural Voice',
+        KoshiraVoiceType.deviceSystem => 'Device/System Voice (Default)',
+        KoshiraVoiceType.koshiraFemaleAfHeart => 'Koshira Female Voice (af_heart)',
+        KoshiraVoiceType.koshiraMaleAmMichael => 'Koshira Male Voice (am_michael)',
       };
 
   String get subtitle => switch (this) {
-        KoshiraVoiceMode.onlineSystem =>
-            'Default — uses your OS\'s highest-quality natural/neural voice with zero extra downloads',
-        KoshiraVoiceMode.offlineKokoro =>
-            'Optional Kokoro TTS engine — download a single offline AI voice pack (af_heart or am_michael)',
+        KoshiraVoiceType.deviceSystem =>
+            'Uses your device\'s highest-quality natural/neural system voice',
+        KoshiraVoiceType.koshiraFemaleAfHeart =>
+            'Built-in offline Kokoro TTS · Warm natural female voice (no download required)',
+        KoshiraVoiceType.koshiraMaleAmMichael =>
+            'Built-in offline Kokoro TTS · Clear natural male voice (no download required)',
+      };
+
+  bool get isKokoroOffline => this != KoshiraVoiceType.deviceSystem;
+
+  KokoroVoicePack? get kokoroPack => switch (this) {
+        KoshiraVoiceType.deviceSystem => null,
+        KoshiraVoiceType.koshiraFemaleAfHeart => KokoroVoicePack.afHeart,
+        KoshiraVoiceType.koshiraMaleAmMichael => KokoroVoicePack.amMichael,
       };
 }
 
-/// Supported single-install Offline Natural AI Voice Packs powered by Kokoro TTS.
-/// Users install ONLY ONE selected voice (never both) to keep storage & app size small.
+/// Built-in Offline Natural AI Voices bundled with Koshira (Kokoro TTS).
+/// Strictly limited to `af_heart` (Female) and `am_michael` (Male).
 enum KokoroVoicePack { afHeart, amMichael }
 
 extension KokoroVoicePackX on KokoroVoicePack {
@@ -432,27 +450,12 @@ extension KokoroVoicePackX on KokoroVoicePack {
         KokoroVoicePack.amMichael => 'am_michael',
       };
 
-  String get genderLabel => switch (this) {
-        KokoroVoicePack.afHeart => 'Female',
-        KokoroVoicePack.amMichael => 'Male',
-      };
-
   String get displayName => switch (this) {
-        KokoroVoicePack.afHeart => 'Female — af_heart',
-        KokoroVoicePack.amMichael => 'Male — am_michael',
+        KokoroVoicePack.afHeart => 'Koshira Female Voice (af_heart)',
+        KokoroVoicePack.amMichael => 'Koshira Male Voice (am_michael)',
       };
 
-  String get description => switch (this) {
-        KokoroVoicePack.afHeart =>
-            'Warm, natural neural female voice (Kokoro TTS · af_heart)',
-        KokoroVoicePack.amMichael =>
-            'Clear, natural neural male voice (Kokoro TTS · am_michael)',
-      };
-
-  String get voiceFileName => '$voiceId.bin';
-
-  String get voiceDownloadUrl =>
-      'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/voices/$voiceFileName';
+  String get assetPath => 'assets/kokoro/voices/$voiceId.bin';
 
   KoshiraVoiceChoice get fallbackVoiceChoice => switch (this) {
         KokoroVoicePack.afHeart => KoshiraVoiceChoice.bestFemale,
@@ -460,7 +463,7 @@ extension KokoroVoicePackX on KokoroVoicePack {
       };
 }
 
-/// Simplified 2-voice system for Online/System mode: Best Female Voice or Best Male Voice.
+/// Simplified 2-voice preference for Device/System Voice mode.
 enum KoshiraVoiceChoice { bestFemale, bestMale }
 
 extension KoshiraVoiceChoiceX on KoshiraVoiceChoice {
@@ -478,145 +481,144 @@ extension KoshiraVoiceChoiceX on KoshiraVoiceChoice {
 }
 
 class KoshiraVoiceSettings {
-  final KoshiraVoiceMode voiceMode;
+  final KoshiraVoiceType voiceType;
   final KoshiraVoiceChoice voiceChoice;
-  final KokoroVoicePack? installedKokoroVoice;
-  final bool kokoroEngineInstalled;
   final double speechRate; // 0.35..0.65 (flutter_tts scale)
-  final bool speakMorningBriefing;
-  final bool speakReminders;
-  final bool speakAssistantReplies;
-  final bool speakResearchAnnouncements;
-  final bool speakDetoxMessages;
-  final bool speakFocusNotifications;
+  final bool speakAssistantReplies; // AI Responses
+  final bool speakMorningBriefing; // Morning Briefings
+  final bool speakTaskReminders; // Task Reminders
+  final bool speakMeetingReminders; // Meeting Reminders
+  final bool speakFocusNotifications; // Focus Notifications
+  final bool speakResearchAnnouncements; // Research Mode Updates
+  final bool speakDetoxMessages; // Detox Mode Messages
   final bool wakeWordEnabled; // Strictly optional (off by default)
   final String assistantName; // Default: "Koshira"
   final String wakePhrase; // Default: "Hey Koshira"
 
   const KoshiraVoiceSettings({
-    this.voiceMode = KoshiraVoiceMode.onlineSystem,
+    this.voiceType = KoshiraVoiceType.deviceSystem,
     this.voiceChoice = KoshiraVoiceChoice.bestFemale,
-    this.installedKokoroVoice,
-    this.kokoroEngineInstalled = false,
     this.speechRate = 0.48,
-    this.speakMorningBriefing = false,
-    this.speakReminders = false,
     this.speakAssistantReplies = false,
+    this.speakMorningBriefing = false,
+    this.speakTaskReminders = false,
+    this.speakMeetingReminders = false,
+    this.speakFocusNotifications = true,
     this.speakResearchAnnouncements = true,
     this.speakDetoxMessages = true,
-    this.speakFocusNotifications = true,
     this.wakeWordEnabled = false,
     this.assistantName = 'Koshira',
     this.wakePhrase = 'Hey Koshira',
   });
 
-  /// Returns a concise human-readable summary of the active voice.
-  String get activeVoiceSummary {
-    if (voiceMode == KoshiraVoiceMode.offlineKokoro &&
-        kokoroEngineInstalled &&
-        installedKokoroVoice != null) {
-      return 'Kokoro Offline · ${installedKokoroVoice!.displayName}';
-    }
-    return 'Online Voice · ${voiceChoice.label}';
-  }
+  /// Concise summary of the currently selected voice type.
+  String get activeVoiceSummary => switch (voiceType) {
+        KoshiraVoiceType.deviceSystem =>
+            'Device/System Voice · ${voiceChoice.label}',
+        KoshiraVoiceType.koshiraFemaleAfHeart =>
+            'Koshira Female Voice (af_heart)',
+        KoshiraVoiceType.koshiraMaleAmMichael =>
+            'Koshira Male Voice (am_michael)',
+      };
 
   /// Effective system fallback choice matching the user's selected gender.
-  KoshiraVoiceChoice get effectiveSystemFallbackChoice {
-    if (voiceMode == KoshiraVoiceMode.offlineKokoro &&
-        installedKokoroVoice != null) {
-      return installedKokoroVoice!.fallbackVoiceChoice;
-    }
-    return voiceChoice;
-  }
+  KoshiraVoiceChoice get effectiveSystemFallbackChoice => switch (voiceType) {
+        KoshiraVoiceType.koshiraFemaleAfHeart => KoshiraVoiceChoice.bestFemale,
+        KoshiraVoiceType.koshiraMaleAmMichael => KoshiraVoiceChoice.bestMale,
+        KoshiraVoiceType.deviceSystem => voiceChoice,
+      };
 
   KoshiraVoiceSettings copyWith({
-    KoshiraVoiceMode? voiceMode,
+    KoshiraVoiceType? voiceType,
     KoshiraVoiceChoice? voiceChoice,
-    KokoroVoicePack? installedKokoroVoice,
-    bool clearInstalledKokoroVoice = false,
-    bool? kokoroEngineInstalled,
     double? speechRate,
-    bool? speakMorningBriefing,
-    bool? speakReminders,
     bool? speakAssistantReplies,
+    bool? speakMorningBriefing,
+    bool? speakTaskReminders,
+    bool? speakMeetingReminders,
+    bool? speakFocusNotifications,
     bool? speakResearchAnnouncements,
     bool? speakDetoxMessages,
-    bool? speakFocusNotifications,
     bool? wakeWordEnabled,
     String? assistantName,
     String? wakePhrase,
   }) =>
       KoshiraVoiceSettings(
-        voiceMode: voiceMode ?? this.voiceMode,
+        voiceType: voiceType ?? this.voiceType,
         voiceChoice: voiceChoice ?? this.voiceChoice,
-        installedKokoroVoice: clearInstalledKokoroVoice
-            ? null
-            : (installedKokoroVoice ?? this.installedKokoroVoice),
-        kokoroEngineInstalled:
-            kokoroEngineInstalled ?? this.kokoroEngineInstalled,
         speechRate: speechRate ?? this.speechRate,
-        speakMorningBriefing:
-            speakMorningBriefing ?? this.speakMorningBriefing,
-        speakReminders: speakReminders ?? this.speakReminders,
         speakAssistantReplies:
             speakAssistantReplies ?? this.speakAssistantReplies,
+        speakMorningBriefing:
+            speakMorningBriefing ?? this.speakMorningBriefing,
+        speakTaskReminders: speakTaskReminders ?? this.speakTaskReminders,
+        speakMeetingReminders:
+            speakMeetingReminders ?? this.speakMeetingReminders,
+        speakFocusNotifications:
+            speakFocusNotifications ?? this.speakFocusNotifications,
         speakResearchAnnouncements:
             speakResearchAnnouncements ?? this.speakResearchAnnouncements,
         speakDetoxMessages: speakDetoxMessages ?? this.speakDetoxMessages,
-        speakFocusNotifications:
-            speakFocusNotifications ?? this.speakFocusNotifications,
         wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
         assistantName: assistantName ?? this.assistantName,
         wakePhrase: wakePhrase ?? this.wakePhrase,
       );
 
   Map<String, dynamic> toJson() => {
-        'voiceMode': voiceMode.name,
+        'voiceType': voiceType.name,
         'voiceChoice': voiceChoice.name,
-        'installedKokoroVoice': installedKokoroVoice?.name,
-        'kokoroEngineInstalled': kokoroEngineInstalled,
         'speechRate': speechRate,
-        'speakMorningBriefing': speakMorningBriefing,
-        'speakReminders': speakReminders,
         'speakAssistantReplies': speakAssistantReplies,
+        'speakMorningBriefing': speakMorningBriefing,
+        'speakTaskReminders': speakTaskReminders,
+        'speakMeetingReminders': speakMeetingReminders,
+        'speakFocusNotifications': speakFocusNotifications,
         'speakResearchAnnouncements': speakResearchAnnouncements,
         'speakDetoxMessages': speakDetoxMessages,
-        'speakFocusNotifications': speakFocusNotifications,
         'wakeWordEnabled': wakeWordEnabled,
         'assistantName': assistantName,
         'wakePhrase': wakePhrase,
       };
 
-  factory KoshiraVoiceSettings.fromJson(Map<String, dynamic> json) =>
-      KoshiraVoiceSettings(
-        voiceMode: KoshiraVoiceMode.values.firstWhere(
-          (m) => m.name == json['voiceMode'],
-          orElse: () => KoshiraVoiceMode.onlineSystem,
-        ),
-        voiceChoice: KoshiraVoiceChoice.values.firstWhere(
-          (v) => v.name == json['voiceChoice'],
-          orElse: () => KoshiraVoiceChoice.bestFemale,
-        ),
-        installedKokoroVoice: json['installedKokoroVoice'] != null
-            ? KokoroVoicePack.values.cast<KokoroVoicePack?>().firstWhere(
-                  (p) => p?.name == json['installedKokoroVoice'],
-                  orElse: () => null,
-                )
-            : null,
-        kokoroEngineInstalled: json['kokoroEngineInstalled'] as bool? ?? false,
-        speechRate: (json['speechRate'] as num?)?.toDouble() ?? 0.48,
-        speakMorningBriefing: json['speakMorningBriefing'] as bool? ?? false,
-        speakReminders: json['speakReminders'] as bool? ?? false,
-        speakAssistantReplies: json['speakAssistantReplies'] as bool? ?? false,
-        speakResearchAnnouncements:
-            json['speakResearchAnnouncements'] as bool? ?? true,
-        speakDetoxMessages: json['speakDetoxMessages'] as bool? ?? true,
-        speakFocusNotifications:
-            json['speakFocusNotifications'] as bool? ?? true,
-        wakeWordEnabled: json['wakeWordEnabled'] as bool? ?? false,
-        assistantName: json['assistantName'] as String? ?? 'Koshira',
-        wakePhrase: json['wakePhrase'] as String? ?? 'Hey Koshira',
+  factory KoshiraVoiceSettings.fromJson(Map<String, dynamic> json) {
+    // Graceful migration from v4.1.3 voiceMode / installedKokoroVoice
+    KoshiraVoiceType resolvedType = KoshiraVoiceType.deviceSystem;
+    if (json['voiceType'] != null) {
+      resolvedType = KoshiraVoiceType.values.firstWhere(
+        (t) => t.name == json['voiceType'],
+        orElse: () => KoshiraVoiceType.deviceSystem,
       );
+    } else if (json['voiceMode'] == 'offlineKokoro') {
+      final legacyVoice = json['installedKokoroVoice'] as String?;
+      resolvedType = legacyVoice == 'amMichael'
+          ? KoshiraVoiceType.koshiraMaleAmMichael
+          : KoshiraVoiceType.koshiraFemaleAfHeart;
+    }
+
+    final legacyReminders = json['speakReminders'] as bool? ?? false;
+    return KoshiraVoiceSettings(
+      voiceType: resolvedType,
+      voiceChoice: KoshiraVoiceChoice.values.firstWhere(
+        (v) => v.name == json['voiceChoice'],
+        orElse: () => KoshiraVoiceChoice.bestFemale,
+      ),
+      speechRate: (json['speechRate'] as num?)?.toDouble() ?? 0.48,
+      speakAssistantReplies: json['speakAssistantReplies'] as bool? ?? false,
+      speakMorningBriefing: json['speakMorningBriefing'] as bool? ?? false,
+      speakTaskReminders:
+          json['speakTaskReminders'] as bool? ?? legacyReminders,
+      speakMeetingReminders:
+          json['speakMeetingReminders'] as bool? ?? legacyReminders,
+      speakFocusNotifications:
+          json['speakFocusNotifications'] as bool? ?? true,
+      speakResearchAnnouncements:
+          json['speakResearchAnnouncements'] as bool? ?? true,
+      speakDetoxMessages: json['speakDetoxMessages'] as bool? ?? true,
+      wakeWordEnabled: json['wakeWordEnabled'] as bool? ?? false,
+      assistantName: json['assistantName'] as String? ?? 'Koshira',
+      wakePhrase: json['wakePhrase'] as String? ?? 'Hey Koshira',
+    );
+  }
 }
 
 class ResearchMilestone {

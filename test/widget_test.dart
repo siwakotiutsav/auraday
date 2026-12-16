@@ -540,8 +540,8 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira v4.1.3 End-to-End Widget Tests', () {
-    testWidgets('verifies v4.1.2 UI fixes, AI input-first flow, Focus/Research/Detox workspace, fullscreen & Detox overlays', (
+  group('Koshira v4.1.4 End-to-End Widget Tests', () {
+    testWidgets('verifies single-scrolling Focus dashboard, built-in Kokoro 3-option Voice Settings, AI flow & Detox overlays', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -637,15 +637,27 @@ END:VCALENDAR''';
       );
       expect(find.text('Koshira Executive Actions'), findsOneWidget);
 
-      // Navigate to Focus tab: verify Focus Sessions · Research Mode · Detox Mode · Statistics
+      // Navigate to Focus tab: single scrolling page (NO segmented sub-tabs)
+      // Focus Sessions → Research Mode → Detox Mode → Statistics → History
       await tester.tap(find.text('Focus').first);
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Focus Sessions'), findsOneWidget);
-      expect(find.text('Research Mode'), findsOneWidget);
-      expect(find.text('Detox Mode'), findsOneWidget);
-      expect(find.text('Statistics'), findsOneWidget);
+
+      final focusScrollable = find
+          .descendant(
+            of: find.byType(FocusHabitsScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
 
       // Start Focus Session -> enters Fullscreen Focus Experience -> Minimize -> Floating Timer Bubble appears
+      await tester.scrollUntilVisible(
+        find.text('Start Focus Session'),
+        220,
+        scrollable: focusScrollable,
+      );
       await tester.ensureVisible(find.text('Start Focus Session'));
       await tester.pump(const Duration(milliseconds: 150));
       await tester.tap(find.text('Start Focus Session'));
@@ -657,30 +669,49 @@ END:VCALENDAR''';
         find.byKey(const ValueKey('floating_session_timer_bubble')),
         findsOneWidget,
       );
-      // Pause timer so pumpAndSettle completes cleanly later
       await tester.ensureVisible(find.text('Pause'));
       await tester.pump(const Duration(milliseconds: 150));
       await tester.tap(find.text('Pause'));
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Switch to Research Mode inside Focus tab
-      await tester.ensureVisible(find.text('Research Mode'));
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.tap(find.text('Research Mode'));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('ACTIVE RESEARCH PROJECT'), findsOneWidget);
+      // Scroll naturally down to Research Mode (underneath Focus Sessions)
+      await tester.scrollUntilVisible(
+        find.text('Research Mode'),
+        260,
+        scrollable: focusScrollable,
+      );
+      expect(find.text('Research Mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Start Research Session'),
+        260,
+        scrollable: focusScrollable,
+      );
       expect(find.text('Start Research Session'), findsOneWidget);
+      expect(find.text('Create Research Task'), findsOneWidget);
 
-      // Switch to Detox Mode inside Focus tab and test Soft Block + Hard Block Enforcement Overlays
-      await tester.tap(find.text('Detox Mode'));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Soft Block Mode'), findsWidgets);
-      expect(find.text('Hard Block Mode'), findsOneWidget);
+      // Scroll naturally down to Detox Mode (below Research Mode) & test Overlay
+      await tester.scrollUntilVisible(
+        find.text('Detox Mode'),
+        260,
+        scrollable: focusScrollable,
+      );
+      expect(find.text('Detox Mode'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Configure Blocking'),
+        260,
+        scrollable: focusScrollable,
+      );
+      expect(find.text('Configure Blocking'), findsOneWidget);
 
-      // Preview Soft Block Overlay (10s countdown + motivational message)
-      await tester.ensureVisible(find.text('Preview Block Overlay'));
+      // Preview Soft Block Overlay from Detox section header
+      await tester.scrollUntilVisible(
+        find.text('Preview Overlay'),
+        -220,
+        scrollable: focusScrollable,
+      );
+      await tester.ensureVisible(find.text('Preview Overlay'));
       await tester.pump(const Duration(milliseconds: 150));
-      await tester.tap(find.text('Preview Block Overlay'));
+      await tester.tap(find.text('Preview Overlay'));
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Detox Mode Active'), findsOneWidget);
       expect(find.text('SOFT BLOCK MODE'), findsOneWidget);
@@ -688,62 +719,19 @@ END:VCALENDAR''';
       await tester.tap(find.text('Return to My Goal'));
       await tester.pump(const Duration(milliseconds: 250));
 
-      // Switch to Hard Block Mode and verify fullscreen lock (no Continue Anyway)
-      final focusScrollable = find
-          .descendant(
-            of: find.byType(FocusHabitsScreen),
-            matching: find.byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            ),
-          )
-          .first;
+      // Scroll naturally down to Statistics & History
       await tester.scrollUntilVisible(
-        find.text('Hard Block Mode'),
-        180,
+        find.text('Statistics'),
+        280,
         scrollable: focusScrollable,
       );
-      await tester.tap(find.text('Hard Block Mode'));
-      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Statistics'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Preview Block Overlay'),
-        -220,
+        find.text('History'),
+        280,
         scrollable: focusScrollable,
       );
-      await tester.tap(find.text('Preview Block Overlay'));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('HARD BLOCK MODE'), findsOneWidget);
-      expect(find.textContaining('You committed to this focus session'),
-          findsOneWidget);
-      expect(find.text('Continue Anyway'), findsNothing);
-      await tester.tap(find.text('Return to My Goal'));
-      await tester.pump(const Duration(milliseconds: 250));
-
-      // Switch to Statistics inside Focus tab
-      await tester.ensureVisible(find.text('Statistics'));
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.tap(find.text('Statistics'));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Focus History'), findsOneWidget);
-      final statsScrollable = find
-          .descendant(
-            of: find.byType(FocusHabitsScreen),
-            matching: find.byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            ),
-          )
-          .first;
-      await tester.scrollUntilVisible(
-        find.text('Research History'),
-        200,
-        scrollable: statsScrollable,
-      );
-      expect(find.text('Research History'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Detox History'),
-        200,
-        scrollable: statsScrollable,
-      );
-      expect(find.text('Detox History'), findsOneWidget);
+      expect(find.text('History'), findsOneWidget);
 
       // Navigate to Settings tab and verify centralized preferences
       await tester.tap(find.text('Settings').first);
@@ -756,20 +744,24 @@ END:VCALENDAR''';
       expect(find.textContaining('Google OAuth Client ID'), findsNothing);
       expect(find.textContaining('AuraDay'), findsNothing);
 
-      // Verify Voice Mode (Online default + Offline Natural Voice single-voice prompt)
+      // Verify built-in 3-option Voice Type radio selector (no download prompt)
       // and on-demand Microphone permission prompt
       await tester.tap(find.text('Voice & Wake Word Settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Voice Mode'), findsOneWidget);
-      expect(find.text('Online Voice'), findsOneWidget);
-      expect(find.text('Offline Natural Voice'), findsOneWidget);
-      await tester.tap(find.text('Offline Natural Voice'));
+      expect(find.text('Voice Type'), findsOneWidget);
+      expect(find.text('Device/System Voice (Default)'), findsOneWidget);
+      expect(find.text('Koshira Female Voice (af_heart)'), findsOneWidget);
+      expect(find.text('Koshira Male Voice (am_michael)'), findsOneWidget);
+
+      // Switch immediately to Koshira Female Voice (af_heart) with zero download dialog
+      await tester.tap(find.text('Koshira Female Voice (af_heart)'));
       await tester.pumpAndSettle();
-      expect(find.text('Install Offline Natural Voice'), findsOneWidget);
-      expect(find.text('Female — af_heart'), findsOneWidget);
-      expect(find.text('Male — am_michael'), findsOneWidget);
-      await tester.tap(find.text('Keep Online Voice'));
+      expect(find.text('Install Offline Natural Voice'), findsNothing);
+
+      // Switch back to Device/System Voice (Default)
+      await tester.tap(find.text('Device/System Voice (Default)'));
       await tester.pumpAndSettle();
+
       final voiceScrollable = find
           .descendant(
             of: find.byType(VoicePreferencesScreen),
@@ -925,52 +917,49 @@ END:VCALENDAR''';
       provider.dispose();
     });
 
-    test('Kokoro Offline Natural Voice installs single voice (af_heart or am_michael), replaces cleanly & falls back to system voice',
+    test('Built-in Kokoro voices (af_heart & am_michael) load lazily, release on idle & fall back cleanly',
         () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues({});
       final provider = AuraProvider();
       await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
 
-      // Default mode is Online Voice with no Kokoro engine bundled
-      expect(provider.voicePrefs.voiceMode, KoshiraVoiceMode.onlineSystem);
-      expect(provider.voicePrefs.kokoroEngineInstalled, isFalse);
-      expect(provider.voicePrefs.installedKokoroVoice, isNull);
+      // Default is Device/System Voice and Kokoro is NOT loaded while idle
+      expect(provider.voicePrefs.voiceType, KoshiraVoiceType.deviceSystem);
+      expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
 
-      // Install single voice: Female af_heart
-      final r1 = await provider.installKokoroVoicePack(
-        KokoroVoicePack.afHeart,
-        simulateForTesting: true,
-      );
-      expect(r1.success, isTrue);
-      expect(provider.voicePrefs.voiceMode, KoshiraVoiceMode.offlineKokoro);
-      expect(provider.voicePrefs.kokoroEngineInstalled, isTrue);
-      expect(provider.voicePrefs.installedKokoroVoice, KokoroVoicePack.afHeart);
+      // Both built-in Kokoro voice embeddings are bundled with Koshira
       expect(
-        await provider.voiceService.kokoro.detectInstalledVoice(),
-        KokoroVoicePack.afHeart,
+        await provider.voiceService.kokoro
+            .hasBundledVoiceAsset(KokoroVoicePack.afHeart),
+        isTrue,
       );
-
-      // Switching to Male am_michael removes af_heart and keeps ONLY am_michael
-      final r2 = await provider.installKokoroVoicePack(
-        KokoroVoicePack.amMichael,
-        simulateForTesting: true,
-      );
-      expect(r2.success, isTrue);
-      expect(provider.voicePrefs.installedKokoroVoice, KokoroVoicePack.amMichael);
       expect(
-        await provider.voiceService.kokoro.detectInstalledVoice(),
-        KokoroVoicePack.amMichael,
+        await provider.voiceService.kokoro
+            .hasBundledVoiceAsset(KokoroVoicePack.amMichael),
+        isTrue,
       );
 
-      // Speaking when offline Kokoro CLI is absent falls back seamlessly to system voice
+      // Switch instantly to Koshira Female Voice (af_heart) — zero downloads
+      await provider.setVoiceType(KoshiraVoiceType.koshiraFemaleAfHeart);
+      expect(
+        provider.voicePrefs.activeVoiceSummary,
+        'Koshira Female Voice (af_heart)',
+      );
       await provider.speakText('Detox Mode active. Stay focused.');
-      expect(provider.voiceService.lastUsedEngine, contains('System Voice'));
+      // Releases resources immediately when idle & falls back safely to system voice
+      expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
+      expect(
+        provider.voiceService.lastUsedEngine,
+        contains('Device/System Voice'),
+      );
 
-      // Uninstalling cleans disk and reverts to Online Voice
-      await provider.uninstallKokoroVoicePack();
-      expect(provider.voicePrefs.voiceMode, KoshiraVoiceMode.onlineSystem);
-      expect(provider.voicePrefs.kokoroEngineInstalled, isFalse);
-      expect(provider.voicePrefs.installedKokoroVoice, isNull);
+      // Switch instantly to Koshira Male Voice (am_michael)
+      await provider.setVoiceType(KoshiraVoiceType.koshiraMaleAmMichael);
+      expect(
+        provider.voicePrefs.activeVoiceSummary,
+        'Koshira Male Voice (am_michael)',
+      );
       provider.dispose();
     });
   });

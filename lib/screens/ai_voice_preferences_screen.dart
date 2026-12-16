@@ -275,107 +275,6 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
     await provider.updateVoicePrefs(vp.copyWith(wakeWordEnabled: true));
   }
 
-  Future<void> _promptInstallKokoroVoice(
-    BuildContext context,
-    AuraProvider provider,
-  ) async {
-    KokoroVoicePack selected =
-        provider.voicePrefs.installedKokoroVoice ?? KokoroVoicePack.afHeart;
-
-    final chosen = await showDialog<KokoroVoicePack>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          icon: const Icon(Icons.downloading_rounded),
-          title: const Text('Install Offline Natural Voice'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Choose ONE Kokoro TTS neural voice pack to install. Koshira downloads only your selected voice (never both) so the base app stays small.',
-                  style: TextStyle(fontSize: 13, height: 1.4),
-                ),
-                const SizedBox(height: 12),
-                ...KokoroVoicePack.values.map(
-                  (pack) => Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () => setModalState(() => selected = pack),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              selected == pack
-                                  ? Icons.radio_button_checked_rounded
-                                  : Icons.radio_button_unchecked_rounded,
-                              color: selected == pack
-                                  ? Theme.of(ctx).colorScheme.primary
-                                  : null,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    pack.displayName,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    pack.description,
-                                    style: Theme.of(ctx).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Automatic fallback: if offline speech ever fails, Koshira seamlessly uses your system voice.',
-                  style: Theme.of(ctx).textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Keep Online Voice'),
-            ),
-            FilledButton.icon(
-              onPressed: () => Navigator.pop(ctx, selected),
-              icon: const Icon(Icons.download_rounded, size: 18),
-              label: Text('Install ${selected.voiceId}'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (chosen == null || !context.mounted) return;
-    final res = await provider.installKokoroVoicePack(chosen);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res.message)),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AuraProvider>();
@@ -401,150 +300,94 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Voice Mode',
+                    'Voice Type',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    vp.voiceMode.subtitle,
+                    'Device/System Voice is active by default. Built-in Kokoro TTS offline voices (af_heart & am_michael) require zero downloads, load only during speech, and release resources when idle.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
-                  SegmentedButton<KoshiraVoiceMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: KoshiraVoiceMode.onlineSystem,
-                        icon: Icon(Icons.cloud_done_outlined, size: 18),
-                        label: Text('Online Voice'),
-                      ),
-                      ButtonSegment(
-                        value: KoshiraVoiceMode.offlineKokoro,
-                        icon: Icon(Icons.offline_bolt_rounded, size: 18),
-                        label: Text('Offline Natural Voice'),
-                      ),
-                    ],
-                    selected: {vp.voiceMode},
-                    onSelectionChanged: (set) async {
-                      final nextMode = set.first;
-                      if (nextMode == KoshiraVoiceMode.offlineKokoro &&
-                          (!vp.kokoroEngineInstalled ||
-                              vp.installedKokoroVoice == null)) {
-                        await _promptInstallKokoroVoice(context, provider);
-                      } else {
-                        await provider.setVoiceMode(nextMode);
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Offline Natural Voice Pack Status & Single-Voice Management
-                  if (vp.voiceMode == KoshiraVoiceMode.offlineKokoro ||
-                      provider.isInstallingKokoro) ...[
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(14),
+                  ...KoshiraVoiceType.values.map((type) {
+                    final selected = vp.voiceType == type;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
                       decoration: BoxDecoration(
-                        color: aura.primaryAccent.withValues(alpha: 0.1),
+                        color: selected
+                            ? aura.primaryAccent.withValues(alpha: 0.12)
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: aura.glassBorder),
+                        border: Border.all(
+                          color: selected
+                              ? aura.primaryAccent
+                              : aura.glassBorder,
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => provider.setVoiceType(type),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          child: Row(
                             children: [
                               Icon(
-                                Icons.graphic_eq_rounded,
-                                size: 18,
-                                color: aura.primaryAccent,
+                                selected
+                                    ? Icons.radio_button_checked_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                color: selected ? aura.primaryAccent : null,
+                                size: 20,
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 12),
                               Expanded(
-                                child: Text(
-                                  vp.installedKokoroVoice != null
-                                      ? 'Kokoro TTS · ${vp.installedKokoroVoice!.displayName}'
-                                      : 'Kokoro TTS (Not installed yet)',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      type.label,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      type.subtitle,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            vp.installedKokoroVoice != null
-                                ? 'Active default voice pack (single-voice install). Automatically falls back to system voice if unavailable.'
-                                : 'Select af_heart (Female) or am_michael (Male) to install on demand.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          if (provider.isInstallingKokoro) ...[
-                            const SizedBox(height: 10),
-                            LinearProgressIndicator(
-                              value: provider.kokoroInstallProgress
-                                  .clamp(0.0, 1.0),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              provider.kokoroInstallStatus,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ] else ...[
-                            const SizedBox(height: 10),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                FilledButton.tonalIcon(
-                                  onPressed: () =>
-                                      _promptInstallKokoroVoice(context, provider),
-                                  icon: const Icon(Icons.swap_horiz_rounded,
-                                      size: 18),
-                                  label: Text(
-                                    vp.installedKokoroVoice != null
-                                        ? 'Switch Voice Pack'
-                                        : 'Install Voice Pack',
-                                  ),
-                                ),
-                                if (vp.kokoroEngineInstalled)
-                                  TextButton.icon(
-                                    onPressed: provider.uninstallKokoroVoicePack,
-                                    icon: const Icon(Icons.delete_outline_rounded,
-                                        size: 18),
-                                    label: const Text('Uninstall Pack'),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                  ] else ...[
-                    // Existing Online / System 2-Voice Selection (preserved!)
-                    SegmentedButton<KoshiraVoiceChoice>(
-                      segments: const [
-                        ButtonSegment(
-                          value: KoshiraVoiceChoice.bestFemale,
-                          icon: Icon(Icons.record_voice_over_rounded),
-                          label: Text('Best Female Voice'),
-                        ),
-                        ButtonSegment(
-                          value: KoshiraVoiceChoice.bestMale,
-                          icon: Icon(Icons.record_voice_over_outlined),
-                          label: Text('Best Male Voice'),
-                        ),
-                      ],
-                      selected: {vp.voiceChoice},
-                      onSelectionChanged: (set) {
-                        provider.updateVoicePrefs(
-                          vp.copyWith(voiceChoice: set.first),
+                    );
+                  }),
+
+                  if (vp.voiceType == KoshiraVoiceType.deviceSystem) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: KoshiraVoiceChoice.values.map((choice) {
+                        return ChoiceChip(
+                          label: Text(choice.label),
+                          selected: vp.voiceChoice == choice,
+                          onSelected: (_) => provider.updateVoicePrefs(
+                            vp.copyWith(voiceChoice: choice),
+                          ),
                         );
-                      },
+                      }).toList(),
                     ),
-                    const SizedBox(height: 12),
                   ],
 
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       FilledButton.tonalIcon(
@@ -591,6 +434,17 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
+                    value: vp.speakAssistantReplies,
+                    onChanged: (v) => provider.updateVoicePrefs(
+                      vp.copyWith(speakAssistantReplies: v),
+                    ),
+                    title: const Text('AI Responses'),
+                    subtitle: const Text(
+                      'Read completed plans & assistant confirmations aloud',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
                     value: vp.speakMorningBriefing,
                     onChanged: (v) => provider.updateVoicePrefs(
                       vp.copyWith(speakMorningBriefing: v),
@@ -602,24 +456,35 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    value: vp.speakReminders,
+                    value: vp.speakTaskReminders,
                     onChanged: (v) => provider.updateVoicePrefs(
-                      vp.copyWith(speakReminders: v),
+                      vp.copyWith(speakTaskReminders: v),
                     ),
-                    title: const Text('Reminders'),
+                    title: const Text('Task Reminders'),
                     subtitle: const Text(
-                      'Announce due task, meeting & habit reminders',
+                      'Announce due tasks & daily habit reminders',
                     ),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    value: vp.speakAssistantReplies,
+                    value: vp.speakMeetingReminders,
                     onChanged: (v) => provider.updateVoicePrefs(
-                      vp.copyWith(speakAssistantReplies: v),
+                      vp.copyWith(speakMeetingReminders: v),
                     ),
-                    title: const Text('AI Assistant Responses'),
+                    title: const Text('Meeting Reminders'),
                     subtitle: const Text(
-                      'Read completed plans & assistant confirmations aloud',
+                      'Announce upcoming Google & Outlook meetings',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vp.speakFocusNotifications,
+                    onChanged: (v) => provider.updateVoicePrefs(
+                      vp.copyWith(speakFocusNotifications: v),
+                    ),
+                    title: const Text('Focus Notifications'),
+                    subtitle: const Text(
+                      'Announce focus session starts & break reminders',
                     ),
                   ),
                   SwitchListTile(
@@ -628,9 +493,9 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                     onChanged: (v) => provider.updateVoicePrefs(
                       vp.copyWith(speakResearchAnnouncements: v),
                     ),
-                    title: const Text('Research Mode Announcements'),
+                    title: const Text('Research Mode Updates'),
                     subtitle: const Text(
-                      'Announce research session starts & goals',
+                      'Announce research session starts & milestone goals',
                     ),
                   ),
                   SwitchListTile(
@@ -642,17 +507,6 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                     title: const Text('Detox Mode Messages'),
                     subtitle: const Text(
                       'Speak supportive coaching during Detox blocks',
-                    ),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: vp.speakFocusNotifications,
-                    onChanged: (v) => provider.updateVoicePrefs(
-                      vp.copyWith(speakFocusNotifications: v),
-                    ),
-                    title: const Text('Focus Session Notifications'),
-                    subtitle: const Text(
-                      'Announce focus block starts & break reminders',
                     ),
                   ),
                 ],

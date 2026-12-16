@@ -51,3 +51,6 @@ app.*.map.json
 android/key.properties
 *.jks
 *.keystore
+
+# Large Kokoro ONNX model fetched automatically during CI release builds
+assets/kokoro/*.onnx

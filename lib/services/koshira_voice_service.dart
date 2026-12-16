@@ -249,33 +249,33 @@ class KoshiraVoiceService {
     final cleaned = cleanForSpeech(text);
     if (cleaned.isEmpty) return;
 
-    // 1. Optional Offline Natural Voice (Kokoro TTS) when enabled & installed
-    if (settings.voiceMode == KoshiraVoiceMode.offlineKokoro &&
-        settings.kokoroEngineInstalled &&
-        settings.installedKokoroVoice != null) {
-      final pack = settings.installedKokoroVoice!;
-      _activeVoiceLabel = 'Kokoro (${pack.voiceId})';
+    // 1. Built-in Offline Kokoro TTS (af_heart or am_michael) — loaded lazily
+    //    only during speech generation and released immediately when idle.
+    final kokoroPack = settings.voiceType.kokoroPack;
+    if (kokoroPack != null) {
+      _activeVoiceLabel = kokoroPack.displayName;
       _isSpeaking = true;
       onStateChanged?.call();
 
       final playedOffline = await kokoro.speakOffline(
         text: cleaned,
-        pack: pack,
+        pack: kokoroPack,
         speechRate: settings.speechRate,
       );
       if (playedOffline) {
-        _lastUsedEngine = 'Kokoro TTS (${pack.voiceId})';
+        _lastUsedEngine = 'Kokoro TTS (${kokoroPack.voiceId})';
         _isSpeaking = false;
         onStateChanged?.call();
         return;
       }
-      // Automatic fallback to system voice if offline Kokoro synthesis fails
-      _lastUsedEngine = 'System Voice (Auto Fallback from ${pack.voiceId})';
+      // Automatic fallback to Device/System Voice if offline synthesis fails
+      _lastUsedEngine =
+          'Device/System Voice (Auto Fallback from ${kokoroPack.voiceId})';
     } else {
-      _lastUsedEngine = 'Online Voice (System)';
+      _lastUsedEngine = 'Device/System Voice';
     }
 
-    // 2. Online / System Voice (default, and automatic fallback for offline mode)
+    // 2. Device / System Voice (default, and automatic fallback for Kokoro)
     await _ensureInitialized();
     try {
       await _tts.stop();

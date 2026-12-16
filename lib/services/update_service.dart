@@ -175,6 +175,16 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.1.4',
+      date: '2026-12-15',
+      highlights: [
+        'Bundled built-in Kokoro Offline TTS (af_heart Female & am_michael Male) directly with Koshira alongside Device/System Voice (Default) — zero additional download required.',
+        'Simplified Voice Settings to 3 instant radio options (Device/System Voice, Koshira Female Voice af_heart, Koshira Male Voice am_michael) with lazy loading on speech and automatic resource release when idle.',
+        'Restructured the Focus tab into a single clean scrolling productivity dashboard (Focus Sessions → Research Mode → Detox Mode → Statistics → History) with zero sub-tabs or segmented selectors.',
+        'Connected unified voice readouts across AI Responses, Morning Briefings, Task Reminders, Meeting Reminders, Focus Notifications, Research Mode Updates, and Detox Mode Messages.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.1.3',
       date: '2026-12-15',
       highlights: [
