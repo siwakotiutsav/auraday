@@ -2,6 +2,14 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.0.0] - 2026-12-15
+### Major Product Update (UX Simplification, Draggable AI, Local NPU AI, 2-Voice System & OAuth Hardening)
+- **Simplified 5-Tab Navigation & Draggable Floating Purple AI Button:** Removed the dedicated AI and Briefing bottom tabs to keep navigation laser-focused on **Calendar · Tasks · Habits · Focus · Settings**. The glowing purple AI button can be dragged anywhere on screen, remembers its position between launches, and serves as the primary **Koshira Productivity Assistant** entry point from every screen.
+- **Reorganized Settings / Preferences Hub:** Moved **Morning Briefing & Alarm Settings**, **AI Preferences**, **Voice & Wake Word Settings**, and **Notification & Reminder Preferences** cleanly into **Settings**.
+- **AI Provider Strategy & Local NPU Evaluation:** Added `Local NPU / Foundry Local` (`http://127.0.0.1:5272/v1`) for Snapdragon X Elite / Copilot+ PCs alongside **Google Gemini Free Tier** (default), **OpenRouter (:free)**, **OpenAI**, and **Ollama**, backed by Koshira's instant offline productivity engine (`docs/AI_PROVIDERS.md`).
+- **Redesigned Simplified 2-Voice System & Optional Wake Word:** Clean 2-voice selection (**Best Female Voice** / **Best Male Voice**) auto-ranking OS neural/natural voices for optional spoken Morning Briefings, reminders, schedules, and plans, plus strictly optional voice activation (**Assistant Name** + **Wake Phrase**, e.g. `"Hey Koshira"`).
+- **Google OAuth Hardening & Diagnostics:** Guarded bundled Client IDs against empty `--dart-define` overrides, switched to clean `prompt=consent`, added core/granular scope support, and documented the exact Google Cloud Console `Error 403: access_denied` checklist (`docs/GOOGLE_OAUTH_ALL_PLATFORMS.md`).
+
 ## [3.0.0] - 2026-12-15
 ### Changed, Added & Removed (Final Cleanup, Productivity Assistant & Notifications)
 - **Complete Koshira Binary & Installer Rebrand:** Renamed Windows executable to `koshira.exe`, Linux executable to `./koshira`, macOS app bundle to `Koshira.app`, Windows installer script to `koshira-setup.iss` (`Program Files\Koshira`), and updated MSIX `AppxManifest.xml` (`Id="Koshira"`, `Executable="koshira.exe"`).

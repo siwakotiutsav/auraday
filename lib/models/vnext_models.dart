@@ -242,21 +242,23 @@ class QuietHoursConfig {
       );
 }
 
-enum AiProviderType { gemini, openai, openrouter, ollama }
+enum AiProviderType { gemini, openrouter, openai, ollama, localNpu }
 
 extension AiProviderTypeX on AiProviderType {
   String get label => switch (this) {
-        AiProviderType.gemini => 'Google Gemini (Free Tier Default)',
-        AiProviderType.openai => 'OpenAI',
+        AiProviderType.gemini => 'Google Gemini (Best Free Tier)',
         AiProviderType.openrouter => 'OpenRouter (Free & Paid Models)',
+        AiProviderType.openai => 'OpenAI (Low-Cost Cloud)',
         AiProviderType.ollama => 'Ollama (Local / Offline)',
+        AiProviderType.localNpu => 'Local NPU / Foundry Local (Snapdragon X / On-Device)',
       };
 
   String get defaultModel => switch (this) {
         AiProviderType.gemini => 'gemini-2.5-flash',
-        AiProviderType.openai => 'gpt-4o-mini',
         AiProviderType.openrouter => 'google/gemini-2.0-flash-exp:free',
+        AiProviderType.openai => 'gpt-4o-mini',
         AiProviderType.ollama => 'llama3.2',
+        AiProviderType.localNpu => 'phi-4-mini',
       };
 
   List<String> get recommendedModels => switch (this) {
@@ -265,15 +267,15 @@ extension AiProviderTypeX on AiProviderType {
             'gemini-2.5-pro',
             'gemini-2.0-flash',
           ],
-        AiProviderType.openai => const [
-            'gpt-4o-mini',
-            'gpt-4.1-mini',
-            'gpt-4o',
-          ],
         AiProviderType.openrouter => const [
             'google/gemini-2.0-flash-exp:free',
             'meta-llama/llama-3.3-70b-instruct:free',
             'deepseek/deepseek-r1:free',
+          ],
+        AiProviderType.openai => const [
+            'gpt-4o-mini',
+            'gpt-4.1-mini',
+            'gpt-4o',
           ],
         AiProviderType.ollama => const [
             'llama3.2',
@@ -281,9 +283,18 @@ extension AiProviderTypeX on AiProviderType {
             'mistral',
             'gemma3',
           ],
+        AiProviderType.localNpu => const [
+            'phi-4-mini',
+            'qwen2.5-7b-instruct',
+            'llama-3.2-3b-instruct',
+          ],
       };
 
-  bool get requiresApiKey => this != AiProviderType.ollama;
+  bool get requiresApiKey =>
+      this != AiProviderType.ollama && this != AiProviderType.localNpu;
+
+  bool get isLocalOffline =>
+      this == AiProviderType.ollama || this == AiProviderType.localNpu;
 }
 
 class AiSettings {
@@ -293,6 +304,7 @@ class AiSettings {
   final String openaiApiKey;
   final String openrouterApiKey;
   final String ollamaBaseUrl;
+  final String localNpuBaseUrl;
   final int totalRequests;
   final int estimatedTokensUsed;
   final DateTime? lastUsedAt;
@@ -304,6 +316,7 @@ class AiSettings {
     this.openaiApiKey = '',
     this.openrouterApiKey = '',
     this.ollamaBaseUrl = 'http://127.0.0.1:11434',
+    this.localNpuBaseUrl = 'http://127.0.0.1:5272/v1',
     this.totalRequests = 0,
     this.estimatedTokensUsed = 0,
     this.lastUsedAt,
@@ -313,7 +326,7 @@ class AiSettings {
         AiProviderType.gemini => geminiApiKey,
         AiProviderType.openai => openaiApiKey,
         AiProviderType.openrouter => openrouterApiKey,
-        AiProviderType.ollama => '',
+        AiProviderType.ollama || AiProviderType.localNpu => '',
       };
 
   AiSettings copyWith({
@@ -323,6 +336,7 @@ class AiSettings {
     String? openaiApiKey,
     String? openrouterApiKey,
     String? ollamaBaseUrl,
+    String? localNpuBaseUrl,
     int? totalRequests,
     int? estimatedTokensUsed,
     DateTime? lastUsedAt,
@@ -334,6 +348,7 @@ class AiSettings {
         openaiApiKey: openaiApiKey ?? this.openaiApiKey,
         openrouterApiKey: openrouterApiKey ?? this.openrouterApiKey,
         ollamaBaseUrl: ollamaBaseUrl ?? this.ollamaBaseUrl,
+        localNpuBaseUrl: localNpuBaseUrl ?? this.localNpuBaseUrl,
         totalRequests: totalRequests ?? this.totalRequests,
         estimatedTokensUsed: estimatedTokensUsed ?? this.estimatedTokensUsed,
         lastUsedAt: lastUsedAt ?? this.lastUsedAt,
@@ -346,6 +361,7 @@ class AiSettings {
         'openaiApiKey': openaiApiKey,
         'openrouterApiKey': openrouterApiKey,
         'ollamaBaseUrl': ollamaBaseUrl,
+        'localNpuBaseUrl': localNpuBaseUrl,
         'totalRequests': totalRequests,
         'estimatedTokensUsed': estimatedTokensUsed,
         'lastUsedAt': lastUsedAt?.toIso8601String(),
@@ -360,12 +376,97 @@ class AiSettings {
         geminiApiKey: json['geminiApiKey'] as String? ?? '',
         openaiApiKey: json['openaiApiKey'] as String? ?? '',
         openrouterApiKey: json['openrouterApiKey'] as String? ?? '',
-        ollamaBaseUrl: json['ollamaBaseUrl'] as String? ?? 'http://127.0.0.1:11434',
+        ollamaBaseUrl:
+            json['ollamaBaseUrl'] as String? ?? 'http://127.0.0.1:11434',
+        localNpuBaseUrl:
+            json['localNpuBaseUrl'] as String? ?? 'http://127.0.0.1:5272/v1',
         totalRequests: json['totalRequests'] as int? ?? 0,
         estimatedTokensUsed: json['estimatedTokensUsed'] as int? ?? 0,
         lastUsedAt: json['lastUsedAt'] != null
             ? DateTime.tryParse(json['lastUsedAt'] as String)
             : null,
+      );
+}
+
+/// Simplified 2-voice system: Best Female Voice or Best Male Voice.
+enum KoshiraVoiceChoice { bestFemale, bestMale }
+
+extension KoshiraVoiceChoiceX on KoshiraVoiceChoice {
+  String get label => switch (this) {
+        KoshiraVoiceChoice.bestFemale => 'Best Female Voice',
+        KoshiraVoiceChoice.bestMale => 'Best Male Voice',
+      };
+
+  String get subtitle => switch (this) {
+        KoshiraVoiceChoice.bestFemale =>
+            'Automatically selects your OS\'s highest-quality natural female voice',
+        KoshiraVoiceChoice.bestMale =>
+            'Automatically selects your OS\'s highest-quality natural male voice',
+      };
+}
+
+class KoshiraVoiceSettings {
+  final KoshiraVoiceChoice voiceChoice;
+  final double speechRate; // 0.35..0.65 (flutter_tts scale)
+  final bool speakMorningBriefing;
+  final bool speakAssistantReplies;
+  final bool wakeWordEnabled; // Strictly optional (off by default)
+  final String assistantName; // Default: "Koshira"
+  final String wakePhrase; // Default: "Hey Koshira"
+
+  const KoshiraVoiceSettings({
+    this.voiceChoice = KoshiraVoiceChoice.bestFemale,
+    this.speechRate = 0.48,
+    this.speakMorningBriefing = false,
+    this.speakAssistantReplies = false,
+    this.wakeWordEnabled = false,
+    this.assistantName = 'Koshira',
+    this.wakePhrase = 'Hey Koshira',
+  });
+
+  KoshiraVoiceSettings copyWith({
+    KoshiraVoiceChoice? voiceChoice,
+    double? speechRate,
+    bool? speakMorningBriefing,
+    bool? speakAssistantReplies,
+    bool? wakeWordEnabled,
+    String? assistantName,
+    String? wakePhrase,
+  }) =>
+      KoshiraVoiceSettings(
+        voiceChoice: voiceChoice ?? this.voiceChoice,
+        speechRate: speechRate ?? this.speechRate,
+        speakMorningBriefing:
+            speakMorningBriefing ?? this.speakMorningBriefing,
+        speakAssistantReplies:
+            speakAssistantReplies ?? this.speakAssistantReplies,
+        wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
+        assistantName: assistantName ?? this.assistantName,
+        wakePhrase: wakePhrase ?? this.wakePhrase,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'voiceChoice': voiceChoice.name,
+        'speechRate': speechRate,
+        'speakMorningBriefing': speakMorningBriefing,
+        'speakAssistantReplies': speakAssistantReplies,
+        'wakeWordEnabled': wakeWordEnabled,
+        'assistantName': assistantName,
+        'wakePhrase': wakePhrase,
+      };
+
+  factory KoshiraVoiceSettings.fromJson(Map<String, dynamic> json) =>
+      KoshiraVoiceSettings(
+        voiceChoice: KoshiraVoiceChoice.values.firstWhere(
+          (v) => v.name == json['voiceChoice'],
+          orElse: () => KoshiraVoiceChoice.bestFemale,
+        ),
+        speechRate: (json['speechRate'] as num?)?.toDouble() ?? 0.48,
+        speakMorningBriefing: json['speakMorningBriefing'] as bool? ?? false,
+        speakAssistantReplies: json['speakAssistantReplies'] as bool? ?? false,
+        wakeWordEnabled: json['wakeWordEnabled'] as bool? ?? false,
+        assistantName: json['assistantName'] as String? ?? 'Koshira',
+        wakePhrase: json['wakePhrase'] as String? ?? 'Hey Koshira',
       );
 }
 

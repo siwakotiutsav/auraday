@@ -176,6 +176,7 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
     final cfg = provider.briefingConfig;
 
     return Scaffold(
+      appBar: AppBar(title: const Text('Morning Briefing & Alarms')),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'alarm_new_fab',
         onPressed: () => _showAlarmEditor(),
@@ -238,6 +239,32 @@ class _AlarmBriefingScreenState extends State<AlarmBriefingScreen> {
                       },
                       icon: const Icon(Icons.notifications_active_rounded),
                       label: const Text('Send Briefing Notification'),
+                    ),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      onPressed: () {
+                        if (provider.isSpeaking) {
+                          provider.stopSpeaking();
+                        } else {
+                          provider.speakMorningBriefing();
+                        }
+                      },
+                      icon: Icon(
+                        provider.isSpeaking
+                            ? Icons.stop_rounded
+                            : Icons.volume_up_rounded,
+                        size: 18,
+                      ),
+                      label: Text(
+                        provider.isSpeaking
+                            ? 'Stop Speaking'
+                            : 'Speak Briefing',
+                      ),
                     ),
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(

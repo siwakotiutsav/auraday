@@ -12,7 +12,7 @@ class AppConfig {
   static const String appTagline = 'Daily Todo & AI Companion';
   static const String appMotto = 'Plan. Focus. Achieve.';
   static const String appAltTagline = 'Your AI Productivity Companion.';
-  static const String appVersion = '3.0.0';
+  static const String appVersion = '4.0.0';
   static const String githubRepo = 'siwakotiutsav/koshira';
 
   /// Default Desktop (Windows / macOS / Linux) Google OAuth Client ID.
@@ -80,21 +80,30 @@ class AppConfig {
   }
 
   /// Resolves the bundled Google OAuth Client ID for the active platform.
+  /// Always falls back to the built-in platform client ID even if an empty
+  /// `--dart-define` was passed during a build.
   static String get platformGoogleClientId {
     if (kIsWeb) {
-      return googleClientIdWeb.isNotEmpty ? googleClientIdWeb : googleClientId;
+      if (googleClientIdWeb.trim().isNotEmpty) return googleClientIdWeb.trim();
+      if (googleClientId.trim().isNotEmpty) return googleClientId.trim();
+      return defaultDesktopGoogleClientId;
     }
     return switch (defaultTargetPlatform) {
-      TargetPlatform.android => googleClientIdAndroid.isNotEmpty
-          ? googleClientIdAndroid
-          : googleClientId,
-      TargetPlatform.iOS =>
-        googleClientIdIos.isNotEmpty ? googleClientIdIos : googleClientId,
+      TargetPlatform.android => googleClientIdAndroid.trim().isNotEmpty
+          ? googleClientIdAndroid.trim()
+          : defaultAndroidGoogleClientId,
+      TargetPlatform.iOS => googleClientIdIos.trim().isNotEmpty
+          ? googleClientIdIos.trim()
+          : defaultIosGoogleClientId,
       TargetPlatform.windows || TargetPlatform.macOS || TargetPlatform.linux =>
-        googleClientIdDesktop.isNotEmpty
-            ? googleClientIdDesktop
-            : googleClientId,
-      TargetPlatform.fuchsia => googleClientId,
+        googleClientIdDesktop.trim().isNotEmpty
+            ? googleClientIdDesktop.trim()
+            : (googleClientId.trim().isNotEmpty
+                ? googleClientId.trim()
+                : defaultDesktopGoogleClientId),
+      TargetPlatform.fuchsia => googleClientId.trim().isNotEmpty
+          ? googleClientId.trim()
+          : defaultDesktopGoogleClientId,
     };
   }
 

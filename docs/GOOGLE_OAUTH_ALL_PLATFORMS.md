@@ -70,3 +70,15 @@ Immediately after signing in, Koshira calls `GoogleCloudSyncService.verifyGoogle
 3. **Google Drive AppData** (`spaces=appDataFolder`)
 
 All data stays strictly inside the user's own Google account. You can re-run verification anytime from **Calendar → Calendar Wizard → Validate Sync**.
+
+---
+
+## 5. Fixing `Error 403: access_denied` in Google Cloud Console
+If the Google login window opens and Google displays **"Access blocked / Error 403: access_denied"** before returning to Koshira:
+1. Open [Google Cloud Console](https://console.cloud.google.com/) → **Google Auth Platform → Audience** (OAuth consent screen).
+2. Check **Publishing status**:
+   - If set to **Testing**, Google blocks every Google account not explicitly listed under **Test users** with `Error 403: access_denied`.
+   - Click **Publish App** (or add your Google account email under **Test users** while testing).
+3. Under **APIs & Services → Library**, verify **Google Calendar API**, **Google Tasks API**, and **Google Drive API** are all **Enabled**.
+4. For **Android**, under **Credentials → your Android OAuth client → Advanced settings**, ensure **Enable custom URI scheme** is turned ON.
+5. **Do NOT regenerate OAuth Client IDs** — the existing Desktop, Android, and iOS Client IDs are already embedded in official Koshira builds.

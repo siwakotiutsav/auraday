@@ -502,7 +502,7 @@ class _AiSettingsPanel extends StatelessWidget {
                 onChanged: (v) =>
                     provider.updateAiSettings(ai.copyWith(openrouterApiKey: v)),
               )
-            else
+            else if (ai.provider == AiProviderType.ollama)
               TextFormField(
                 key: const ValueKey('ollama_url'),
                 initialValue: ai.ollamaBaseUrl,
@@ -512,6 +512,17 @@ class _AiSettingsPanel extends StatelessWidget {
                 ),
                 onChanged: (v) =>
                     provider.updateAiSettings(ai.copyWith(ollamaBaseUrl: v)),
+              )
+            else
+              TextFormField(
+                key: const ValueKey('npu_url'),
+                initialValue: ai.localNpuBaseUrl,
+                decoration: const InputDecoration(
+                  labelText: 'Local NPU / Foundry Local URL',
+                  hintText: 'http://127.0.0.1:5272/v1',
+                ),
+                onChanged: (v) =>
+                    provider.updateAiSettings(ai.copyWith(localNpuBaseUrl: v)),
               ),
             const SizedBox(height: 16),
             Container(

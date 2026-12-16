@@ -46,6 +46,11 @@ class GoogleCloudSyncService {
   static const MethodChannel _mobileOAuthChannel =
       MethodChannel('com.auraday/oauth_callback');
 
+  /// Non-sensitive core scopes (Profile + private appDataFolder backup).
+  static const String coreScopes =
+      'openid email profile https://www.googleapis.com/auth/drive.appdata';
+
+  /// Full productivity integration scopes (Profile + Drive AppData + Calendar + Tasks).
   static const String scopes =
       'openid email profile '
       'https://www.googleapis.com/auth/drive.appdata '
@@ -77,6 +82,7 @@ class GoogleCloudSyncService {
     required String clientId,
     String clientSecret = '',
     bool allowBundledFallback = true,
+    bool coreScopesOnly = false,
   }) async {
     final effectiveClientId = clientId.trim().isNotEmpty
         ? clientId.trim()
@@ -84,6 +90,7 @@ class GoogleCloudSyncService {
     final effectiveSecret = clientSecret.trim().isNotEmpty
         ? clientSecret.trim()
         : AppConfig.googleClientSecret;
+    final requestedScopes = coreScopesOnly ? coreScopes : scopes;
 
     if (effectiveClientId.isEmpty) {
       return GoogleAuthResult(
@@ -107,12 +114,12 @@ class GoogleCloudSyncService {
             'client_id': effectiveClientId,
             'redirect_uri': loopbackUri,
             'response_type': 'code',
-            'scope': scopes,
+            'scope': requestedScopes,
             'code_challenge': challenge,
             'code_challenge_method': 'S256',
             'access_type': 'offline',
             'include_granted_scopes': 'true',
-            'prompt': 'select_account consent',
+            'prompt': 'consent',
             'state': oauthState,
           });
         },
@@ -179,12 +186,12 @@ class GoogleCloudSyncService {
         'client_id': effectiveClientId,
         'redirect_uri': redirectUri,
         'response_type': 'code',
-        'scope': scopes,
+        'scope': requestedScopes,
         'code_challenge': challenge,
         'code_challenge_method': 'S256',
         'access_type': 'offline',
         'include_granted_scopes': 'true',
-        'prompt': 'select_account consent',
+        'prompt': 'consent',
         'state': oauthState,
       });
 

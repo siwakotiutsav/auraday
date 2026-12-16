@@ -1,15 +1,30 @@
-# Koshira AI Provider Evaluation & Configuration
+# Koshira AI Provider Strategy & Local NPU Evaluation
 
-Koshira's AI Productivity Assistant uses a provider abstraction layer (`AiProviderClient` in `lib/services/ai_assistant_service.dart`) so you can switch AI models or run 100% locally without changing any app UI.
+Koshira's **Productivity Assistant** uses a clean provider abstraction layer (`AiProviderClient` in `lib/services/ai_assistant_service.dart`) so providers and models can be switched in **Settings → AI Preferences** without changing any UI code.
 
-## Provider Comparison (2026)
+---
 
-| Provider | Best Free / Low-Cost Model | Free Tier | Privacy / Offline | Recommendation |
+## 1. Free & Low-Cost Cloud Provider Evaluation (Priority #1)
+
+| Provider | Recommended Model | Cost Tier | Strengths | Verdict |
 | :--- | :--- | :--- | :--- | :--- |
-| **Google Gemini** *(Default)* | `gemini-2.5-flash` | Generous free tier via [Google AI Studio](https://aistudio.google.com/) | Cloud | **Best Default:** Fastest, highest quality free-tier reasoning & JSON/task planning |
-| **OpenRouter** | `google/gemini-2.0-flash-exp:free`, `meta-llama/llama-3.3-70b-instruct:free`, `deepseek/deepseek-r1:free` | Multiple `:free` models | Cloud | Great multi-model fallback with one API key |
-| **OpenAI** | `gpt-4o-mini` / `gpt-4.1-mini` | Paid per-token (low cost) | Cloud | Optional for users who already have an OpenAI API key |
-| **Ollama** | `llama3.2`, `qwen2.5:7b`, `gemma3` | 100% Free Forever | **100% Local / Offline** | Best for maximum privacy on Windows, macOS, and Ubuntu Linux |
+| **Google Gemini** *(Default)* | `gemini-2.5-flash` | Generous Free Tier ([Google AI Studio](https://aistudio.google.com/)) | Fast, strong reasoning, structured scheduling & task breakdowns | **Best Free Online Default** |
+| **OpenRouter** | `google/gemini-2.0-flash-exp:free`, `meta-llama/llama-3.3-70b-instruct:free`, `deepseek/deepseek-r1:free` | Multiple `:free` models | One API key across dozens of free & paid models | **Best Free Multi-Model Fallback** |
+| **OpenAI** | `gpt-4o-mini`, `gpt-4.1-mini` | Low-cost pay-as-you-go | Reliable instruction following for users who already hold an OpenAI key | Optional Paid Cloud |
+| **Ollama** | `llama3.2`, `qwen2.5:7b`, `gemma3` | 100% Free Forever | Fully offline local LLM server on Windows, macOS & Linux | **Best Local Desktop Offline** |
+| **Local NPU / Foundry Local** | `phi-4-mini`, `qwen2.5-7b-instruct`, `llama-3.2-3b-instruct` | 100% Free Forever | Hardware-accelerated NPU execution via OpenAI-compatible local endpoint (`http://127.0.0.1:5272/v1`) | **Best for Snapdragon X Elite / Copilot+ PCs** |
 
-## Offline Smart Planner Fallback
-Even before you enter any API key or launch Ollama, all 7+ AI actions (*Plan my week*, *Break project into tasks*, *Generate study schedule*, *Summarize tomorrow's agenda*, *Suggest priorities*, *Suggest habit improvements*, *Create task list*, and *AI Recurrence Suggestion*) work out-of-the-box using Koshira's built-in smart local planner.
+---
+
+## 2. Optional Offline & NPU AI Evaluation
+
+### Snapdragon X Elite (45 TOPS Hexagon NPU) & Desktop NPU/GPU
+- **Practicality:** **Practical and supported today.** Running 3B–7B quantized models (`phi-4-mini`, `llama-3.2-3b-instruct`, `qwen2.5-7b-instruct`) via **Windows AI Foundry Local** (ONNX Runtime GenAI NPU execution) or **Ollama** delivers fast offline daily summaries, task breakdowns, and private schedule planning with zero cloud calls.
+- **How to use in Koshira:** Go to **Settings → AI Preferences**, select **Local NPU / Foundry Local** (or **Ollama**), verify your local URL (`http://127.0.0.1:5272/v1` or `http://127.0.0.1:11434`), and optionally set Privacy Mode to **Local Only**.
+
+### AI-Enabled Phones (Android / iOS NPUs)
+- **Practicality:** Bundling 2–4 GB quantized weights directly inside the Koshira APK/IPA is **not practical by default** (bloats app downloads, heats devices, and hurts battery life).
+- **Koshira's 3-Tier Strategy:**
+  1. **Tier 1 (Default):** Best free online model (`Google Gemini 2.5 Flash` / `OpenRouter :free`).
+  2. **Tier 2 (Optional Local NPU / Ollama):** Offload to local desktop/NPU models when available.
+  3. **Tier 3 (Always-On Instant Offline Engine):** Built-in deterministic **Koshira Productivity Engine** (0 MB extra download) handles task creation, editing, rescheduling, overdue summaries, focus block generation, and day/week plans completely offline.

@@ -9,6 +9,7 @@ import '../services/ai_assistant_service.dart';
 import '../services/calendar_sync_service.dart';
 import '../services/google_cloud_sync_service.dart';
 import '../services/ics_import_service.dart';
+import '../services/koshira_voice_service.dart';
 import '../services/morning_briefing_service.dart';
 import '../services/natural_language_parser.dart';
 import '../services/productivity_command_engine.dart';
@@ -22,6 +23,7 @@ enum FocusPhase { focus, shortBreak, longBreak }
 
 class AuraProvider extends ChangeNotifier {
   final StorageService _storage = StorageService();
+  final KoshiraVoiceService voiceService = KoshiraVoiceService();
   final Uuid _uuid = const Uuid();
 
   bool _isLoaded = false;
@@ -79,9 +81,12 @@ class AuraProvider extends ChangeNotifier {
   AiAssistantResponse? _lastAiResponse;
   final Set<String> _dispatchedReminderIds = {};
 
-  // Privacy Mode, Minimal Permissions & Koshira Productivity Assistant
+  // Privacy Mode, Minimal Permissions, Voice (2-Voice + Optional Wake Word) & Draggable AI FAB
   ExecutionPrivacyMode _privacyMode = ExecutionPrivacyMode.hybrid;
   MinimalPermissionsConfig _permissions = const MinimalPermissionsConfig();
+  KoshiraVoiceSettings _voicePrefs = const KoshiraVoiceSettings();
+  double _assistantFabX = 0.86;
+  double _assistantFabY = 0.82;
   ProductivityCommandOutcome? _lastAssistantCommandOutcome;
   final List<ProductivityCommandOutcome> _assistantHistory = [];
 
@@ -150,6 +155,10 @@ class AuraProvider extends ChangeNotifier {
 
   ExecutionPrivacyMode get privacyMode => _privacyMode;
   MinimalPermissionsConfig get permissions => _permissions;
+  KoshiraVoiceSettings get voicePrefs => _voicePrefs;
+  bool get isSpeaking => voiceService.isSpeaking;
+  double get assistantFabX => _assistantFabX;
+  double get assistantFabY => _assistantFabY;
   ProductivityCommandOutcome? get lastAssistantCommandOutcome =>
       _lastAssistantCommandOutcome;
   List<ProductivityCommandOutcome> get assistantHistory =>
@@ -258,7 +267,9 @@ class AuraProvider extends ChangeNotifier {
     ),
   ];
 
-  AuraProvider();
+  AuraProvider() {
+    voiceService.onStateChanged = notifyListeners;
+  }
 
   Future<void> initialize({
     bool fetchLiveWeather = true,
@@ -379,6 +390,17 @@ class AuraProvider extends ChangeNotifier {
     final savedPerms = await _storage.loadPermissions();
     if (savedPerms != null) {
       _permissions = MinimalPermissionsConfig.fromJson(savedPerms);
+    }
+
+    final savedVoice = await _storage.loadKoshiraVoice();
+    if (savedVoice != null) {
+      _voicePrefs = KoshiraVoiceSettings.fromJson(savedVoice);
+    }
+
+    final savedFabPos = await _storage.loadAssistantFabPosition();
+    if (savedFabPos != null) {
+      _assistantFabX = savedFabPos.x;
+      _assistantFabY = savedFabPos.y;
     }
 
     final savedFocus = await _storage.loadFocusSettings();
@@ -1021,6 +1043,9 @@ class AuraProvider extends ChangeNotifier {
     notifyListeners();
     if (showBriefing && (alarm?.showMorningBriefing ?? true)) {
       await sendMorningBriefingNotificationNow();
+      if (_voicePrefs.speakMorningBriefing) {
+        unawaited(speakMorningBriefing());
+      }
     }
   }
 
@@ -1068,6 +1093,47 @@ class AuraProvider extends ChangeNotifier {
       reminder: rem,
       quietHours: _quietHours,
     );
+  }
+
+  // --- Simplified 2-Voice System, Optional Wake Word & Draggable FAB Position ---
+
+  Future<void> updateVoicePrefs(KoshiraVoiceSettings next) async {
+    _voicePrefs = next;
+    notifyListeners();
+    await _storage.saveKoshiraVoice(_voicePrefs.toJson());
+  }
+
+  Future<void> speakText(String text) => voiceService.speak(text, _voicePrefs);
+
+  Future<void> stopSpeaking() => voiceService.stop();
+
+  Future<void> previewVoice() => voiceService.preview(_voicePrefs);
+
+  Future<void> speakMorningBriefing() => speakText(currentBriefingText);
+
+  Future<void> speakReminder(ReminderItem rem) =>
+      speakText('${rem.type.label}: ${rem.title}. ${rem.body}');
+
+  Future<void> speakDaySchedule(DateTime day) {
+    final list = eventsForDay(day);
+    final label = DateFormat('EEEE, MMMM d').format(day);
+    if (list.isEmpty) {
+      return speakText('Your calendar is clear on $label.');
+    }
+    final items = list
+        .take(5)
+        .map((e) => '${e.title} at ${DateFormat('h:mm a').format(e.startTime)}')
+        .join(', ');
+    return speakText(
+      'On $label you have ${list.length} ${list.length == 1 ? 'event' : 'events'}: $items.',
+    );
+  }
+
+  Future<void> setAssistantFabPosition(double xRatio, double yRatio) async {
+    _assistantFabX = xRatio.clamp(0.02, 0.98);
+    _assistantFabY = yRatio.clamp(0.05, 0.92);
+    notifyListeners();
+    await _storage.saveAssistantFabPosition(_assistantFabX, _assistantFabY);
   }
 
   // --- Privacy Mode & Minimal Permissions ---
@@ -1123,9 +1189,50 @@ class AuraProvider extends ChangeNotifier {
   // --- Koshira Productivity Assistant Command Engine (Text-Only, Action-First) ---
 
   Future<ProductivityCommandOutcome> executeProductivityCommand(
-    String rawText,
-  ) async {
-    final cmd = ProductivityCommandParser.parse(rawText);
+    String rawText, {
+    bool requireWakePhrase = false,
+    bool speakOutcome = false,
+  }) async {
+    String effectiveInput = rawText.trim();
+    if (_voicePrefs.wakeWordEnabled || requireWakePhrase) {
+      final wake = KoshiraVoiceService.detectWakePhrase(rawText, _voicePrefs);
+      if (requireWakePhrase && !wake.matched) {
+        return ProductivityCommandOutcome(
+          command: ParsedProductivityCommand(
+            intent: ProductivityCommandIntent.unknown,
+            rawText: rawText,
+          ),
+          summary:
+              'Wake phrase "${_voicePrefs.wakePhrase}" was not detected. Say "${_voicePrefs.wakePhrase}" before your command.',
+          succeeded: false,
+          actionCategory: 'Wake Word',
+        );
+      }
+      if (wake.matched) {
+        if (wake.commandText.isEmpty) {
+          final greeting =
+              '${_voicePrefs.assistantName} is ready. Try "Review my day", "Plan my week", or "Create a task".';
+          final outcome = ProductivityCommandOutcome(
+            command: ParsedProductivityCommand(
+              intent: ProductivityCommandIntent.unknown,
+              rawText: rawText,
+            ),
+            summary: greeting,
+            succeeded: true,
+            actionCategory: _voicePrefs.assistantName,
+          );
+          _lastAssistantCommandOutcome = outcome;
+          notifyListeners();
+          if (speakOutcome || _voicePrefs.speakAssistantReplies) {
+            unawaited(speakText(greeting));
+          }
+          return outcome;
+        }
+        effectiveInput = wake.commandText;
+      }
+    }
+
+    final cmd = ProductivityCommandParser.parse(effectiveInput);
     String summary = '';
     String category = 'Assistant';
     bool ok = true;
@@ -1388,11 +1495,30 @@ class AuraProvider extends ChangeNotifier {
                   r.title.toLowerCase().contains(cmd.subject.toLowerCase())),
         );
         if (match.isNotEmpty) {
+          final targetRem = match.first;
           final target =
               cmd.targetDateTime ?? DateTime.now().add(const Duration(hours: 1));
-          await rescheduleReminder(match.first.id, target);
+          await rescheduleReminder(targetRem.id, target);
           summary =
-              'Updated reminder "${match.first.title}" to ${DateFormat('EEE, MMM d at h:mm a').format(target)}.';
+              'Updated reminder "${targetRem.title}" to ${DateFormat('EEE, MMM d at h:mm a').format(target)}.';
+        } else {
+          ok = false;
+          summary = 'Could not find an active reminder matching "${cmd.subject}".';
+        }
+
+      case ProductivityCommandIntent.completeReminder:
+        category = 'Reminders';
+        final matches = _reminders.where(
+          (r) =>
+              !r.isCompleted &&
+              !r.isDismissed &&
+              (cmd.subject.isEmpty ||
+                  r.title.toLowerCase().contains(cmd.subject.toLowerCase())),
+        );
+        if (matches.isNotEmpty) {
+          final targetRem = matches.first;
+          await completeReminder(targetRem.id);
+          summary = 'Marked reminder "${targetRem.title}" complete.';
         } else {
           ok = false;
           summary = 'Could not find an active reminder matching "${cmd.subject}".';
@@ -1406,8 +1532,9 @@ class AuraProvider extends ChangeNotifier {
               r.title.toLowerCase().contains(cmd.subject.toLowerCase()),
         );
         if (matches.isNotEmpty) {
-          await dismissReminder(matches.first.id);
-          summary = 'Removed reminder "${matches.first.title}".';
+          final targetRem = matches.first;
+          await dismissReminder(targetRem.id);
+          summary = 'Removed reminder "${targetRem.title}".';
         } else {
           ok = false;
           summary = 'Could not find a reminder matching "${cmd.subject}".';
@@ -1479,6 +1606,10 @@ class AuraProvider extends ChangeNotifier {
         summary =
             'Protected a $mins-minute Deep Work block starting at ${DateFormat('h:mm a').format(start)} with notification suppression enabled.';
 
+      case ProductivityCommandIntent.reviewDay:
+        category = 'Daily Review';
+        summary = currentBriefingText;
+
       case ProductivityCommandIntent.planWeek:
         category = 'Planning';
         final r = await runAiAction(AiActionType.planMyWeek, userInput: cmd.subject);
@@ -1538,6 +1669,9 @@ class AuraProvider extends ChangeNotifier {
       _assistantHistory.removeRange(20, _assistantHistory.length);
     }
     notifyListeners();
+    if (speakOutcome || _voicePrefs.speakAssistantReplies) {
+      unawaited(speakText(summary));
+    }
     return outcome;
   }
 
@@ -2565,6 +2699,8 @@ class AuraProvider extends ChangeNotifier {
     _clockTimer?.cancel();
     _focusTimer?.cancel();
     _cloudSyncDebounce?.cancel();
+    voiceService.onStateChanged = null;
+    unawaited(voiceService.stop());
     super.dispose();
   }
 }

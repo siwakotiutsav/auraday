@@ -327,6 +327,23 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ],
                 ),
               ),
+              IconButton(
+                tooltip: provider.isSpeaking
+                    ? 'Stop reading schedule'
+                    : 'Read schedule aloud',
+                icon: Icon(
+                  provider.isSpeaking
+                      ? Icons.stop_rounded
+                      : Icons.volume_up_rounded,
+                ),
+                onPressed: () {
+                  if (provider.isSpeaking) {
+                    provider.stopSpeaking();
+                  } else {
+                    provider.speakDaySchedule(_selectedDay);
+                  }
+                },
+              ),
               FilledButton.tonalIcon(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute(

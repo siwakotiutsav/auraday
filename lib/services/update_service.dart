@@ -175,6 +175,17 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.0.0',
+      date: '2026-12-15',
+      highlights: [
+        'Simplified 5-tab interface (Calendar, Tasks, Habits, Focus, Settings) with a draggable floating purple AI button that remembers its position across launches.',
+        'Moved Morning Briefing Settings, Alarm Settings, AI Preferences, Voice & Wake Word Settings, and Notification Preferences cleanly into Settings.',
+        'Expanded AI Provider abstraction with Google Gemini (best free tier), OpenRouter, OpenAI, Ollama, and Local NPU / Foundry Local (Snapdragon X Elite / on-device).',
+        'Reintroduced a simplified 2-voice system (Best Female Voice & Best Male Voice) with optional wake word activation ("Hey Koshira" / custom Assistant Name) and optional spoken Morning Briefings.',
+        'Hardened Google OAuth with empty dart-define guards, standard prompt=consent, and granular/core scope support while keeping all user data strictly in user-owned Google accounts.',
+      ],
+    ),
+    ChangelogEntry(
       version: '3.0.0',
       date: '2026-12-15',
       highlights: [

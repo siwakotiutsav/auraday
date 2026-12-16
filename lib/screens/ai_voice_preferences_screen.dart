@@ -1,0 +1,411 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import '../models/models.dart';
+import '../state/aura_provider.dart';
+import '../theme/aura_theme.dart';
+
+/// Settings → AI Preferences: Provider selection (Gemini Free Tier, OpenRouter,
+/// OpenAI, Ollama, Local NPU / Foundry Local), Model selection, User API keys,
+/// Privacy Mode & Usage Tracking.
+class AiPreferencesScreen extends StatelessWidget {
+  const AiPreferencesScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AuraProvider>();
+    final ai = provider.aiSettings;
+    final privacy = provider.privacyMode;
+    final aura = context.aura;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('AI Preferences')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Koshira Productivity Assistant',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Priority: 1) Best free online model (Google Gemini 2.5 Flash / OpenRouter free tier) '
+                    '→ 2) Optional Local / NPU AI (Ollama or Snapdragon X Elite Foundry Local) '
+                    '→ 3) Instant built-in on-device productivity engine.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<ExecutionPrivacyMode>(
+                    initialValue: privacy,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Privacy & Execution Mode',
+                    ),
+                    items: ExecutionPrivacyMode.values
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m,
+                            child: Text(m.label, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (m) {
+                      if (m != null) provider.setPrivacyMode(m);
+                    },
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    privacy.explanation,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<AiProviderType>(
+                    initialValue: ai.provider,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'AI Provider'),
+                    items: AiProviderType.values
+                        .map(
+                          (p) => DropdownMenuItem(
+                            value: p,
+                            child: Text(p.label, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (p) {
+                      if (p != null) {
+                        provider.updateAiSettings(
+                          ai.copyWith(provider: p, model: p.defaultModel),
+                        );
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: ai.provider.recommendedModels.contains(ai.model)
+                        ? ai.model
+                        : ai.provider.defaultModel,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Model'),
+                    items: ai.provider.recommendedModels
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m,
+                            child: Text(m, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (m) {
+                      if (m != null) {
+                        provider.updateAiSettings(ai.copyWith(model: m));
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (ai.provider == AiProviderType.gemini)
+                    TextFormField(
+                      key: const ValueKey('pref_gemini_key'),
+                      initialValue: ai.geminiApiKey,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText:
+                            'Google Gemini API Key (Free at aistudio.google.com)',
+                      ),
+                      onChanged: (v) => provider
+                          .updateAiSettings(ai.copyWith(geminiApiKey: v)),
+                    )
+                  else if (ai.provider == AiProviderType.openrouter)
+                    TextFormField(
+                      key: const ValueKey('pref_openrouter_key'),
+                      initialValue: ai.openrouterApiKey,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'OpenRouter API Key (supports :free models)',
+                      ),
+                      onChanged: (v) => provider
+                          .updateAiSettings(ai.copyWith(openrouterApiKey: v)),
+                    )
+                  else if (ai.provider == AiProviderType.openai)
+                    TextFormField(
+                      key: const ValueKey('pref_openai_key'),
+                      initialValue: ai.openaiApiKey,
+                      obscureText: true,
+                      decoration:
+                          const InputDecoration(labelText: 'OpenAI API Key'),
+                      onChanged: (v) => provider
+                          .updateAiSettings(ai.copyWith(openaiApiKey: v)),
+                    )
+                  else if (ai.provider == AiProviderType.ollama)
+                    TextFormField(
+                      key: const ValueKey('pref_ollama_url'),
+                      initialValue: ai.ollamaBaseUrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Ollama Local Server URL',
+                        hintText: 'http://127.0.0.1:11434',
+                      ),
+                      onChanged: (v) => provider
+                          .updateAiSettings(ai.copyWith(ollamaBaseUrl: v)),
+                    )
+                  else
+                    TextFormField(
+                      key: const ValueKey('pref_npu_url'),
+                      initialValue: ai.localNpuBaseUrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Local NPU / Foundry Local OpenAI Endpoint',
+                        hintText: 'http://127.0.0.1:5272/v1',
+                      ),
+                      onChanged: (v) => provider
+                          .updateAiSettings(ai.copyWith(localNpuBaseUrl: v)),
+                    ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: aura.primaryAccent.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.analytics_outlined, color: aura.primaryAccent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Usage: ${ai.totalRequests} requests · ~${ai.estimatedTokensUsed} tokens',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Settings → Voice & Wake Word Preferences:
+/// Simplified 2-voice selection (Best Female Voice / Best Male Voice) +
+/// Optional Wake Word ("Hey Koshira" / custom Assistant Name & Wake Phrase).
+class VoicePreferencesScreen extends StatefulWidget {
+  const VoicePreferencesScreen({super.key});
+
+  @override
+  State<VoicePreferencesScreen> createState() => _VoicePreferencesScreenState();
+}
+
+class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
+  late TextEditingController _nameCtrl;
+  late TextEditingController _wakeCtrl;
+  bool _init = false;
+
+  @override
+  void dispose() {
+    if (_init) {
+      _nameCtrl.dispose();
+      _wakeCtrl.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<AuraProvider>();
+    final vp = provider.voicePrefs;
+    final aura = context.aura;
+
+    if (!_init) {
+      _nameCtrl = TextEditingController(text: vp.assistantName);
+      _wakeCtrl = TextEditingController(text: vp.wakePhrase);
+      _init = true;
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Voice & Wake Word Settings')),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Choose Voice (Simplified)',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Koshira automatically picks the highest-quality free natural voice available on your device (Windows Neural, Siri Enhanced, Google Network Neural, or System TTS).',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 14),
+                  SegmentedButton<KoshiraVoiceChoice>(
+                    segments: const [
+                      ButtonSegment(
+                        value: KoshiraVoiceChoice.bestFemale,
+                        icon: Icon(Icons.record_voice_over_rounded),
+                        label: Text('Best Female Voice'),
+                      ),
+                      ButtonSegment(
+                        value: KoshiraVoiceChoice.bestMale,
+                        icon: Icon(Icons.record_voice_over_outlined),
+                        label: Text('Best Male Voice'),
+                      ),
+                    ],
+                    selected: {vp.voiceChoice},
+                    onSelectionChanged: (set) {
+                      provider.updateVoicePrefs(
+                        vp.copyWith(voiceChoice: set.first),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () {
+                          if (provider.isSpeaking) {
+                            provider.stopSpeaking();
+                          } else {
+                            provider.previewVoice();
+                          }
+                        },
+                        icon: Icon(
+                          provider.isSpeaking
+                              ? Icons.stop_rounded
+                              : Icons.play_arrow_rounded,
+                        ),
+                        label: Text(
+                          provider.isSpeaking ? 'Stop Preview' : 'Preview Voice',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          vp.voiceChoice.subtitle,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Speaking Speed (${(vp.speechRate * 2).toStringAsFixed(1)}x)',
+                  ),
+                  Slider(
+                    value: vp.speechRate.clamp(0.35, 0.65),
+                    min: 0.35,
+                    max: 0.65,
+                    onChanged: (v) =>
+                        provider.updateVoicePrefs(vp.copyWith(speechRate: v)),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vp.speakMorningBriefing,
+                    onChanged: (v) => provider.updateVoicePrefs(
+                      vp.copyWith(speakMorningBriefing: v),
+                    ),
+                    title: const Text('Speak Morning Briefing'),
+                    subtitle: const Text(
+                      'Optionally read today\'s weather, meetings & tasks aloud',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vp.speakAssistantReplies,
+                    onChanged: (v) => provider.updateVoicePrefs(
+                      vp.copyWith(speakAssistantReplies: v),
+                    ),
+                    title: const Text('Speak Assistant Responses'),
+                    subtitle: const Text(
+                      'Read completed plans & assistant confirmations aloud',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Optional Wake Word Activation Card
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.hearing_rounded, color: aura.primaryAccent),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Optional Voice Activation (Wake Word)',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vp.wakeWordEnabled,
+                    onChanged: (v) => provider.updateVoicePrefs(
+                      vp.copyWith(wakeWordEnabled: v),
+                    ),
+                    title: const Text('Enable Wake Phrase Activation'),
+                    subtitle: const Text(
+                      'Optional — leave off if you prefer tap-only assistant interaction.',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _nameCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Assistant Name',
+                      hintText: 'Koshira',
+                    ),
+                    onChanged: (v) {
+                      final clean = v.trim().isEmpty ? 'Koshira' : v.trim();
+                      provider.updateVoicePrefs(
+                        vp.copyWith(assistantName: clean),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _wakeCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Wake Phrase',
+                      hintText: 'Hey Koshira',
+                    ),
+                    onChanged: (v) {
+                      final clean =
+                          v.trim().isEmpty ? 'Hey Koshira' : v.trim();
+                      provider.updateVoicePrefs(vp.copyWith(wakePhrase: clean));
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Supported commands: Create task · Create reminder · Mark complete · Review day · Review schedule · Plan week',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

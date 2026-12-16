@@ -3,12 +3,10 @@ import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/alarm_ring_overlay.dart';
-import '../widgets/productivity_assistant_sheet.dart';
-import 'ai_assistant_screen.dart';
-import 'alarm_briefing_screen.dart';
+import '../widgets/draggable_ai_fab.dart';
 import 'calendar_screen.dart';
-import 'dashboard_screen.dart';
 import 'focus_habits_screen.dart';
+import 'habits_screen.dart';
 import 'settings_sync_screen.dart';
 import 'todo_screen.dart';
 
@@ -20,7 +18,9 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  // Default to Tasks (index 1) in the simplified 5-tab navigation:
+  // Calendar · Tasks · Habits · Focus · Settings
+  int _index = 1;
 
   void _selectTab(int idx) => setState(() => _index = idx);
 
@@ -31,30 +31,44 @@ class _HomeShellState extends State<HomeShell> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isTabletOrDesktop = screenWidth >= 680;
     final isExtendedDesktop = screenWidth >= 1120;
-    final isVeryNarrowMobile = screenWidth < 420;
 
     final screens = [
-      DashboardScreen(
-        onJumpToCalendar: () => _selectTab(2),
-        onJumpToFocus: () => _selectTab(5),
-        onJumpToAlarm: () => _selectTab(3),
-      ),
-      TodoScreen(onJumpToFocus: () => _selectTab(5)),
       const CalendarScreen(),
-      const AlarmBriefingScreen(),
-      AiAssistantScreen(onJumpToFocus: () => _selectTab(5)),
+      TodoScreen(
+        onJumpToFocus: () => _selectTab(3),
+        onJumpToSettings: () => _selectTab(4),
+      ),
+      const HabitsScreen(),
       const FocusHabitsScreen(),
       const SettingsSyncScreen(),
     ];
 
     const navItems = [
-      (icon: Icons.wb_sunny_outlined, active: Icons.wb_sunny_rounded, label: 'My Day'),
-      (icon: Icons.checklist_outlined, active: Icons.checklist_rounded, label: 'To-Do'),
-      (icon: Icons.calendar_month_outlined, active: Icons.calendar_month_rounded, label: 'Calendar'),
-      (icon: Icons.alarm_outlined, active: Icons.alarm_rounded, label: 'Briefing'),
-      (icon: Icons.auto_awesome_outlined, active: Icons.auto_awesome_rounded, label: 'AI'),
-      (icon: Icons.timer_outlined, active: Icons.timer_rounded, label: 'Focus'),
-      (icon: Icons.tune_outlined, active: Icons.tune_rounded, label: 'Sync'),
+      (
+        icon: Icons.calendar_month_outlined,
+        active: Icons.calendar_month_rounded,
+        label: 'Calendar',
+      ),
+      (
+        icon: Icons.checklist_outlined,
+        active: Icons.checklist_rounded,
+        label: 'Tasks',
+      ),
+      (
+        icon: Icons.local_fire_department_outlined,
+        active: Icons.local_fire_department_rounded,
+        label: 'Habits',
+      ),
+      (
+        icon: Icons.timer_outlined,
+        active: Icons.timer_rounded,
+        label: 'Focus',
+      ),
+      (
+        icon: Icons.settings_outlined,
+        active: Icons.settings_rounded,
+        label: 'Settings',
+      ),
     ];
 
     final mainBody = SafeArea(
@@ -133,9 +147,7 @@ class _HomeShellState extends State<HomeShell> {
             bottomNavigationBar: NavigationBar(
               selectedIndex: _index,
               onDestinationSelected: _selectTab,
-              labelBehavior: isVeryNarrowMobile
-                  ? NavigationDestinationLabelBehavior.onlyShowSelected
-                  : NavigationDestinationLabelBehavior.alwaysShow,
+              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
               backgroundColor: aura.cardBackground,
               indicatorColor: aura.primaryAccent.withValues(alpha: 0.22),
               destinations: navItems
@@ -152,9 +164,9 @@ class _HomeShellState extends State<HomeShell> {
           ),
 
         // Floating Mini Focus Timer Pill when running on another tab
-        if (provider.isFocusRunning && _index != 5)
+        if (provider.isFocusRunning && _index != 3)
           Positioned(
-            right: 18,
+            left: isExtendedDesktop ? 272 : (isTabletOrDesktop ? 94 : 16),
             bottom: isTabletOrDesktop ? 24 : 88,
             child: Material(
               elevation: 8,
@@ -162,7 +174,7 @@ class _HomeShellState extends State<HomeShell> {
               color: aura.primaryAccent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(24),
-                onTap: () => _selectTab(5),
+                onTap: () => _selectTab(3),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -189,18 +201,12 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
 
-        // Floating Koshira Productivity Assistant Quick Command Button
-        Positioned(
-          left: isExtendedDesktop ? 272 : (isTabletOrDesktop ? 94 : 16),
-          bottom: isTabletOrDesktop ? 22 : 84,
-          child: Semantics(
-            button: true,
-            label: 'Open Koshira Productivity Assistant',
-            child: FloatingActionButton.small(
-              heroTag: 'global_productivity_assistant_fab',
-              tooltip: 'Koshira Productivity Assistant',
-              onPressed: () => showProductivityAssistantSheet(context),
-              child: const Icon(Icons.auto_awesome_rounded),
+        // Draggable Floating Purple AI Assistant Button (persists position across launches)
+        Positioned.fill(
+          child: SafeArea(
+            child: DraggableAiAssistantFab(
+              onJumpToFocus: () => _selectTab(3),
+              onOpenAiSettings: () => _selectTab(4),
             ),
           ),
         ),

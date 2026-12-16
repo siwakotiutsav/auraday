@@ -312,6 +312,58 @@ class OllamaProviderClient implements AiProviderClient {
   }
 }
 
+/// Local OpenAI-compatible NPU / Foundry Local / LM Studio client for
+/// Snapdragon X Elite (Windows AI Foundry Local), Apple Silicon MLX, or local
+/// GPU/NPU servers running quantized models completely offline.
+class LocalNpuProviderClient implements AiProviderClient {
+  @override
+  Future<({String text, int tokens})> complete({
+    required String systemPrompt,
+    required String userPrompt,
+    required String model,
+    required String apiKey,
+    required String baseUrl,
+  }) async {
+    final cleanBase = baseUrl.trim().isEmpty
+        ? 'http://127.0.0.1:5272/v1'
+        : baseUrl.trim().replaceAll(RegExp(r'/$'), '');
+    final uri = Uri.parse(
+      cleanBase.endsWith('/chat/completions')
+          ? cleanBase
+          : '$cleanBase/chat/completions',
+    );
+    final resp = await http
+        .post(
+          uri,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'model': model,
+            'messages': [
+              {'role': 'system', 'content': systemPrompt},
+              {'role': 'user', 'content': userPrompt},
+            ],
+            'temperature': 0.4,
+          }),
+        )
+        .timeout(const Duration(seconds: 40));
+
+    if (resp.statusCode != 200) {
+      throw Exception('Local NPU HTTP ${resp.statusCode}');
+    }
+    final data = jsonDecode(resp.body) as Map<String, dynamic>;
+    final choices = data['choices'] as List<dynamic>? ?? [];
+    final text = choices.isNotEmpty
+        ? ((choices.first as Map<String, dynamic>)['message']
+                as Map<String, dynamic>)['content'] as String? ??
+            ''
+        : '';
+    final usage = data['usage'] as Map<String, dynamic>?;
+    final tokens = (usage?['total_tokens'] as num?)?.toInt() ??
+        ((userPrompt.length + text.length) ~/ 4);
+    return (text: text.trim(), tokens: tokens);
+  }
+}
+
 class AiAssistantService {
   /// Classifies a natural-language productivity command into the best
   /// orchestrator capability (returns null if the prompt is off-topic general chat).
@@ -489,6 +541,7 @@ class AiAssistantService {
             },
           ),
         AiProviderType.ollama => OllamaProviderClient(),
+        AiProviderType.localNpu => LocalNpuProviderClient(),
       };
 
   static Future<AiAssistantResponse> runAction({
@@ -510,7 +563,7 @@ class AiAssistantService {
 
     // Enforce Local Only privacy mode: never send data to cloud LLM providers.
     if (privacyMode == ExecutionPrivacyMode.localOnly &&
-        settings.provider != AiProviderType.ollama) {
+        !settings.provider.isLocalOffline) {
       return AiAssistantResponse(
         text: localPlan.text,
         actionType: action,
@@ -557,7 +610,9 @@ class AiAssistantService {
         userPrompt: fullPrompt,
         model: settings.model,
         apiKey: apiKey,
-        baseUrl: settings.ollamaBaseUrl,
+        baseUrl: settings.provider == AiProviderType.localNpu
+            ? settings.localNpuBaseUrl
+            : settings.ollamaBaseUrl,
       );
       if (result.text.isEmpty) return localPlan;
       return AiAssistantResponse(

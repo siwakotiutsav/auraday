@@ -26,6 +26,7 @@ enum ProductivityCommandIntent {
   // Reminders
   createReminder,
   modifyReminder,
+  completeReminder,
   deleteReminder,
   manageReminders,
   // Focus
@@ -33,6 +34,7 @@ enum ProductivityCommandIntent {
   suggestDeepWorkBlocks,
   protectFocusTime,
   // AI Planning
+  reviewDay,
   planDay,
   planWeek,
   studySchedule,
@@ -102,6 +104,14 @@ class ProductivityCommandParser {
     if (RegExp(r'\bplan\s+(my\s+)?week\b').hasMatch(lower)) {
       return ParsedProductivityCommand(
         intent: ProductivityCommandIntent.planWeek,
+        rawText: raw,
+        subject: cleaned,
+      );
+    }
+    if (RegExp(r'\breview\s+(my\s+)?day\b|\bdaily\s+review\b|\bmorning\s+briefing\b')
+        .hasMatch(lower)) {
+      return ParsedProductivityCommand(
+        intent: ProductivityCommandIntent.reviewDay,
         rawText: raw,
         subject: cleaned,
       );
@@ -234,6 +244,27 @@ class ProductivityCommandParser {
         rawText: raw,
         subject: nlp.title.isEmpty ? body : nlp.title,
         targetDateTime: nlp.dueDate ?? base.add(const Duration(hours: 1)),
+      );
+    }
+    if (RegExp(r'^(complete|mark\s+.*\s+complete|finish|done)\s+(my\s+)?reminder\b')
+            .hasMatch(lower) ||
+        RegExp(r'^mark\s+reminder\b').hasMatch(lower)) {
+      final body = cleaned
+          .replaceFirst(
+            RegExp(r'^(complete|mark|finish)\s+(my\s+)?reminder\s*(for\s+|to\s+)?',
+                caseSensitive: false),
+            '',
+          )
+          .replaceFirst(
+            RegExp(r'\s+(as\s+)?(complete|completed|done)$',
+                caseSensitive: false),
+            '',
+          )
+          .trim();
+      return ParsedProductivityCommand(
+        intent: ProductivityCommandIntent.completeReminder,
+        rawText: raw,
+        subject: body,
       );
     }
     if (RegExp(r'^(delete|remove|cancel)\s+(my\s+)?reminder\b')

@@ -21,6 +21,8 @@ class StorageService {
   static const _kCalendarColors = 'auraday_calendar_colors_v2';
   static const _kPrivacyMode = 'koshira_privacy_mode_v3';
   static const _kPermissions = 'koshira_permissions_v3';
+  static const _kVoicePrefs = 'koshira_voice_prefs_v4';
+  static const _kAssistantFabPos = 'koshira_assistant_fab_pos_v4';
   static const _kFocusSettings = 'auraday_focus_settings_v2';
   static const _kFocusHistory = 'auraday_focus_history_v2';
   static const _kUpdatePrefs = 'auraday_update_prefs_v2';
@@ -157,6 +159,22 @@ class StorageService {
       saveJson(_kPermissions, data);
   Future<Map<String, dynamic>?> loadPermissions() async =>
       (await loadJson(_kPermissions)) as Map<String, dynamic>?;
+
+  Future<void> saveKoshiraVoice(Map<String, dynamic> data) =>
+      saveJson(_kVoicePrefs, data);
+  Future<Map<String, dynamic>?> loadKoshiraVoice() async =>
+      (await loadJson(_kVoicePrefs)) as Map<String, dynamic>?;
+
+  Future<void> saveAssistantFabPosition(double xRatio, double yRatio) =>
+      saveJson(_kAssistantFabPos, {'x': xRatio, 'y': yRatio});
+  Future<({double x, double y})?> loadAssistantFabPosition() async {
+    final map = await loadJson(_kAssistantFabPos);
+    if (map is! Map<String, dynamic>) return null;
+    final x = (map['x'] as num?)?.toDouble();
+    final y = (map['y'] as num?)?.toDouble();
+    if (x == null || y == null) return null;
+    return (x: x.clamp(0.02, 0.98), y: y.clamp(0.05, 0.92));
+  }
 
   Future<void> saveFocusSettings(Map<String, dynamic> data) =>
       saveJson(_kFocusSettings, data);

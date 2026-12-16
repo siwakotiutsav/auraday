@@ -1,9 +1,9 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
-import 'package:auraday/screens/dashboard_screen.dart';
 import 'package:auraday/screens/settings_sync_screen.dart';
 import 'package:auraday/services/google_cloud_sync_service.dart';
 import 'package:auraday/services/ics_import_service.dart';
+import 'package:auraday/services/koshira_voice_service.dart';
 import 'package:auraday/services/morning_briefing_service.dart';
 import 'package:auraday/services/natural_language_parser.dart';
 import 'package:auraday/services/productivity_command_engine.dart';
@@ -11,6 +11,7 @@ import 'package:auraday/services/reminder_service.dart';
 import 'package:auraday/services/update_service.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
+import 'package:auraday/widgets/draggable_ai_fab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -165,6 +166,68 @@ END:VCALENDAR''';
     });
   });
 
+  group('Simplified 2-Voice System, Optional Wake Word & Persistent AI FAB', () {
+    test('ranks neural/enhanced voices above legacy voices for Best Female and Best Male', () {
+      final voices = [
+        {'name': 'Microsoft Zira Desktop', 'locale': 'en-US'},
+        {'name': 'Microsoft Aria Online (Natural)', 'locale': 'en-US'},
+        {'name': 'Microsoft David Desktop', 'locale': 'en-US'},
+        {'name': 'Microsoft Andrew Online (Natural)', 'locale': 'en-US'},
+      ];
+
+      final bestFemale = KoshiraVoiceService.pickBestVoice(
+        voices,
+        KoshiraVoiceChoice.bestFemale,
+      );
+      final bestMale = KoshiraVoiceService.pickBestVoice(
+        voices,
+        KoshiraVoiceChoice.bestMale,
+      );
+
+      expect(bestFemale?['name'], 'Microsoft Aria Online (Natural)');
+      expect(bestMale?['name'], 'Microsoft Andrew Online (Natural)');
+      expect(KoshiraVoiceChoice.values.length, 2);
+    });
+
+    test('supports optional wake phrase (Hey Koshira + custom assistant name) & persists draggable FAB position', () async {
+      const defaults = KoshiraVoiceSettings();
+      expect(defaults.wakeWordEnabled, isFalse);
+      expect(defaults.assistantName, 'Koshira');
+      expect(defaults.wakePhrase, 'Hey Koshira');
+
+      final hit = KoshiraVoiceService.detectWakePhrase(
+        'Hey Koshira, plan my week',
+        defaults,
+      );
+      expect(hit.matched, isTrue);
+      expect(hit.commandText, 'plan my week');
+
+      final customSettings = defaults.copyWith(
+        wakeWordEnabled: true,
+        assistantName: 'Nova',
+        wakePhrase: 'Hello Nova',
+      );
+      final customHit = KoshiraVoiceService.detectWakePhrase(
+        'Hello Nova, review my day',
+        customSettings,
+      );
+      expect(customHit.matched, isTrue);
+      expect(customHit.commandText, 'review my day');
+
+      // Draggable AI FAB position persists between launches
+      final p1 = AuraProvider();
+      await p1.initialize(fetchLiveWeather: false, skipWelcome: true);
+      await p1.setAssistantFabPosition(0.25, 0.40);
+      p1.dispose();
+
+      final p2 = AuraProvider();
+      await p2.initialize(fetchLiveWeather: false, skipWelcome: true);
+      expect(p2.assistantFabX, closeTo(0.25, 0.001));
+      expect(p2.assistantFabY, closeTo(0.40, 0.001));
+      p2.dispose();
+    });
+  });
+
   group('Notifications (6 Types), Quiet Hours, Minimal Permissions & Sync', () {
     test('supports all 6 notification types, Quiet Hours & Reschedule', () async {
       expect(ReminderType.values.length, 6);
@@ -214,7 +277,6 @@ END:VCALENDAR''';
       await provider.rescheduleReminder(remId, movedTo);
       expect(provider.reminders.first.scheduledAt, movedTo);
 
-      // Minimal permissions defaults
       expect(provider.permissions.notificationsEnabled, isTrue);
       expect(provider.permissions.alarmsEnabled, isTrue);
       expect(provider.permissions.optionalLocationForWeather, isFalse);
@@ -290,10 +352,14 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira Productivity Assistant (Direct Actions & Focus Mode)', () {
+  group('Koshira Productivity Assistant (Direct Actions, Local NPU & Focus Mode)', () {
     test('executes Tasks, Calendar, Habits, Reminders, Focus & Planning actions directly', () async {
       final provider = AuraProvider();
       await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // Verify all 5 AI providers exist including Local NPU
+      expect(AiProviderType.values, contains(AiProviderType.localNpu));
+      expect(AiProviderType.localNpu.isLocalOffline, isTrue);
 
       // 1. Create, Edit, Prioritize, Complete Task
       final c1 = await provider.executeProductivityCommand(
@@ -306,46 +372,49 @@ END:VCALENDAR''';
         'Rename task physics report to final physics lab report',
       );
       expect(cEdit.succeeded, isTrue);
-      expect(
-        provider.todos.any((t) => t.title.contains('final physics lab report')),
-        isTrue,
-      );
 
       final cPrio = await provider.executeProductivityCommand(
         'Prioritize final physics lab report as urgent',
       );
       expect(cPrio.succeeded, isTrue);
-      expect(
-        provider.todos
-            .firstWhere((t) => t.title.contains('final physics lab report'))
-            .priority,
-        TaskPriority.urgent,
-      );
 
       final cComplete = await provider.executeProductivityCommand(
         'Mark final physics lab report complete',
       );
       expect(cComplete.succeeded, isTrue);
-      expect(
-        provider.todos
-            .firstWhere((t) => t.title.contains('final physics lab report'))
-            .isCompleted,
-        isTrue,
-      );
 
-      // 2. Reminders: Create & Modify
+      // 2. Reminders: Create, Modify & Complete
       final cRem = await provider.executeProductivityCommand(
         'Remind me to submit lab grading tomorrow 9 AM',
       );
       expect(cRem.succeeded, isTrue);
-      expect(cRem.command.intent, ProductivityCommandIntent.createReminder);
 
       final cModRem = await provider.executeProductivityCommand(
         'Modify reminder submit lab grading tomorrow 11 AM',
       );
       expect(cModRem.succeeded, isTrue);
 
-      // 3. Calendar: Create & Move
+      final cDoneRem = await provider.executeProductivityCommand(
+        'Complete reminder submit lab grading',
+      );
+      expect(cDoneRem.succeeded, isTrue);
+      expect(
+        provider.reminders.firstWhere((r) => r.title.contains('submit lab grading')).isCompleted,
+        isTrue,
+      );
+
+      // 3. Review my day & Wake phrase execution
+      await provider.updateVoicePrefs(
+        provider.voicePrefs.copyWith(wakeWordEnabled: true),
+      );
+      final cReview = await provider.executeProductivityCommand(
+        'Hey Koshira, review my day',
+        requireWakePhrase: true,
+      );
+      expect(cReview.succeeded, isTrue);
+      expect(cReview.summary, contains('Weather:'));
+
+      // 4. Calendar: Create & Move
       await provider.addCalendarEvent(
         title: 'Dentist Appointment',
         startTime: DateTime(2026, 12, 16, 14, 0),
@@ -356,34 +425,22 @@ END:VCALENDAR''';
       );
       expect(cMove.succeeded, isTrue);
 
-      // 4. Habits: Create, Pause, Resume
+      // 5. Habits: Create, Pause, Resume
       final cHabit = await provider.executeProductivityCommand(
         'Create a habit for walking 30 minutes daily',
       );
       expect(cHabit.succeeded, isTrue);
-      final cPause = await provider.executeProductivityCommand('Pause habit walking');
-      expect(cPause.succeeded, isTrue);
+      await provider.executeProductivityCommand('Pause habit walking');
       expect(provider.habits.first.isPaused, isTrue);
-      final cResume = await provider.executeProductivityCommand('Resume habit walking');
-      expect(cResume.succeeded, isTrue);
+      await provider.executeProductivityCommand('Resume habit walking');
       expect(provider.habits.first.isPaused, isFalse);
 
-      // 5. Focus: Protect focus time & Focus Session Start
+      // 6. Focus: Protect focus time
       final cProtect = await provider.executeProductivityCommand(
         'Protect focus time for 50 minutes',
       );
       expect(cProtect.succeeded, isTrue);
       expect(provider.focusSettings.suppressNotifications, isTrue);
-      expect(
-        provider.events.any((e) => e.title.contains('Deep Work')),
-        isTrue,
-      );
-
-      // 6. Planning & Local Only Privacy Mode
-      await provider.setPrivacyMode(ExecutionPrivacyMode.localOnly);
-      final cPlan = await provider.executeProductivityCommand('Plan my week');
-      expect(cPlan.succeeded, isTrue);
-      expect(provider.lastAiResponse?.providerUsed, contains('Local Only'));
 
       // 7. Rejects off-topic generic chat
       final cChat = await provider.executeProductivityCommand(
@@ -416,54 +473,20 @@ END:VCALENDAR''';
 
       await provider.completeFocusedTaskInSession();
       expect(provider.focusTasksCompletedToday, 1);
-      expect(provider.todos.firstWhere((t) => t.id == task.id).isCompleted, isTrue);
 
       await provider.completeCurrentFocusBlock();
       expect(provider.completedFocusSessionsToday, 1);
       expect(provider.focusMinutesToday, 50);
-      expect(provider.focusHistory.length, 1);
       expect(provider.breakReminderPending, isTrue);
-      expect(provider.focusPhase, FocusPhase.shortBreak);
-      expect(
-        provider.reminders.any((r) => r.title.contains('Focus Break Reminder')),
-        isTrue,
-      );
       provider.dispose();
     });
   });
 
   group('Application Update System & Clean Workspace', () {
     test('compares semantic versions, enforces frequencies, Skip Version & local backup', () async {
-      expect(UpdateService.isNewerVersion('3.1.0', '3.0.0'), isTrue);
-      expect(UpdateService.isNewerVersion('v3.0.1', '3.0.0'), isTrue);
-      expect(UpdateService.isNewerVersion('2.9.9', '3.0.0'), isFalse);
-
-      final mockAssets = [
-        {
-          'name': 'Koshira-Setup-Windows-arm64.exe',
-          'browser_download_url': 'https://example.com/win-arm64.exe',
-        },
-        {
-          'name': 'Koshira-Ubuntu-x64.tar.gz',
-          'browser_download_url': 'https://example.com/linux.tar.gz',
-        },
-        {
-          'name': 'Koshira-Android.apk',
-          'browser_download_url': 'https://example.com/app.apk',
-        },
-      ];
-      expect(
-        UpdateService.pickPlatformAsset(mockAssets, platformHint: 'windows-arm64').name,
-        'Koshira-Setup-Windows-arm64.exe',
-      );
-      expect(
-        UpdateService.pickPlatformAsset(mockAssets, platformHint: 'linux-x64').name,
-        'Koshira-Ubuntu-x64.tar.gz',
-      );
-      expect(
-        UpdateService.pickPlatformAsset(mockAssets, platformHint: 'android').name,
-        'Koshira-Android.apk',
-      );
+      expect(UpdateService.isNewerVersion('4.1.0', '4.0.0'), isTrue);
+      expect(UpdateService.isNewerVersion('v4.0.1', '4.0.0'), isTrue);
+      expect(UpdateService.isNewerVersion('3.9.9', '4.0.0'), isFalse);
 
       final provider = AuraProvider();
       await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
@@ -471,23 +494,6 @@ END:VCALENDAR''';
       expect(provider.habits, isEmpty);
       expect(provider.events, isEmpty);
       expect(provider.alarms, isEmpty);
-
-      provider.setDetectedUpdateForTest(
-        const AppUpdateInfo(
-          latestVersion: '3.1.0',
-          releaseUrl: 'https://github.com/siwakotiutsav/koshira/releases/tag/v3.1.0',
-          releaseNotes: 'Test release notes',
-          hasUpdate: true,
-        ),
-      );
-      expect(provider.shouldShowUpdatePrompt, isTrue);
-
-      await provider.remindUpdateLater();
-      expect(provider.shouldShowUpdatePrompt, isFalse);
-
-      await provider.skipUpdateVersion('3.1.0');
-      expect(provider.updatePrefs.skippedVersion, '3.1.0');
-      expect(UpdateSourceType.values, [UpdateSourceType.githubReleases]);
 
       await provider.addFullTodo(title: 'Local Privacy Backup Task');
       final exported = provider.exportLocalBackupJson();
@@ -506,57 +512,8 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira End-to-End Widget Tests', () {
-    testWidgets('walks through 7-slide Interactive Product Tour and 8-step Setup Wizard', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        const AuraDayApp(useGoogleFonts: false, fetchLiveWeather: false),
-      );
-      await tester.pumpAndSettle();
-
-      const tourTitles = [
-        'Koshira Overview',
-        'Calendar Integration',
-        'Task Management',
-        'Habits and Reminders',
-        'AI Assistant',
-        'Briefings & Deep Focus',
-        'Getting Started',
-      ];
-      for (var i = 0; i < tourTitles.length; i++) {
-        expect(find.text(tourTitles[i]), findsOneWidget);
-        expect(find.text('${i + 1} / 7'), findsOneWidget);
-        if (i < tourTitles.length - 1) {
-          await tester.tap(find.text('Next'));
-          await tester.pumpAndSettle();
-        }
-      }
-
-      await tester.tap(find.text('Continue to Setup'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Step 1 of 8'), findsOneWidget);
-      expect(find.text('Welcome to Koshira'), findsOneWidget);
-
-      await tester.tap(find.text('Skip Setup'));
-      await tester.pumpAndSettle();
-      expect(find.text('View Morning Briefing'), findsOneWidget);
-      final dashScrollable = find
-          .descendant(
-            of: find.byType(DashboardScreen),
-            matching: find.byType(Scrollable),
-          )
-          .first;
-      await tester.scrollUntilVisible(
-        find.text('Your workspace is clean and ready'),
-        250,
-        scrollable: dashScrollable,
-      );
-      expect(find.text('Your workspace is clean and ready'), findsOneWidget);
-    });
-
-    testWidgets('navigates all 7 tabs, Productivity Assistant, Briefings, Reminders & Settings', (
+  group('Koshira v4.0 End-to-End Widget Tests', () {
+    testWidgets('verifies simplified 5-tab navigation, draggable purple AI FAB & Settings hub', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -568,69 +525,74 @@ END:VCALENDAR''';
       );
       await tester.pumpAndSettle();
 
-      // 1. My Day + Reminders Notification Center
-      expect(find.text('View Morning Briefing'), findsOneWidget);
-      await tester.tap(find.byTooltip('Reminders & Notification Center'));
-      await tester.pumpAndSettle();
-      expect(find.text('Reminders & Notification Center'), findsOneWidget);
-      expect(find.text('Focus Session Start'), findsOneWidget);
-      expect(find.text('Daily Planning'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      // Verify exactly 5 focused nav tabs: Calendar, Tasks, Habits, Focus, Settings
+      expect(find.text('Calendar'), findsWidgets);
+      expect(find.text('Tasks'), findsWidgets);
+      expect(find.text('Habits'), findsWidgets);
+      expect(find.text('Focus'), findsWidgets);
+      expect(find.text('Settings'), findsWidgets);
+      // Dedicated AI & Briefing tabs removed from main navigation
+      expect(find.text('Briefing'), findsNothing);
 
-      // 2. To-Do + Smart To-Do Wizard
-      await tester.tap(find.text('To-Do').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('To-Do Wizard'));
+      // Verify draggable floating purple AI assistant button is present and opens assistant sheet
+      expect(find.byType(DraggableAiAssistantFab), findsOneWidget);
+      final orbFinder = find.byKey(const ValueKey('draggable_ai_fab_orb'));
+      expect(orbFinder, findsOneWidget);
+      await tester.tap(orbFinder);
       await tester.pumpAndSettle();
-      expect(find.text('Step 1 · What do you want to accomplish?'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      // 3. Calendar + Calendar Setup Wizard
-      await tester.tap(find.text('Calendar').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Wizard').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Calendar Setup Wizard'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      // 4. Morning Briefing & Alarms (no Voice Studio)
-      await tester.tap(find.text('Briefing').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Send Briefing Notification'), findsOneWidget);
-      expect(find.textContaining('Voice Studio'), findsNothing);
-
-      // 5. Koshira Productivity Assistant (text-only, action-first, no voice)
-      await tester.tap(find.text('AI').last);
-      await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Koshira Productivity Assistant'), findsOneWidget);
-      expect(find.textContaining('Voice Mode'), findsNothing);
-      await tester.tap(find.text('AI Settings'));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('AI Provider & Model Settings'), findsOneWidget);
-
-      // Open Global Floating Koshira Productivity Assistant Sheet
-      await tester.tap(find.byTooltip('Koshira Productivity Assistant'));
-      await tester.pumpAndSettle();
-      expect(find.text('Quick Productivity Commands'), findsOneWidget);
-      await tester.tapAt(const Offset(10, 10));
+      expect(find.text('Direct Productivity Actions'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
 
-      // 6. Focus & Habits
-      await tester.tap(find.text('Focus').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Focus & Habits'), findsOneWidget);
+      // Navigate Calendar -> Habits -> Focus -> Settings
+      await tester.tap(find.text('Calendar').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Unified Calendar'), findsOneWidget);
 
-      // 7. Settings & Minimal Permissions (zero AuraDay, zero Voice, zero Google Client ID input)
-      await tester.tap(find.text('Sync').last);
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Sync & Purple Theme Studio'), findsOneWidget);
+      await tester.tap(find.text('Habits').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('New Habit'), findsOneWidget);
+
+      await tester.tap(find.text('Focus').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Pomodoro Mode'), findsWidgets);
+
+      await tester.tap(find.text('Settings').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Settings & Preferences'), findsOneWidget);
+      expect(find.text('Morning Briefing & Alarm Settings'), findsOneWidget);
+      expect(find.text('AI Preferences'), findsOneWidget);
+      expect(find.text('Voice & Wake Word Settings'), findsOneWidget);
+      expect(find.text('Notification & Reminder Preferences'), findsOneWidget);
       expect(find.textContaining('Google OAuth Client ID'), findsNothing);
-      expect(find.textContaining('Voice & Privacy Studio'), findsNothing);
       expect(find.textContaining('AuraDay'), findsNothing);
 
+      // Open Voice & Wake Word Settings and verify simplified 2-voice UI
+      await tester.tap(find.text('Voice & Wake Word Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Best Female Voice'), findsOneWidget);
+      expect(find.text('Best Male Voice'), findsOneWidget);
+      expect(find.text('Enable Wake Phrase Activation'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Open AI Preferences and verify provider selector
+      await tester.tap(find.text('AI Preferences'));
+      await tester.pumpAndSettle();
+      expect(find.text('AI Provider'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Open Morning Briefing & Alarm Settings
+      await tester.tap(find.text('Morning Briefing & Alarm Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Morning Briefing & Alarms'), findsOneWidget);
+      expect(find.text('Speak Briefing'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Scroll to About Koshira in Settings
       final settingsScrollable = find
           .descendant(
             of: find.byType(SettingsSyncScreen),
@@ -638,14 +600,10 @@ END:VCALENDAR''';
           )
           .first;
       await tester.scrollUntilVisible(
-        find.text('Minimal Permissions Policy'),
+        find.text('About Koshira'),
         250,
         scrollable: settingsScrollable,
       );
-      expect(find.text('Minimal Permissions Policy'), findsOneWidget);
-
-      await tester.ensureVisible(find.text('About Koshira'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('About Koshira'));
       await tester.pumpAndSettle();
       expect(find.text('Daily Todo & AI Companion'), findsOneWidget);

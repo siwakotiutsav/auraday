@@ -24,8 +24,10 @@ Visit the [GitHub Releases Page](https://github.com/siwakotiutsav/koshira/releas
 | **iOS** | [Download Koshira-iOS-unsigned.ipa](https://github.com/siwakotiutsav/koshira/releases/latest/download/Koshira-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |
 
 ## Highlights
-- **Koshira Productivity Assistant (Action-First, Not a Generic Chatbot):** Directly coordinates your **Tasks** (create, edit, delete, complete, reschedule, prioritize, show overdue), **Calendar** (create events, move events, review schedule, summarize tomorrow), **Habits** (create, track, pause/resume, improve), **Reminders** (create, modify, manage), and **Focus** (create focus sessions, schedule deep work blocks, protect focus time), plus multi-provider AI (*Gemini Free Tier*, *OpenRouter*, *OpenAI*, or 100% local *Ollama*).
-- **Morning Briefing Notification & Smart Alarms:** Configure **wake-up time**, **briefing time**, and **days of operation** to receive a clean Morning Briefing containing today's weather, meetings, tasks, high-priority reminders, habit reminders, focus session suggestions, and pending/overdue task counts.
+- **Focused 5-Tab Interface + Draggable Purple AI Button:** Clean navigation strictly focused on **Calendar · Tasks · Habits · Focus · Settings** — with a glowing floating purple AI button you can drag anywhere on screen (position remembered between launches) as the primary **Koshira Productivity Assistant** entry point.
+- **Koshira Productivity Assistant (Action-First, Not a Generic Chatbot):** Directly coordinates your **Tasks** (create, edit, complete, delete, reschedule, prioritize, show overdue), **Calendar** (create/update events, review schedule, summarize tomorrow), **Reminders** (create, modify, complete), **Habits** (create, track, pause/resume, improve), and **Focus** (create sessions, deep work blocks, protect focus time). Supports **Google Gemini Free Tier** (default), **OpenRouter (:free)**, **OpenAI**, **Ollama**, and **Local NPU / Foundry Local** (Snapdragon X Elite / Copilot+ PCs) — see [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
+- **Simplified 2-Voice System & Optional Wake Word (`Hey Koshira`):** Choose between **Best Female Voice** and **Best Male Voice** (auto-selecting your OS's highest-quality free natural/neural voice) for optional spoken Morning Briefings, reminders, schedules, and plans, plus strictly optional voice activation with customizable **Assistant Name** and **Wake Phrase** in **Settings → Voice & Wake Word Settings**.
+- **Morning Briefing Notification & Smart Alarms (`Settings → Morning Briefing & Alarm Settings`):** Configure **wake-up time**, **briefing time**, and **days of operation** to receive (and optionally hear) today's weather, meetings, tasks, high-priority reminders, habit reminders, focus suggestions, and pending/overdue task counts.
 - **6 Notification Types & Actions:** Supports **Task reminders**, **Meeting reminders**, **Habit reminders**, **Focus session start reminders**, **Morning briefing notifications**, and **Daily planning reminders** — complete with **Snooze**, **Mark Complete**, **Reschedule**, and **Quiet Hours**.
 - **Minimal Permissions Philosophy:** Requests only genuinely required permissions (*Notifications*, *Reminders*, *Alarms*, optional *Calendar integration*, optional *Weather location*) — never full file system access, unnecessary storage permissions, or microphone access.
 - **Privacy-First Local-First Architecture:** Zero developer-controlled cloud databases, zero central servers, zero telemetry, and no hosted public web instances. Your calendars, tasks, and Drive backups stay strictly inside your own Google/Microsoft accounts (plus local JSON export/import). See [PRIVACY.md](PRIVACY.md).
@@ -59,6 +61,6 @@ flutter run
 
 To automatically build and publish a new release on GitHub:
 ```bash
-git tag v3.0.0
-git push origin v3.0.0
+git tag v4.0.0
+git push origin v4.0.0
 ```

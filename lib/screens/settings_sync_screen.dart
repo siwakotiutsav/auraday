@@ -9,7 +9,10 @@ import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/account_profile_sheet.dart';
 import '../widgets/google_setup_dialog.dart';
+import 'ai_voice_preferences_screen.dart';
+import 'alarm_briefing_screen.dart';
 import 'product_tour_screen.dart';
+import 'reminders_screen.dart';
 import 'updates_screen.dart';
 
 class SettingsSyncScreen extends StatefulWidget {
@@ -47,10 +50,84 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
         children: [
           Text(
-            'Sync & Purple Theme Studio',
+            'Settings & Preferences',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 16),
+
+          // Core Feature Preferences (Moved out of Main Navigation to reduce clutter)
+          Text(
+            'Briefing, Alarms, AI & Notifications',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.wb_sunny_outlined),
+                  title: const Text('Morning Briefing & Alarm Settings'),
+                  subtitle: Text(
+                    'Wake-up ${provider.briefingConfig.formattedWakeUpTime} · '
+                    'Briefing ${provider.briefingConfig.formattedBriefingTime} · '
+                    '${provider.briefingConfig.daysSummary}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AlarmBriefingScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome_outlined),
+                  title: const Text('AI Preferences'),
+                  subtitle: Text(
+                    '${provider.aiSettings.provider.label} · ${provider.aiSettings.model}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const AiPreferencesScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.record_voice_over_outlined),
+                  title: const Text('Voice & Wake Word Settings'),
+                  subtitle: Text(
+                    '${provider.voicePrefs.voiceChoice.label} · '
+                    '${provider.voicePrefs.wakeWordEnabled ? 'Wake: "${provider.voicePrefs.wakePhrase}"' : 'Voice activation off (optional)'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const VoicePreferencesScreen(),
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.notifications_outlined),
+                  title: const Text('Notification & Reminder Preferences'),
+                  subtitle: Text(
+                    '${provider.activeReminders.length} active reminders · '
+                    'Quiet Hours ${provider.quietHours.enabled ? 'On' : 'Off'}',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const RemindersScreen(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 20),
 
           // Gmail Account & Multi-Device Cloud Sync Card
           Text(
