@@ -471,12 +471,12 @@ class ProductivityCommandParser {
     if (RegExp(r'^(mark|complete|finish|check\s+off)\b').hasMatch(lower)) {
       final body = cleaned
           .replaceFirst(
-            RegExp(r'^(mark|complete|finish|check\s+off)\s+(task\s+|my\s+)?',
+            RegExp(r'^(mark|complete|finish|check\s+off)\s+(?:the\s+|my\s+)?(?:task\s+)?',
                 caseSensitive: false),
             '',
           )
           .replaceFirst(
-            RegExp(r'\s+(as\s+)?(complete|completed|done)$',
+            RegExp(r'\s*(as\s+)?(complete|completed|done)$',
                 caseSensitive: false),
             '',
           )
@@ -484,7 +484,7 @@ class ProductivityCommandParser {
       return ParsedProductivityCommand(
         intent: ProductivityCommandIntent.completeTask,
         rawText: raw,
-        subject: body,
+        subject: body.isEmpty ? 'this task' : body,
       );
     }
     if (RegExp(r'^(delete|remove)\s+(task\s+|my\s+)?').hasMatch(lower)) {
@@ -557,14 +557,14 @@ class ProductivityCommandParser {
         RegExp(r'^(add|create)\s+').hasMatch(lower)) {
       final body = _stripPrefix(
         cleaned,
-        RegExp(r'^(create|add|new)\s+(a\s+)?((task|todo|to-do)\s+(to\s+|for\s+)?)?',
+        RegExp(r'^(create|add|new)\s+(a\s+)?((task|todo|to-do)(\s+(to|for))?)?\s*',
             caseSensitive: false),
       );
       final nlp = NaturalLanguageParser.parse(body, now: base);
       return ParsedProductivityCommand(
         intent: ProductivityCommandIntent.createTask,
         rawText: raw,
-        subject: nlp.title.isEmpty ? body : nlp.title,
+        subject: nlp.title.isEmpty ? (body.isEmpty ? 'New Task' : body) : nlp.title,
         targetDateTime: nlp.dueDate,
         priority: nlp.priority,
         recurrence: nlp.recurrenceConfig,

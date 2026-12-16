@@ -1,6 +1,8 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
+import 'package:auraday/screens/ai_assistant_screen.dart';
 import 'package:auraday/screens/dashboard_screen.dart';
+import 'package:auraday/screens/focus_habits_screen.dart';
 import 'package:auraday/screens/settings_sync_screen.dart';
 import 'package:auraday/services/google_cloud_sync_service.dart';
 import 'package:auraday/services/ics_import_service.dart';
@@ -537,8 +539,8 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira v4.1.0 End-to-End Widget Tests', () {
-    testWidgets('verifies restored v3.0 layout, no floating AI button, ordered Home sections (Research & Detox) & Settings hub', (
+  group('Koshira v4.1.2 End-to-End Widget Tests', () {
+    testWidgets('verifies v4.1.2 UI fixes, AI input-first flow, Focus/Research/Detox workspace, fullscreen & Detox overlays', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -550,17 +552,19 @@ END:VCALENDAR''';
       );
       await tester.pumpAndSettle();
 
-      // Verify restored v3.0 navigation: My Day, To-Do, Calendar, AI, Focus, Settings
+      // Verify clean navigation: My Day, To-Do, Calendar, AI, Focus, Settings
       expect(find.text('My Day'), findsWidgets);
       expect(find.text('To-Do'), findsWidgets);
       expect(find.text('Calendar'), findsWidgets);
       expect(find.text('AI'), findsWidgets);
       expect(find.text('Focus'), findsWidgets);
       expect(find.text('Settings'), findsWidgets);
-      // Floating AI button must be completely removed
       expect(find.byKey(const ValueKey('draggable_ai_fab_orb')), findsNothing);
 
-      // Verify all 8 ordered Home scrollable sections on My Day
+      // Verify Research & Detox are NOT on Home anymore
+      expect(find.text('Research Mode Summary'), findsNothing);
+      expect(find.text('Detox Mode Summary'), findsNothing);
+
       final homeScrollable = find
           .descendant(
             of: find.byType(DashboardScreen),
@@ -571,8 +575,6 @@ END:VCALENDAR''';
         "Today's Overview",
         'Upcoming Tasks',
         'Calendar Overview',
-        'Research Mode Summary',
-        'Detox Mode Summary',
         'Habits',
         'Quick Actions',
         'Morning Briefing Summary',
@@ -586,34 +588,18 @@ END:VCALENDAR''';
         expect(find.text(section), findsWidgets);
       }
 
-      // Open Research Dashboard from Home
-      await tester.scrollUntilVisible(
-        find.text('Open Research Dashboard'),
-        -250,
-        scrollable: homeScrollable,
-      );
-      await tester.tap(find.text('Open Research Dashboard'));
-      await tester.pumpAndSettle();
-      expect(find.text('Research Dashboard'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      // Navigate to To-Do tab and verify clean title + separate action row
+      await tester.tap(find.text('To-Do').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('To-Do Wizard'), findsOneWidget);
+      expect(find.text('New List'), findsOneWidget);
 
-      // Open Detox Statistics from Home
-      await tester.scrollUntilVisible(
-        find.text('View Detox Statistics'),
-        250,
-        scrollable: homeScrollable,
-      );
-      await tester.tap(find.text('View Detox Statistics'));
-      await tester.pumpAndSettle();
-      expect(find.text('Detox Statistics'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      // Navigate to Calendar tab and verify Month / Week view toggle
+      // Navigate to Calendar tab and verify Calendar title + Sync/Wizards/Add Event row + Month/Week toggle
       await tester.tap(find.text('Calendar').first);
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Unified Calendar'), findsOneWidget);
+      expect(find.text('Sync'), findsOneWidget);
+      expect(find.text('Wizards'), findsOneWidget);
+      expect(find.text('Add Event'), findsOneWidget);
       expect(find.text('Month'), findsOneWidget);
       expect(find.text('Week'), findsOneWidget);
       await tester.tap(find.text('Week'));
@@ -621,13 +607,142 @@ END:VCALENDAR''';
       await tester.tap(find.text('Month'));
       await tester.pump(const Duration(milliseconds: 200));
 
-      // Navigate to dedicated AI tab
+      // Navigate to AI tab: opens cleanly to "Ask Koshira..." + 5 Suggested Actions;
+      // Executive Actions appear only AFTER interaction
       await tester.tap(find.text('AI').first);
       await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Koshira Productivity Assistant'), findsOneWidget);
-      expect(find.text('Direct Koshira Executive Actions'), findsOneWidget);
-      expect(find.text("What's my top priority today?"), findsOneWidget);
-      expect(find.text('Plan research milestones'), findsOneWidget);
+      expect(find.text('Ask Koshira...'), findsOneWidget);
+      expect(find.text('Suggested Actions'), findsOneWidget);
+      expect(find.text('Plan my week'), findsOneWidget);
+      expect(find.text('Review my day'), findsOneWidget);
+      expect(find.text('Create reminder'), findsOneWidget);
+      expect(find.text('Create research task'), findsOneWidget);
+      expect(find.text('Start focus session'), findsOneWidget);
+      expect(find.text('Koshira Executive Actions'), findsNothing);
+
+      // Interact with a Suggested Action -> Executive Actions appear below the response
+      await tester.tap(find.text('Review my day'));
+      await tester.pumpAndSettle();
+      final aiScrollable = find
+          .descendant(
+            of: find.byType(AiAssistantScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Koshira Executive Actions'),
+        260,
+        scrollable: aiScrollable,
+      );
+      expect(find.text('Koshira Executive Actions'), findsOneWidget);
+
+      // Navigate to Focus tab: verify Focus Sessions · Research Mode · Detox Mode · Statistics
+      await tester.tap(find.text('Focus').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Focus Sessions'), findsOneWidget);
+      expect(find.text('Research Mode'), findsOneWidget);
+      expect(find.text('Detox Mode'), findsOneWidget);
+      expect(find.text('Statistics'), findsOneWidget);
+
+      // Start Focus Session -> enters Fullscreen Focus Experience -> Minimize -> Floating Timer Bubble appears
+      await tester.ensureVisible(find.text('Start Focus Session'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Start Focus Session'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Minimize'), findsOneWidget);
+      await tester.tap(find.text('Minimize'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(
+        find.byKey(const ValueKey('floating_session_timer_bubble')),
+        findsOneWidget,
+      );
+      // Pause timer so pumpAndSettle completes cleanly later
+      await tester.ensureVisible(find.text('Pause'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Pause'));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Switch to Research Mode inside Focus tab
+      await tester.ensureVisible(find.text('Research Mode'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Research Mode'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('ACTIVE RESEARCH PROJECT'), findsOneWidget);
+      expect(find.text('Start Research Session'), findsOneWidget);
+
+      // Switch to Detox Mode inside Focus tab and test Soft Block + Hard Block Enforcement Overlays
+      await tester.tap(find.text('Detox Mode'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Soft Block Mode'), findsWidgets);
+      expect(find.text('Hard Block Mode'), findsOneWidget);
+
+      // Preview Soft Block Overlay (10s countdown + motivational message)
+      await tester.ensureVisible(find.text('Preview Block Overlay'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Preview Block Overlay'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Detox Mode Active'), findsOneWidget);
+      expect(find.text('SOFT BLOCK MODE'), findsOneWidget);
+      expect(find.text('Return to My Goal'), findsOneWidget);
+      await tester.tap(find.text('Return to My Goal'));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Switch to Hard Block Mode and verify fullscreen lock (no Continue Anyway)
+      final focusScrollable = find
+          .descendant(
+            of: find.byType(FocusHabitsScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Hard Block Mode'),
+        180,
+        scrollable: focusScrollable,
+      );
+      await tester.tap(find.text('Hard Block Mode'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.scrollUntilVisible(
+        find.text('Preview Block Overlay'),
+        -220,
+        scrollable: focusScrollable,
+      );
+      await tester.tap(find.text('Preview Block Overlay'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('HARD BLOCK MODE'), findsOneWidget);
+      expect(find.textContaining('You committed to this focus session'),
+          findsOneWidget);
+      expect(find.text('Continue Anyway'), findsNothing);
+      await tester.tap(find.text('Return to My Goal'));
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Switch to Statistics inside Focus tab
+      await tester.ensureVisible(find.text('Statistics'));
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.tap(find.text('Statistics'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Focus History'), findsOneWidget);
+      final statsScrollable = find
+          .descendant(
+            of: find.byType(FocusHabitsScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Research History'),
+        200,
+        scrollable: statsScrollable,
+      );
+      expect(find.text('Research History'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Detox History'),
+        200,
+        scrollable: statsScrollable,
+      );
+      expect(find.text('Detox History'), findsOneWidget);
 
       // Navigate to Settings tab and verify centralized preferences
       await tester.tap(find.text('Settings').first);
@@ -678,6 +793,37 @@ END:VCALENDAR''';
       expect(find.text('Daily Todo & AI Companion'), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
+    });
+
+    test('Voice wake-phrase commands work cleanly (create task, plan week, mark task complete)',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+      await provider.updateVoicePrefs(
+        provider.voicePrefs.copyWith(wakeWordEnabled: true),
+      );
+
+      final c1 = await provider.executeProductivityCommand(
+        'Hey Koshira, create a task.',
+        requireWakePhrase: true,
+      );
+      expect(c1.succeeded, isTrue);
+      expect(provider.todos, isNotEmpty);
+
+      final c2 = await provider.executeProductivityCommand(
+        'Hey Koshira, plan my week.',
+        requireWakePhrase: true,
+      );
+      expect(c2.succeeded, isTrue);
+
+      final c3 = await provider.executeProductivityCommand(
+        'Hey Koshira, mark task complete.',
+        requireWakePhrase: true,
+      );
+      expect(c3.succeeded, isTrue);
+      expect(provider.todos.first.isCompleted, isTrue);
+      provider.dispose();
     });
 
     test('AI Executive Assistant handles Research actions and executive prompts',

@@ -7,6 +7,7 @@ import '../config/app_config.dart';
 import '../models/models.dart';
 import '../services/ai_assistant_service.dart';
 import '../services/calendar_sync_service.dart';
+import '../services/device_bridge.dart';
 import '../services/google_cloud_sync_service.dart';
 import '../services/ics_import_service.dart';
 import '../services/koshira_voice_service.dart';
@@ -88,6 +89,13 @@ class AuraProvider extends ChangeNotifier {
   ResearchModeState _researchMode = const ResearchModeState();
   DetoxModeState _detoxMode = const DetoxModeState();
   Timer? _detoxTimer;
+  int _detoxPollCounter = 0;
+  DateTime? _detoxSoftGraceUntil;
+  String? _activeDetoxBlockedTarget;
+  bool _isListeningVoice = false;
+  String _voiceStatusMessage = '';
+  bool _isFocusSessionFullscreen = false;
+  bool _isActiveSessionResearch = false;
   ProductivityCommandOutcome? _lastAssistantCommandOutcome;
   final List<ProductivityCommandOutcome> _assistantHistory = [];
 
@@ -158,6 +166,14 @@ class AuraProvider extends ChangeNotifier {
   MinimalPermissionsConfig get permissions => _permissions;
   KoshiraVoiceSettings get voicePrefs => _voicePrefs;
   bool get isSpeaking => voiceService.isSpeaking;
+  bool get isListeningVoice => _isListeningVoice;
+  String get voiceStatusMessage => _voiceStatusMessage;
+  bool get isFocusSessionFullscreen => _isFocusSessionFullscreen;
+  bool get isActiveSessionResearch => _isActiveSessionResearch;
+  String? get activeDetoxBlockedTarget => _activeDetoxBlockedTarget;
+  bool get hasMinimizedSessionBubble =>
+      (_isFocusRunning || _detoxMode.status == DetoxStatus.active) &&
+      !_isFocusSessionFullscreen;
   ResearchModeState get researchMode => _researchMode;
   DetoxModeState get detoxMode => _detoxMode;
   List<TodoItem> get researchTasks => _todos
@@ -1161,11 +1177,125 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  // --- Research Mode & Detox Mode (Accessible from Home Dashboard) ---
+  // --- Voice Capture, Permissions & Wake Phrase Execution ---
+
+  Future<bool> requestVoiceAndSpeechPermissions() async {
+    final granted = await DeviceBridge.requestVoicePermissions();
+    if (granted) {
+      await updatePermissions(
+        _permissions.copyWith(
+          microphoneEnabled: true,
+          speechRecognitionEnabled: true,
+          notificationsEnabled: true,
+        ),
+      );
+    }
+    return granted;
+  }
+
+  Future<String?> captureVoiceCommand({bool requireWakePhrase = false}) async {
+    if (_isListeningVoice) return null;
+    if (!_permissions.microphoneEnabled ||
+        !_permissions.speechRecognitionEnabled) {
+      final ok = await requestVoiceAndSpeechPermissions();
+      if (!ok) {
+        _voiceStatusMessage =
+            'Microphone & speech recognition permission is required for Voice Mode.';
+        notifyListeners();
+        return null;
+      }
+    }
+
+    _isListeningVoice = true;
+    _voiceStatusMessage = requireWakePhrase
+        ? 'Listening for "${_voicePrefs.wakePhrase}"...'
+        : 'Listening... speak your command now';
+    notifyListeners();
+
+    try {
+      final transcript = await DeviceBridge.listenOnce(
+        prompt: 'Listening for ${_voicePrefs.assistantName}...',
+      );
+      if (transcript == null || transcript.trim().isEmpty) {
+        _voiceStatusMessage = '';
+        return null;
+      }
+      _voiceStatusMessage = 'Heard: "$transcript"';
+      notifyListeners();
+      await executeProductivityCommand(
+        transcript,
+        requireWakePhrase: requireWakePhrase,
+        speakOutcome: true,
+      );
+      return transcript;
+    } finally {
+      _isListeningVoice = false;
+      notifyListeners();
+    }
+  }
+
+  void openFullscreenSession({bool? isResearch}) {
+    if (isResearch != null) {
+      _isActiveSessionResearch = isResearch;
+    }
+    _isFocusSessionFullscreen = true;
+    notifyListeners();
+  }
+
+  void minimizeFullscreenSession() {
+    _isFocusSessionFullscreen = false;
+    notifyListeners();
+  }
+
+  Future<void> startFullscreenFocusSession() async {
+    _isActiveSessionResearch = false;
+    if (!_isFocusRunning) {
+      toggleFocusTimer();
+    }
+    _isFocusSessionFullscreen = true;
+    notifyListeners();
+  }
+
+  // --- Research Mode & Detox Mode (Organized in Focus Tab) ---
 
   Future<void> setResearchProject(String projectName) async {
     final clean = projectName.trim().isEmpty ? 'Not set' : projectName.trim();
     _researchMode = _researchMode.copyWith(currentProject: clean);
+    notifyListeners();
+    await _storage.saveResearchMode(_researchMode.toJson());
+  }
+
+  Future<void> setResearchGoal(String goal) async {
+    final clean = goal.trim().isEmpty
+        ? 'Complete next research milestone'
+        : goal.trim();
+    _researchMode = _researchMode.copyWith(currentGoal: clean);
+    notifyListeners();
+    await _storage.saveResearchMode(_researchMode.toJson());
+  }
+
+  Future<void> addResearchMilestone(String title) async {
+    final clean = title.trim();
+    if (clean.isEmpty) return;
+    final next = List<ResearchMilestone>.from(_researchMode.milestones)
+      ..add(ResearchMilestone(id: _uuid.v4(), title: clean));
+    _researchMode = _researchMode.copyWith(milestones: next);
+    notifyListeners();
+    await _storage.saveResearchMode(_researchMode.toJson());
+  }
+
+  Future<void> toggleResearchMilestone(String id) async {
+    final next = _researchMode.milestones
+        .map((m) => m.id == id ? m.copyWith(isCompleted: !m.isCompleted) : m)
+        .toList();
+    _researchMode = _researchMode.copyWith(milestones: next);
+    notifyListeners();
+    await _storage.saveResearchMode(_researchMode.toJson());
+  }
+
+  Future<void> deleteResearchMilestone(String id) async {
+    final next = _researchMode.milestones.where((m) => m.id != id).toList();
+    _researchMode = _researchMode.copyWith(milestones: next);
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
   }
@@ -1206,15 +1336,23 @@ class AuraProvider extends ChangeNotifier {
     return created;
   }
 
-  Future<void> startResearchFocusSession({TodoItem? task, int minutes = 50}) async {
+  Future<void> startResearchFocusSession({
+    TodoItem? task,
+    int minutes = 50,
+    bool openFullscreen = true,
+  }) async {
     final targetTask = task ??
         (researchTasks.isNotEmpty ? researchTasks.first : null);
     await setFocusMode(FocusModeType.deepWork, deepWorkMinutes: minutes);
     if (targetTask != null) {
       bindTaskToFocus(targetTask);
     }
+    _isActiveSessionResearch = true;
     if (!_isFocusRunning) {
       toggleFocusTimer();
+    }
+    if (openFullscreen) {
+      _isFocusSessionFullscreen = true;
     }
     final now = DateTime.now();
     final sameDay = _researchMode.lastSessionAt != null &&
@@ -1249,6 +1387,7 @@ class AuraProvider extends ChangeNotifier {
     List<String>? blockedWebsites,
     String? focusGoal,
     int? durationMinutes,
+    DetoxBlockMode? blockMode,
   }) async {
     final nextMins = durationMinutes ?? _detoxMode.configuredMinutes;
     _detoxMode = _detoxMode.copyWith(
@@ -1256,12 +1395,30 @@ class AuraProvider extends ChangeNotifier {
       blockedWebsites: blockedWebsites ?? _detoxMode.blockedWebsites,
       currentFocusGoal: focusGoal ?? _detoxMode.currentFocusGoal,
       configuredMinutes: nextMins,
+      blockMode: blockMode ?? _detoxMode.blockMode,
       remainingSeconds: _detoxMode.status == DetoxStatus.inactive
           ? nextMins * 60
           : _detoxMode.remainingSeconds,
     );
     notifyListeners();
     await _storage.saveDetoxMode(_detoxMode.toJson());
+  }
+
+  Future<void> triggerDetoxBlockOverlay(String targetName) async {
+    _activeDetoxBlockedTarget = targetName;
+    _detoxMode = _detoxMode.copyWith(
+      blocksTriggeredCount: _detoxMode.blocksTriggeredCount + 1,
+    );
+    notifyListeners();
+    await _storage.saveDetoxMode(_detoxMode.toJson());
+  }
+
+  void dismissDetoxBlockOverlay({bool allowSoftGrace = false}) {
+    _activeDetoxBlockedTarget = null;
+    if (allowSoftGrace) {
+      _detoxSoftGraceUntil = DateTime.now().add(const Duration(seconds: 45));
+    }
+    notifyListeners();
   }
 
   Future<void> startDetoxSession({int? durationMinutes, String? focusGoal}) async {
@@ -1342,20 +1499,41 @@ class AuraProvider extends ChangeNotifier {
 
   void _startDetoxTicker() {
     _detoxTimer?.cancel();
+    _detoxPollCounter = 0;
     _detoxTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_detoxMode.status != DetoxStatus.active) {
         _detoxTimer?.cancel();
         return;
       }
       if (_detoxMode.remainingSeconds <= 1) {
+        _activeDetoxBlockedTarget = null;
         unawaited(stopDetoxSession(completed: true));
       } else {
         _detoxMode = _detoxMode.copyWith(
           remainingSeconds: _detoxMode.remainingSeconds - 1,
         );
+        _detoxPollCounter++;
+        if (_detoxPollCounter % 5 == 0 &&
+            _activeDetoxBlockedTarget == null &&
+            _detoxMode.blockedApps.isNotEmpty &&
+            (_detoxSoftGraceUntil == null ||
+                DateTime.now().isAfter(_detoxSoftGraceUntil!))) {
+          unawaited(_checkBlockedAppsRunning());
+        }
         notifyListeners();
       }
     });
+  }
+
+  Future<void> _checkBlockedAppsRunning() async {
+    final hit = await DeviceBridge.detectRunningBlockedApp(
+      _detoxMode.blockedApps,
+    );
+    if (hit != null &&
+        _detoxMode.status == DetoxStatus.active &&
+        _activeDetoxBlockedTarget == null) {
+      await triggerDetoxBlockOverlay(hit);
+    }
   }
 
   // --- Privacy Mode & Minimal Permissions ---
@@ -2187,6 +2365,35 @@ class AuraProvider extends ChangeNotifier {
       if (_focusHistory.length > 20) {
         _focusHistory = _focusHistory.take(20).toList();
       }
+      if (_isActiveSessionResearch) {
+        final nextResearchHistory =
+            List<ResearchSessionRecord>.from(_researchMode.history)
+              ..insert(
+                0,
+                ResearchSessionRecord(
+                  id: _uuid.v4(),
+                  projectName: _researchMode.currentProject,
+                  goal: _researchMode.currentGoal,
+                  durationMinutes: completedMins,
+                  milestonesCompleted: _researchMode.milestones
+                      .where((m) => m.isCompleted)
+                      .length,
+                  completedAt: DateTime.now(),
+                ),
+              );
+        if (nextResearchHistory.length > 25) {
+          nextResearchHistory.removeRange(25, nextResearchHistory.length);
+        }
+        _researchMode = _researchMode.copyWith(
+          focusMinutesToday: _researchMode.focusMinutesToday + completedMins,
+          focusMinutesThisWeek:
+              _researchMode.focusMinutesThisWeek + completedMins,
+          lastSessionAt: DateTime.now(),
+          history: nextResearchHistory,
+        );
+        await _storage.saveResearchMode(_researchMode.toJson());
+      }
+      _isFocusSessionFullscreen = false;
       _currentSessionTasksCompleted = 0;
 
       _releaseSuppressedNotifications();

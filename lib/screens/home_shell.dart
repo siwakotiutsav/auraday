@@ -3,10 +3,13 @@ import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/alarm_ring_overlay.dart';
+import '../widgets/floating_session_bubble.dart';
 import 'ai_assistant_screen.dart';
 import 'alarm_briefing_screen.dart';
 import 'calendar_screen.dart';
 import 'dashboard_screen.dart';
+import 'detox_overlay_screen.dart';
+import 'focus_fullscreen_screen.dart';
 import 'focus_habits_screen.dart';
 import 'settings_sync_screen.dart';
 import 'todo_screen.dart';
@@ -189,41 +192,35 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
 
-        // Floating Mini Focus Timer Pill when running on another tab
-        if (provider.isFocusRunning && _index != 4)
+        // Compact Floating Timer Bubble (call-bubble style) when Focus,
+        // Research, or Detox session is active & minimized
+        if (provider.hasMinimizedSessionBubble)
           Positioned(
             right: 18,
             bottom: isTabletOrDesktop ? 24 : 88,
-            child: Material(
-              elevation: 8,
-              borderRadius: BorderRadius.circular(24),
-              color: aura.primaryAccent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(24),
-                onTap: () => _selectTab(4),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.timer_rounded,
-                          color: Colors.white, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${(provider.focusRemainingSeconds ~/ 60).toString().padLeft(2, '0')}:'
-                        '${(provider.focusRemainingSeconds % 60).toString().padLeft(2, '0')}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            child: FloatingSessionBubble(
+              onOpenFocusTab: () => _selectTab(4),
+            ),
+          ),
+
+        // Dedicated Fullscreen Focus / Research Experience
+        if (provider.isFocusSessionFullscreen)
+          const Positioned.fill(
+            child: FocusFullscreenScreen(),
+          ),
+
+        // Fullscreen Detox Mode Enforcement Overlay (Soft Block & Hard Block)
+        if (provider.activeDetoxBlockedTarget != null)
+          Positioned.fill(
+            child: DetoxOverlayScreen(
+              blockedTarget: provider.activeDetoxBlockedTarget!,
+              onReturnToGoal: () {
+                if (provider.isFocusRunning) {
+                  provider.openFullscreenSession();
+                } else {
+                  _selectTab(4);
+                }
+              },
             ),
           ),
 

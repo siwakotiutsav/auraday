@@ -2,6 +2,15 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.1.2] - 2026-12-15
+### UI Refinement, Unified Focus Productivity Center, Fullscreen Sessions & Detox Enforcement
+- **Todo & Calendar Header Fixes:** Placed each page title cleanly on its own top row with dedicated action button rows underneath (*To-Do Wizard / New List / Briefing / Reminders / Account* on Todo; *Sync / Wizards / Add Event / Read Agenda* on Calendar).
+- **Assistant-First AI Tab:** Replaced the dense workflow menu at the top with a clean **"Ask Koshira..."** input experience, Push-to-Talk button, and 5 **Suggested Actions** (*Plan my week*, *Review my day*, *Create reminder*, *Create research task*, *Start focus session*); **Koshira Executive Actions** appear cleanly after interaction.
+- **Voice Mode & Live Permissions Upgrade:** Added native speech capture (Android `SpeechRecognizer` + Windows `System.Speech`) with on-demand Microphone, Speech Recognition, and Notification permission requests, Push-to-Talk, and zero-setup wake-phrase command support (*"Hey Koshira, create a task"*, *"Hey Koshira, plan my week"*, *"Hey Koshira, mark task complete"*).
+- **Focus Productivity Center (Research & Detox Moved from Home):** Removed Research Mode & Detox Mode from Home and consolidated them into the **Focus** tab organized into **Focus Sessions**, **Research Mode**, **Detox Mode**, and **Statistics** (**Focus History**, **Research History**, **Detox History**).
+- **Fullscreen Focus & Research + Floating Minimized Timer:** Starting Focus Mode or Research Mode expands into a dedicated fullscreen view (timer, task/project, goals, and interactive research milestones). Minimizing displays a compact always-visible floating timer bubble across Koshira.
+- **Detox Mode Redesign & Soft/Hard Block Enforcement:** Added a real **Device App Picker** (scanning installed apps on Windows, Android, macOS, and Linux) + manual website entry, plus **Soft Block Mode** (10-second mindful countdown + motivational messages before allowing continuation) and **Hard Block Mode** (supportive fullscreen lock displaying remaining time, goal, and current session without immediate bypass).
+
 ## [4.1.0] - 2026-12-15
 ### UI Polish, Strict On-Demand Permissions & Executive AI Research Actions
 - **My Day Tab Redesign:** Unified Material 3 spacing (`20px` outer, `24px` section rhythm, `16px` cards), consistent section headers across all 8 Home sections, refined purple overview hero with compact inline weather pill and 3-stat strip, equal-width 2×2 metric grids in Research Mode & Detox Mode summaries, and aligned task/timeline cards matching Tasks, Habits, and Settings.

@@ -127,114 +127,126 @@ class _TodoScreenState extends State<TodoScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              viewTitle,
-                              style: Theme.of(context).textTheme.headlineMedium,
-                            ),
-                            Text(
-                              '${filtered.where((t) => !t.isCompleted).length} remaining · ${filtered.where((t) => t.isCompleted).length} done · '
-                              '${provider.weather.displayTemp(provider.useFahrenheit).round()}${provider.useFahrenheit ? '°F' : '°C'} ${provider.weather.city}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
+                  // Page Title on its own dedicated top row
+                  Text(
+                    viewTitle,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${filtered.where((t) => !t.isCompleted).length} remaining · ${filtered.where((t) => t.isCompleted).length} done · '
+                    '${provider.weather.displayTemp(provider.useFahrenheit).round()}${provider.useFahrenheit ? '°F' : '°C'} ${provider.weather.city}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Dedicated Action Buttons Row underneath title
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _openWizard,
+                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                          label: const Text('To-Do Wizard'),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Morning Briefing',
-                        onPressed: () {
-                          showDialog<void>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Row(
-                                children: [
-                                  Icon(Icons.wb_sunny_rounded),
-                                  SizedBox(width: 8),
-                                  Text('Morning Briefing'),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
+                          onPressed: _showCreateListDialog,
+                          icon: const Icon(Icons.create_new_folder_outlined,
+                              size: 18),
+                          label: const Text('New List'),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            showDialog<void>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Row(
+                                  children: [
+                                    Icon(Icons.wb_sunny_rounded),
+                                    SizedBox(width: 8),
+                                    Text('Morning Briefing'),
+                                  ],
+                                ),
+                                content: SingleChildScrollView(
+                                  child: SelectableText(
+                                    provider.currentBriefingText,
+                                    style: const TextStyle(height: 1.5),
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      if (provider.isSpeaking) {
+                                        provider.stopSpeaking();
+                                      } else {
+                                        provider.speakMorningBriefing();
+                                      }
+                                    },
+                                    icon: Icon(
+                                      provider.isSpeaking
+                                          ? Icons.stop_rounded
+                                          : Icons.volume_up_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      provider.isSpeaking ? 'Stop' : 'Speak',
+                                    ),
+                                  ),
+                                  if (widget.onJumpToSettings != null)
+                                    TextButton(
+                                      onPressed: () {
+                                        Navigator.pop(ctx);
+                                        widget.onJumpToSettings!();
+                                      },
+                                      child: const Text('Settings'),
+                                    ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('Done'),
+                                  ),
                                 ],
                               ),
-                              content: SingleChildScrollView(
-                                child: SelectableText(
-                                  provider.currentBriefingText,
-                                  style: const TextStyle(height: 1.5),
-                                ),
-                              ),
-                              actions: [
-                                TextButton.icon(
-                                  onPressed: () {
-                                    if (provider.isSpeaking) {
-                                      provider.stopSpeaking();
-                                    } else {
-                                      provider.speakMorningBriefing();
-                                    }
-                                  },
-                                  icon: Icon(
-                                    provider.isSpeaking
-                                        ? Icons.stop_rounded
-                                        : Icons.volume_up_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    provider.isSpeaking ? 'Stop' : 'Speak',
-                                  ),
-                                ),
-                                if (widget.onJumpToSettings != null)
-                                  TextButton(
-                                    onPressed: () {
-                                      Navigator.pop(ctx);
-                                      widget.onJumpToSettings!();
-                                    },
-                                    child: const Text('Settings'),
-                                  ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text('Done'),
-                                ),
-                              ],
+                            );
+                          },
+                          icon: const Icon(Icons.wb_sunny_outlined, size: 18),
+                          label: const Text('Briefing'),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => const RemindersScreen(),
                             ),
-                          );
-                        },
-                        icon: const Icon(Icons.wb_sunny_outlined),
-                      ),
-                      IconButton(
-                        tooltip: 'Reminders & Notification Center',
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const RemindersScreen(),
                           ),
+                          icon: Badge(
+                            isLabelVisible: provider.activeReminders.isNotEmpty,
+                            label: Text('${provider.activeReminders.length}'),
+                            child: const Icon(Icons.notifications_outlined,
+                                size: 18),
+                          ),
+                          label: const Text('Reminders'),
                         ),
-                        icon: Badge(
-                          isLabelVisible: provider.activeReminders.isNotEmpty,
-                          label: Text('${provider.activeReminders.length}'),
-                          child: const Icon(Icons.notifications_outlined),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: () => showAccountProfileSheet(context),
+                          icon: Icon(
+                            provider.userProfile.isSignedIn
+                                ? Icons.account_circle_rounded
+                                : Icons.account_circle_outlined,
+                            size: 18,
+                            color: provider.userProfile.isSignedIn
+                                ? aura.primaryAccent
+                                : null,
+                          ),
+                          label: const Text('Account'),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Account & Profile',
-                        onPressed: () => showAccountProfileSheet(context),
-                        icon: Icon(
-                          provider.userProfile.isSignedIn
-                              ? Icons.account_circle_rounded
-                              : Icons.account_circle_outlined,
-                          color: provider.userProfile.isSignedIn
-                              ? aura.primaryAccent
-                              : null,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      FilledButton.icon(
-                        onPressed: _openWizard,
-                        icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                        label: const Text('To-Do Wizard'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(

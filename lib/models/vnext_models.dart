@@ -45,8 +45,9 @@ class MinimalPermissionsConfig {
   final bool optionalLocationForWeather;
 
   /// Strictly opt-in: NEVER requested automatically on first run.
-  /// Only requested on-demand when the user enables Voice Activation / Wake Phrases.
+  /// Only requested on-demand when the user enables Voice Activation / Push-to-Talk.
   final bool microphoneEnabled;
+  final bool speechRecognitionEnabled;
 
   const MinimalPermissionsConfig({
     this.notificationsEnabled = true,
@@ -55,6 +56,7 @@ class MinimalPermissionsConfig {
     this.calendarIntegrationEnabled = false,
     this.optionalLocationForWeather = false,
     this.microphoneEnabled = false,
+    this.speechRecognitionEnabled = false,
   });
 
   MinimalPermissionsConfig copyWith({
@@ -64,6 +66,7 @@ class MinimalPermissionsConfig {
     bool? calendarIntegrationEnabled,
     bool? optionalLocationForWeather,
     bool? microphoneEnabled,
+    bool? speechRecognitionEnabled,
   }) =>
       MinimalPermissionsConfig(
         notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
@@ -74,6 +77,8 @@ class MinimalPermissionsConfig {
         optionalLocationForWeather:
             optionalLocationForWeather ?? this.optionalLocationForWeather,
         microphoneEnabled: microphoneEnabled ?? this.microphoneEnabled,
+        speechRecognitionEnabled:
+            speechRecognitionEnabled ?? this.speechRecognitionEnabled,
       );
 
   Map<String, dynamic> toJson() => {
@@ -83,6 +88,7 @@ class MinimalPermissionsConfig {
         'calendarIntegrationEnabled': calendarIntegrationEnabled,
         'optionalLocationForWeather': optionalLocationForWeather,
         'microphoneEnabled': microphoneEnabled,
+        'speechRecognitionEnabled': speechRecognitionEnabled,
       };
 
   factory MinimalPermissionsConfig.fromJson(Map<String, dynamic> json) =>
@@ -95,6 +101,8 @@ class MinimalPermissionsConfig {
         optionalLocationForWeather:
             json['optionalLocationForWeather'] as bool? ?? false,
         microphoneEnabled: json['microphoneEnabled'] as bool? ?? false,
+        speechRecognitionEnabled:
+            json['speechRecognitionEnabled'] as bool? ?? false,
       );
 }
 
@@ -479,57 +487,143 @@ class KoshiraVoiceSettings {
       );
 }
 
+class ResearchMilestone {
+  final String id;
+  final String title;
+  final bool isCompleted;
+
+  const ResearchMilestone({
+    required this.id,
+    required this.title,
+    this.isCompleted = false,
+  });
+
+  ResearchMilestone copyWith({String? id, String? title, bool? isCompleted}) =>
+      ResearchMilestone(
+        id: id ?? this.id,
+        title: title ?? this.title,
+        isCompleted: isCompleted ?? this.isCompleted,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'isCompleted': isCompleted,
+      };
+
+  factory ResearchMilestone.fromJson(Map<String, dynamic> json) =>
+      ResearchMilestone(
+        id: json['id'] as String,
+        title: json['title'] as String? ?? 'Milestone',
+        isCompleted: json['isCompleted'] as bool? ?? false,
+      );
+}
+
+class ResearchSessionRecord {
+  final String id;
+  final String projectName;
+  final String goal;
+  final int durationMinutes;
+  final int milestonesCompleted;
+  final DateTime completedAt;
+
+  const ResearchSessionRecord({
+    required this.id,
+    required this.projectName,
+    required this.goal,
+    required this.durationMinutes,
+    this.milestonesCompleted = 0,
+    required this.completedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'projectName': projectName,
+        'goal': goal,
+        'durationMinutes': durationMinutes,
+        'milestonesCompleted': milestonesCompleted,
+        'completedAt': completedAt.toIso8601String(),
+      };
+
+  factory ResearchSessionRecord.fromJson(Map<String, dynamic> json) =>
+      ResearchSessionRecord(
+        id: json['id'] as String,
+        projectName: json['projectName'] as String? ?? 'Research Project',
+        goal: json['goal'] as String? ?? 'Deep Research',
+        durationMinutes: json['durationMinutes'] as int? ?? 50,
+        milestonesCompleted: json['milestonesCompleted'] as int? ?? 0,
+        completedAt: DateTime.parse(json['completedAt'] as String),
+      );
+}
+
 class ResearchModeState {
   final String currentProject;
+  final String currentGoal;
   final int focusMinutesToday;
   final int focusMinutesThisWeek;
   final int researchStreakDays;
   final String? lastSessionTaskId;
   final String? lastSessionTaskTitle;
   final DateTime? lastSessionAt;
+  final List<ResearchMilestone> milestones;
+  final List<ResearchSessionRecord> history;
 
   const ResearchModeState({
     this.currentProject = 'Not set',
+    this.currentGoal = 'Complete next research milestone',
     this.focusMinutesToday = 0,
     this.focusMinutesThisWeek = 0,
     this.researchStreakDays = 0,
     this.lastSessionTaskId,
     this.lastSessionTaskTitle,
     this.lastSessionAt,
+    this.milestones = const [],
+    this.history = const [],
   });
 
   ResearchModeState copyWith({
     String? currentProject,
+    String? currentGoal,
     int? focusMinutesToday,
     int? focusMinutesThisWeek,
     int? researchStreakDays,
     String? lastSessionTaskId,
     String? lastSessionTaskTitle,
     DateTime? lastSessionAt,
+    List<ResearchMilestone>? milestones,
+    List<ResearchSessionRecord>? history,
   }) =>
       ResearchModeState(
         currentProject: currentProject ?? this.currentProject,
+        currentGoal: currentGoal ?? this.currentGoal,
         focusMinutesToday: focusMinutesToday ?? this.focusMinutesToday,
         focusMinutesThisWeek: focusMinutesThisWeek ?? this.focusMinutesThisWeek,
         researchStreakDays: researchStreakDays ?? this.researchStreakDays,
         lastSessionTaskId: lastSessionTaskId ?? this.lastSessionTaskId,
         lastSessionTaskTitle: lastSessionTaskTitle ?? this.lastSessionTaskTitle,
         lastSessionAt: lastSessionAt ?? this.lastSessionAt,
+        milestones: milestones ?? this.milestones,
+        history: history ?? this.history,
       );
 
   Map<String, dynamic> toJson() => {
         'currentProject': currentProject,
+        'currentGoal': currentGoal,
         'focusMinutesToday': focusMinutesToday,
         'focusMinutesThisWeek': focusMinutesThisWeek,
         'researchStreakDays': researchStreakDays,
         'lastSessionTaskId': lastSessionTaskId,
         'lastSessionTaskTitle': lastSessionTaskTitle,
         'lastSessionAt': lastSessionAt?.toIso8601String(),
+        'milestones': milestones.map((m) => m.toJson()).toList(),
+        'history': history.map((h) => h.toJson()).toList(),
       };
 
   factory ResearchModeState.fromJson(Map<String, dynamic> json) =>
       ResearchModeState(
         currentProject: json['currentProject'] as String? ?? 'Not set',
+        currentGoal: json['currentGoal'] as String? ??
+            'Complete next research milestone',
         focusMinutesToday: json['focusMinutesToday'] as int? ?? 0,
         focusMinutesThisWeek: json['focusMinutesThisWeek'] as int? ?? 0,
         researchStreakDays: json['researchStreakDays'] as int? ?? 0,
@@ -538,7 +632,30 @@ class ResearchModeState {
         lastSessionAt: json['lastSessionAt'] != null
             ? DateTime.tryParse(json['lastSessionAt'] as String)
             : null,
+        milestones: (json['milestones'] as List<dynamic>? ?? const [])
+            .map((e) => ResearchMilestone.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        history: (json['history'] as List<dynamic>? ?? const [])
+            .map((e) =>
+                ResearchSessionRecord.fromJson(e as Map<String, dynamic>))
+            .toList(),
       );
+}
+
+enum DetoxBlockMode { softBlock, hardBlock }
+
+extension DetoxBlockModeX on DetoxBlockMode {
+  String get label => switch (this) {
+        DetoxBlockMode.softBlock => 'Soft Block Mode',
+        DetoxBlockMode.hardBlock => 'Hard Block Mode',
+      };
+
+  String get subtitle => switch (this) {
+        DetoxBlockMode.softBlock =>
+            '10-second mindful countdown with motivational coaching before continuing',
+        DetoxBlockMode.hardBlock =>
+            'Full-screen supportive lock until your Detox session finishes',
+      };
 }
 
 enum DetoxStatus { inactive, active, paused }
@@ -590,6 +707,7 @@ class DetoxSessionRecord {
 
 class DetoxModeState {
   final DetoxStatus status;
+  final DetoxBlockMode blockMode;
   final int configuredMinutes;
   final int remainingSeconds;
   final List<String> blockedApps;
@@ -597,10 +715,12 @@ class DetoxModeState {
   final String currentFocusGoal;
   final int totalCompletedSessions;
   final int totalDetoxMinutes;
+  final int blocksTriggeredCount;
   final List<DetoxSessionRecord> history;
 
   const DetoxModeState({
     this.status = DetoxStatus.inactive,
+    this.blockMode = DetoxBlockMode.softBlock,
     this.configuredMinutes = 45,
     this.remainingSeconds = 45 * 60,
     this.blockedApps = const [],
@@ -608,6 +728,7 @@ class DetoxModeState {
     this.currentFocusGoal = 'Distraction-free focus',
     this.totalCompletedSessions = 0,
     this.totalDetoxMinutes = 0,
+    this.blocksTriggeredCount = 0,
     this.history = const [],
   });
 
@@ -619,6 +740,7 @@ class DetoxModeState {
 
   DetoxModeState copyWith({
     DetoxStatus? status,
+    DetoxBlockMode? blockMode,
     int? configuredMinutes,
     int? remainingSeconds,
     List<String>? blockedApps,
@@ -626,10 +748,12 @@ class DetoxModeState {
     String? currentFocusGoal,
     int? totalCompletedSessions,
     int? totalDetoxMinutes,
+    int? blocksTriggeredCount,
     List<DetoxSessionRecord>? history,
   }) =>
       DetoxModeState(
         status: status ?? this.status,
+        blockMode: blockMode ?? this.blockMode,
         configuredMinutes: configuredMinutes ?? this.configuredMinutes,
         remainingSeconds: remainingSeconds ?? this.remainingSeconds,
         blockedApps: blockedApps ?? this.blockedApps,
@@ -638,11 +762,14 @@ class DetoxModeState {
         totalCompletedSessions:
             totalCompletedSessions ?? this.totalCompletedSessions,
         totalDetoxMinutes: totalDetoxMinutes ?? this.totalDetoxMinutes,
+        blocksTriggeredCount:
+            blocksTriggeredCount ?? this.blocksTriggeredCount,
         history: history ?? this.history,
       );
 
   Map<String, dynamic> toJson() => {
         'status': status.name,
+        'blockMode': blockMode.name,
         'configuredMinutes': configuredMinutes,
         'remainingSeconds': remainingSeconds,
         'blockedApps': blockedApps,
@@ -650,6 +777,7 @@ class DetoxModeState {
         'currentFocusGoal': currentFocusGoal,
         'totalCompletedSessions': totalCompletedSessions,
         'totalDetoxMinutes': totalDetoxMinutes,
+        'blocksTriggeredCount': blocksTriggeredCount,
         'history': history.map((h) => h.toJson()).toList(),
       };
 
@@ -657,6 +785,10 @@ class DetoxModeState {
         status: DetoxStatus.values.firstWhere(
           (s) => s.name == json['status'],
           orElse: () => DetoxStatus.inactive,
+        ),
+        blockMode: DetoxBlockMode.values.firstWhere(
+          (m) => m.name == json['blockMode'],
+          orElse: () => DetoxBlockMode.softBlock,
         ),
         configuredMinutes: json['configuredMinutes'] as int? ?? 45,
         remainingSeconds: json['remainingSeconds'] as int? ??
@@ -669,6 +801,7 @@ class DetoxModeState {
             json['currentFocusGoal'] as String? ?? 'Distraction-free focus',
         totalCompletedSessions: json['totalCompletedSessions'] as int? ?? 0,
         totalDetoxMinutes: json['totalDetoxMinutes'] as int? ?? 0,
+        blocksTriggeredCount: json['blocksTriggeredCount'] as int? ?? 0,
         history: (json['history'] as List<dynamic>? ?? const [])
             .map((e) => DetoxSessionRecord.fromJson(e as Map<String, dynamic>))
             .toList(),

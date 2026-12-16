@@ -40,6 +40,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Koshira uses the microphone only when you enable Voice Mode, Push-to-Talk, or Wake Phrases.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Koshira uses on-device speech recognition to understand your spoken productivity commands.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

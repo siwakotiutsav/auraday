@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
+import '../services/device_bridge.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 
@@ -272,7 +273,97 @@ class ResearchDashboardScreen extends StatelessWidget {
   }
 }
 
-/// Dialog to configure Detox Mode block list (blocked apps, websites, goal & duration).
+/// Opens a searchable picker showing real applications installed on the user's
+/// device so they can select apps to block in Detox Mode.
+Future<List<String>?> showDeviceAppPickerSheet(
+  BuildContext context, {
+  required List<String> initiallySelected,
+}) async {
+  final selected = Set<String>.from(initiallySelected);
+  final installed = await DeviceBridge.getInstalledDeviceApps();
+  if (!context.mounted) return null;
+
+  String query = '';
+  return showModalBottomSheet<List<String>>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final filtered = query.trim().isEmpty
+            ? installed
+            : installed
+                .where((a) =>
+                    a.name.toLowerCase().contains(query.toLowerCase()) ||
+                    a.category.toLowerCase().contains(query.toLowerCase()))
+                .toList();
+        return SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.78,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.apps_rounded),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Select Device Applications (${selected.length})',
+                        style: Theme.of(ctx).textTheme.titleLarge,
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(ctx, selected.toList()),
+                      child: const Text('Done'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search_rounded),
+                    hintText: 'Search installed apps on your device...',
+                    isDense: true,
+                  ),
+                  onChanged: (v) => setState(() => query = v),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (_, i) {
+                      final app = filtered[i];
+                      final checked = selected.contains(app.name);
+                      return CheckboxListTile(
+                        value: checked,
+                        title: Text(app.name),
+                        subtitle: Text(app.category),
+                        onChanged: (v) {
+                          setState(() {
+                            if (v == true) {
+                              selected.add(app.name);
+                            } else {
+                              selected.remove(app.name);
+                            }
+                          });
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// Dialog to configure Detox Mode block list (device app picker, manual websites,
+/// Soft/Hard block enforcement mode, focus goal & duration).
 Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
   final provider = context.read<AuraProvider>();
   final dm = provider.detoxMode;
@@ -282,8 +373,8 @@ Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
   final siteCtrl = TextEditingController();
   final goalCtrl = TextEditingController(text: dm.currentFocusGoal);
   int duration = dm.configuredMinutes;
+  DetoxBlockMode blockMode = dm.blockMode;
 
-  const suggestedApps = ['Instagram', 'TikTok', 'Discord', 'X / Twitter', 'Games'];
   const suggestedSites = ['youtube.com', 'reddit.com', 'x.com', 'instagram.com', 'twitch.tv'];
 
   final saved = await showDialog<bool>(
@@ -292,7 +383,7 @@ Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
       builder: (ctx, setState) => AlertDialog(
         title: const Text('Configure Detox Block List'),
         content: SizedBox(
-          width: 440,
+          width: 460,
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -306,6 +397,33 @@ Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
                   ),
                 ),
                 const SizedBox(height: 12),
+                const Text(
+                  'Enforcement Mode',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                SegmentedButton<DetoxBlockMode>(
+                  segments: const [
+                    ButtonSegment(
+                      value: DetoxBlockMode.softBlock,
+                      icon: Icon(Icons.timer_10_rounded, size: 16),
+                      label: Text('Soft Block'),
+                    ),
+                    ButtonSegment(
+                      value: DetoxBlockMode.hardBlock,
+                      icon: Icon(Icons.lock_rounded, size: 16),
+                      label: Text('Hard Block'),
+                    ),
+                  ],
+                  selected: {blockMode},
+                  onSelectionChanged: (s) => setState(() => blockMode = s.first),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  blockMode.subtitle,
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 12),
                 Text('Session Duration: $duration min'),
                 Slider(
                   value: duration.toDouble().clamp(15, 180),
@@ -316,18 +434,41 @@ Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
                   onChanged: (v) => setState(() => duration = v.round()),
                 ),
                 const Divider(),
-                const Text(
-                  'Blocked Applications',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Blocked Applications',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final picked = await showDeviceAppPickerSheet(
+                          ctx,
+                          initiallySelected: apps,
+                        );
+                        if (picked != null) {
+                          setState(() {
+                            apps
+                              ..clear()
+                              ..addAll(picked);
+                          });
+                        }
+                      },
+                      icon: const Icon(Icons.apps_rounded, size: 16),
+                      label: const Text('Choose from Device'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: appCtrl,
                         decoration: const InputDecoration(
-                          hintText: 'Add app name (e.g., Discord)',
+                          hintText: 'Or type an app name manually',
                         ),
                         onSubmitted: (v) {
                           final clean = v.trim();
@@ -358,22 +499,14 @@ Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
-                  children: [
-                    ...apps.map(
-                      (a) => InputChip(
-                        label: Text(a),
-                        onDeleted: () => setState(() => apps.remove(a)),
-                      ),
-                    ),
-                    ...suggestedApps
-                        .where((s) => !apps.contains(s))
-                        .map(
-                          (s) => ActionChip(
-                            label: Text('+ $s', style: const TextStyle(fontSize: 11)),
-                            onPressed: () => setState(() => apps.add(s)),
-                          ),
+                  children: apps
+                      .map(
+                        (a) => InputChip(
+                          label: Text(a),
+                          onDeleted: () => setState(() => apps.remove(a)),
                         ),
-                  ],
+                      )
+                      .toList(),
                 ),
                 const SizedBox(height: 12),
                 const Text(
@@ -461,6 +594,7 @@ Future<void> showConfigureDetoxBlockListDialog(BuildContext context) async {
           ? 'Distraction-free focus'
           : goalCtrl.text.trim(),
       durationMinutes: duration,
+      blockMode: blockMode,
     );
   }
 }

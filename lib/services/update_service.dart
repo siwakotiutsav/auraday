@@ -175,6 +175,17 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.1.2',
+      date: '2026-12-15',
+      highlights: [
+        'Fixed crowded Todo and Calendar headers by moving action buttons onto dedicated rows underneath each page title.',
+        'Streamlined the AI tab to open cleanly with "Ask Koshira..." input, Push-to-Talk, and 5 suggested actions — revealing Executive Actions after interaction.',
+        'Upgraded Voice Mode with native Android & Windows speech recognition, on-demand Microphone & Speech Recognition permissions, Push-to-Talk, and wake-phrase command execution.',
+        'Moved Research Mode and Detox Mode into the unified Focus productivity center (Focus Sessions · Research Mode · Detox Mode · Statistics & History).',
+        'Added dedicated Fullscreen Focus & Research session experiences with an always-visible minimized floating timer bubble, plus redesigned Detox Mode with a real Device App Picker and Soft Block (10s countdown) / Hard Block fullscreen enforcement.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.1.0',
       date: '2026-12-15',
       highlights: [

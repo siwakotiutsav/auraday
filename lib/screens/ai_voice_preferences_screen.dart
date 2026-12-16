@@ -229,9 +229,9 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
       return;
     }
 
-    // Microphone permission is requested strictly on-demand when the user opts
-    // into voice activation / wake phrases — never automatically on launch.
-    if (!perms.microphoneEnabled) {
+    // Microphone & Speech Recognition permissions are requested strictly on-demand
+    // when the user opts into Voice Activation / Wake Phrases — never automatically.
+    if (!perms.microphoneEnabled || !perms.speechRecognitionEnabled) {
       final allowed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -242,14 +242,14 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Koshira only requests microphone access when you explicitly enable Voice Activation or Wake Phrases.',
+                'Koshira requests Microphone and Speech Recognition access only when you enable Voice Activation, Push-to-Talk, or Wake Phrases.',
                 style: TextStyle(fontSize: 13.5, height: 1.4),
               ),
               SizedBox(height: 10),
               Text(
-                '• Used solely to listen for your wake phrase and spoken productivity commands\n'
-                '• Audio is never uploaded to developer servers\n'
-                '• You can disable voice activation and revoke microphone access anytime',
+                '• Used for wake phrases like "Hey Koshira, create a task"\n'
+                '• Zero manual technical setup required\n'
+                '• You can disable voice activation and revoke access anytime',
                 style: TextStyle(fontSize: 12.5, height: 1.45),
               ),
             ],
@@ -268,7 +268,8 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
         ),
       );
       if (allowed != true) return;
-      await provider.updatePermissions(perms.copyWith(microphoneEnabled: true));
+      final ok = await provider.requestVoiceAndSpeechPermissions();
+      if (!ok) return;
     }
 
     await provider.updateVoicePrefs(vp.copyWith(wakeWordEnabled: true));

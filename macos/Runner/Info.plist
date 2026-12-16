@@ -24,6 +24,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Koshira uses the microphone only when you enable Voice Mode, Push-to-Talk, or Wake Phrases.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Koshira uses speech recognition to understand your spoken productivity commands.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>

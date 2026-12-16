@@ -15,14 +15,40 @@ class AiAssistantScreen extends StatefulWidget {
 }
 
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
-  static const List<String> _orchestratorExamples = [
-    'Plan my week',
+  static const List<({String label, String prompt, IconData icon})>
+      _suggestedActions = [
+    (
+      label: 'Plan my week',
+      prompt: 'Plan my week',
+      icon: Icons.calendar_view_week_rounded,
+    ),
+    (
+      label: 'Review my day',
+      prompt: 'Review my day',
+      icon: Icons.wb_sunny_outlined,
+    ),
+    (
+      label: 'Create reminder',
+      prompt: 'Create a reminder for tomorrow',
+      icon: Icons.notifications_active_outlined,
+    ),
+    (
+      label: 'Create research task',
+      prompt: 'Create a research task for my active project',
+      icon: Icons.science_outlined,
+    ),
+    (
+      label: 'Start focus session',
+      prompt: 'Create a focus session',
+      icon: Icons.timer_outlined,
+    ),
+  ];
+
+  static const List<String> _executiveFollowUps = [
     "What's my top priority today?",
     'Schedule deep work',
-    'Create a reminder for tomorrow',
     'Move this task to Friday',
     'Build a study plan',
-    'Create a focus session',
     'Plan research milestones',
     'Track research progress',
     'Suggest scheduling',
@@ -31,11 +57,147 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   AiActionType _selectedAction = AiActionType.planMyWeek;
   final _promptCtrl = TextEditingController();
   bool _showSettings = false;
+  bool _hasInteracted = false;
 
   @override
   void dispose() {
     _promptCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _submitPrompt(AuraProvider provider, String raw) async {
+    final clean = raw.trim();
+    if (clean.isEmpty || provider.isAiBusy) return;
+    setState(() => _hasInteracted = true);
+    await provider.executeProductivityCommand(clean);
+  }
+
+  Future<void> _handlePushToTalk(
+    BuildContext context,
+    AuraProvider provider,
+  ) async {
+    if (!provider.permissions.microphoneEnabled ||
+        !provider.permissions.speechRecognitionEnabled) {
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.mic_rounded),
+          title: const Text('Enable Voice Permissions?'),
+          content: const Text(
+            'To use Push-to-Talk and wake-phrase commands like "Hey Koshira, create a task", '
+            'Koshira needs Microphone and Speech Recognition permissions.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Not Now'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.mic_rounded, size: 18),
+              label: const Text('Allow & Listen'),
+            ),
+          ],
+        ),
+      );
+      if (allowed != true) return;
+      final ok = await provider.requestVoiceAndSpeechPermissions();
+      if (!ok || !context.mounted) return;
+    }
+
+    setState(() => _hasInteracted = true);
+    final heard = await provider.captureVoiceCommand(requireWakePhrase: false);
+    if (heard != null && heard.isNotEmpty) {
+      _promptCtrl.text = heard;
+      return;
+    }
+
+    // If OS speech recognizer returned empty / unavailable, open a zero-setup
+    // Voice Command picker & dictation sheet so the user is never stuck.
+    if (!context.mounted) return;
+    final fallbackCtrl = TextEditingController();
+    const voiceExamples = [
+      'Hey Koshira, create a task.',
+      'Hey Koshira, plan my week.',
+      'Hey Koshira, mark task complete.',
+      'Hey Koshira, start a focus session.',
+    ];
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.mic_rounded),
+                const SizedBox(width: 8),
+                Text(
+                  'Voice Command',
+                  style: Theme.of(ctx).textTheme.titleLarge,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'No audio was detected. Speak again or pick / dictate a command below:',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: fallbackCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'e.g., Hey Koshira, create a task to finish lab notes',
+              ),
+              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: voiceExamples
+                  .map(
+                    (ex) => ActionChip(
+                      label: Text(ex, style: const TextStyle(fontSize: 12)),
+                      onPressed: () => Navigator.pop(ctx, ex),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: () => Navigator.pop(ctx, fallbackCtrl.text.trim()),
+                  icon: const Icon(Icons.send_rounded, size: 18),
+                  label: const Text('Run Command'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && chosen.isNotEmpty) {
+      _promptCtrl.text = chosen;
+      await provider.executeProductivityCommand(chosen, speakOutcome: true);
+    }
   }
 
   @override
@@ -45,44 +207,69 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final ai = provider.aiSettings;
     final resp = provider.lastAiResponse;
     final lastCmd = provider.lastAssistantCommandOutcome;
+    final showExecutivePanel =
+        _hasInteracted || lastCmd != null || resp != null;
 
     return Scaffold(
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
         children: [
-          Row(
+          // Clean Title Row
+          Text(
+            'Koshira Assistant',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${ai.provider.label} · ${provider.privacyMode.label}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+
+          // Utility Actions Row below Title
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Koshira Productivity Assistant',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    Text(
-                      'Personal Executive Assistant · ${ai.provider.label} · ${provider.privacyMode.label}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
               FilledButton.tonalIcon(
                 onPressed: () => setState(() => _showSettings = !_showSettings),
                 icon: Icon(
                   _showSettings ? Icons.auto_awesome_rounded : Icons.tune_rounded,
                   size: 18,
                 ),
-                label: Text(_showSettings ? 'Assistant' : 'AI Settings'),
+                label: Text(_showSettings ? 'Back to Assistant' : 'AI Settings'),
               ),
+              OutlinedButton.icon(
+                onPressed: provider.isAiBusy
+                    ? null
+                    : () => _handlePushToTalk(context, provider),
+                icon: Icon(
+                  provider.isListeningVoice
+                      ? Icons.hearing_rounded
+                      : Icons.mic_none_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  provider.isListeningVoice ? 'Listening...' : 'Push-to-Talk',
+                ),
+              ),
+              if (provider.voicePrefs.wakeWordEnabled)
+                Chip(
+                  avatar: Icon(
+                    Icons.record_voice_over_rounded,
+                    size: 16,
+                    color: aura.primaryAccent,
+                  ),
+                  label: Text('Wake: "${provider.voicePrefs.wakePhrase}"'),
+                ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
 
           if (_showSettings)
             _AiSettingsPanel(provider: provider)
           else ...[
-            // Live Workspace Context Pill Bar
+            // Primary Assistant Input Experience ("Ask Koshira...")
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -91,119 +278,43 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.hub_rounded,
-                            size: 18, color: aura.primaryAccent),
+                        Icon(
+                          Icons.auto_awesome_rounded,
+                          size: 20,
+                          color: aura.primaryAccent,
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Direct Koshira Executive Actions',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
+                        Text(
+                          'Ask Koshira...',
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Connected directly to your Koshira workspace — manages Tasks, Calendar, Habits, Reminders, Focus & Research.',
-                      style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _ContextStatPill(
-                          icon: Icons.task_alt_rounded,
-                          label:
-                              '${provider.todos.where((t) => !t.isCompleted).length} open tasks',
-                          color: aura.primaryAccent,
-                        ),
-                        _ContextStatPill(
-                          icon: Icons.calendar_today_rounded,
-                          label: '${provider.todayEvents.length} today events',
-                          color: aura.secondaryAccent,
-                        ),
-                        _ContextStatPill(
-                          icon: Icons.science_outlined,
-                          label:
-                              '${provider.researchTasksRemainingCount} research tasks',
-                          color: aura.warmHighlight,
-                        ),
-                        _ContextStatPill(
-                          icon: Icons.notifications_active_outlined,
-                          label: '${provider.activeReminders.length} reminders',
-                          color: aura.googleBadge,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: _orchestratorExamples
-                          .map(
-                            (ex) => ActionChip(
-                              avatar: Icon(Icons.bolt_rounded,
-                                  size: 15, color: aura.primaryAccent),
-                              label: Text(ex, style: const TextStyle(fontSize: 12)),
-                              onPressed: provider.isAiBusy
-                                  ? null
-                                  : () {
-                                      _promptCtrl.text = ex;
-                                      provider.executeProductivityCommand(ex);
-                                    },
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Capability Chips
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: AiActionType.values.map((action) {
-                final selected = action == _selectedAction;
-                return ChoiceChip(
-                  selected: selected,
-                  selectedColor: aura.primaryAccent.withValues(alpha: 0.24),
-                  label: Text(action.title),
-                  onSelected: (_) => setState(() => _selectedAction = action),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 14),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _selectedAction.title,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
                     TextField(
                       controller: _promptCtrl,
-                      maxLines: 2,
+                      minLines: 2,
+                      maxLines: 4,
+                      textInputAction: TextInputAction.send,
                       decoration: InputDecoration(
                         hintText:
-                            'Command tasks, calendar, habits, reminders, focus or planning…',
-                        prefixIcon: Icon(
-                          Icons.auto_awesome_rounded,
-                          color: aura.primaryAccent,
+                            'Ask Koshira... e.g., "Plan my week" or "Hey Koshira, create a task"',
+                        suffixIcon: IconButton(
+                          tooltip: 'Push-to-Talk Voice Command',
+                          onPressed: provider.isAiBusy
+                              ? null
+                              : () => _handlePushToTalk(context, provider),
+                          icon: Icon(
+                            provider.isListeningVoice
+                                ? Icons.mic_rounded
+                                : Icons.mic_none_rounded,
+                            color: provider.isListeningVoice
+                                ? aura.warmHighlight
+                                : aura.primaryAccent,
+                          ),
                         ),
                       ),
-                      onSubmitted: (v) {
-                        if (v.trim().isNotEmpty && !provider.isAiBusy) {
-                          provider.executeProductivityCommand(v);
-                        }
-                      },
+                      onSubmitted: (v) => _submitPrompt(provider, v),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -212,14 +323,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                           child: FilledButton.icon(
                             onPressed: provider.isAiBusy
                                 ? null
-                                : () {
-                                    final typed = _promptCtrl.text.trim();
-                                    if (typed.isNotEmpty) {
-                                      provider.executeProductivityCommand(typed);
-                                    } else {
-                                      provider.runAiAction(_selectedAction);
-                                    }
-                                  },
+                                : () => _submitPrompt(provider, _promptCtrl.text),
                             icon: provider.isAiBusy
                                 ? const SizedBox(
                                     width: 18,
@@ -229,21 +333,61 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                       color: Colors.white,
                                     ),
                                   )
-                                : const Icon(Icons.bolt_rounded),
+                                : const Icon(Icons.send_rounded, size: 18),
                             label: Text(
-                              provider.isAiBusy
-                                  ? 'Working...'
-                                  : 'Run ${_selectedAction.title}',
+                              provider.isAiBusy ? 'Thinking...' : 'Ask Koshira',
                             ),
                           ),
                         ),
                       ],
                     ),
+                    if (provider.voiceStatusMessage.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        provider.voiceStatusMessage,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: aura.primaryAccent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
 
+            const SizedBox(height: 14),
+
+            // Clean Suggested Actions Section (5 focused starters)
+            Text(
+              'Suggested Actions',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _suggestedActions
+                  .map(
+                    (item) => ActionChip(
+                      avatar: Icon(
+                        item.icon,
+                        size: 16,
+                        color: aura.primaryAccent,
+                      ),
+                      label: Text(item.label),
+                      onPressed: provider.isAiBusy
+                          ? null
+                          : () {
+                              _promptCtrl.text = item.prompt;
+                              _submitPrompt(provider, item.prompt);
+                            },
+                    ),
+                  )
+                  .toList(),
+            ),
+
+            // Last Command Result Card
             if (lastCmd != null) ...[
               const SizedBox(height: 14),
               Card(
@@ -280,6 +424,102 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                             .textTheme
                             .bodyMedium
                             ?.copyWith(height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            // Executive Actions appear cleanly AFTER user interaction
+            if (showExecutivePanel) ...[
+              const SizedBox(height: 16),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(Icons.hub_rounded,
+                              size: 18, color: aura.primaryAccent),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Koshira Executive Actions',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          _ContextStatPill(
+                            icon: Icons.task_alt_rounded,
+                            label:
+                                '${provider.todos.where((t) => !t.isCompleted).length} open tasks',
+                            color: aura.primaryAccent,
+                          ),
+                          _ContextStatPill(
+                            icon: Icons.calendar_today_rounded,
+                            label: '${provider.todayEvents.length} today events',
+                            color: aura.secondaryAccent,
+                          ),
+                          _ContextStatPill(
+                            icon: Icons.science_outlined,
+                            label:
+                                '${provider.researchTasksRemainingCount} research tasks',
+                            color: aura.warmHighlight,
+                          ),
+                          _ContextStatPill(
+                            icon: Icons.notifications_active_outlined,
+                            label: '${provider.activeReminders.length} reminders',
+                            color: aura.googleBadge,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: _executiveFollowUps
+                            .map(
+                              (ex) => ActionChip(
+                                avatar: Icon(Icons.bolt_rounded,
+                                    size: 15, color: aura.primaryAccent),
+                                label: Text(ex,
+                                    style: const TextStyle(fontSize: 12)),
+                                onPressed: provider.isAiBusy
+                                    ? null
+                                    : () {
+                                        _promptCtrl.text = ex;
+                                        _submitPrompt(provider, ex);
+                                      },
+                              ),
+                            )
+                            .toList(),
+                      ),
+                      const Divider(height: 22),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: AiActionType.values.map((action) {
+                          final selected = action == _selectedAction;
+                          return ChoiceChip(
+                            selected: selected,
+                            selectedColor:
+                                aura.primaryAccent.withValues(alpha: 0.24),
+                            label: Text(action.title),
+                            onSelected: (_) {
+                              setState(() => _selectedAction = action);
+                              provider.runAiAction(action);
+                            },
+                          );
+                        }).toList(),
                       ),
                     ],
                   ),

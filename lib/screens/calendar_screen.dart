@@ -415,62 +415,26 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }).toList();
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'calendar_add_event_fab',
-        onPressed: _showAddEventDialog,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add Event'),
-      ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
         children: [
-          // Top Header (Matches My Day, Tasks & Settings hierarchy)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          // Calendar Title on its own dedicated top row
+          Text(
+            'Calendar',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            provider.syncStatusMessage,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+
+          // Dedicated Action Buttons Row underneath title
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Unified Calendar',
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      provider.syncStatusMessage,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: provider.isSpeaking
-                    ? 'Stop reading schedule'
-                    : 'Read schedule aloud',
-                icon: Icon(
-                  provider.isSpeaking
-                      ? Icons.stop_rounded
-                      : Icons.volume_up_rounded,
-                ),
-                onPressed: () {
-                  if (provider.isSpeaking) {
-                    provider.stopSpeaking();
-                  } else {
-                    provider.speakDaySchedule(_selectedDay);
-                  }
-                },
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const CalendarWizardScreen(),
-                  ),
-                ),
-                icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-                label: const Text('Wizard'),
-              ),
-              const SizedBox(width: 8),
               FilledButton.tonalIcon(
                 onPressed: provider.isSyncingCalendar
                     ? null
@@ -484,9 +448,39 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     : const Icon(Icons.sync_rounded, size: 18),
                 label: const Text('Sync'),
               ),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const CalendarWizardScreen(),
+                  ),
+                ),
+                icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                label: const Text('Wizards'),
+              ),
+              FilledButton.icon(
+                onPressed: _showAddEventDialog,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Add Event'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () {
+                  if (provider.isSpeaking) {
+                    provider.stopSpeaking();
+                  } else {
+                    provider.speakDaySchedule(_selectedDay);
+                  }
+                },
+                icon: Icon(
+                  provider.isSpeaking
+                      ? Icons.stop_rounded
+                      : Icons.volume_up_rounded,
+                  size: 18,
+                ),
+                label: Text(provider.isSpeaking ? 'Stop' : 'Read Agenda'),
+              ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           // View Mode Switcher (Month / Week) + Source Filter Strip
           Row(
