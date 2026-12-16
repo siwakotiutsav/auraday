@@ -62,7 +62,7 @@ class FocusHabitsScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
         children: [
           Text(
-            'Focus',
+            'Focus & Habits',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
           const SizedBox(height: 12),

@@ -24,7 +24,8 @@ Visit the [GitHub Releases Page](https://github.com/siwakotiutsav/koshira/releas
 | **iOS** | [Download Koshira-iOS-unsigned.ipa](https://github.com/siwakotiutsav/koshira/releases/latest/download/Koshira-iOS-unsigned.ipa) | Sign with your Apple Developer account (AltStore / Sideloadly / Xcode / TestFlight) |
 
 ## Highlights
-- **Focused 5-Tab Interface + Draggable Purple AI Button:** Clean navigation strictly focused on **Calendar · Tasks · Habits · Focus · Settings** — with a glowing floating purple AI button you can drag anywhere on screen (position remembered between launches) as the primary **Koshira Productivity Assistant** entry point.
+- **Familiar v3.0 Navigation + Powerful Scrollable Home Dashboard:** Simple, uncluttered navigation (**My Day**, **To-Do**, **Calendar**, dedicated **AI** tab, **Focus**, **Settings**) with no floating overlay clutter. Scrolling down the Home page reveals **Today's Overview**, **Upcoming Tasks**, **Calendar Overview**, **Research Mode Summary**, **Detox Mode Summary**, **Habits**, **Quick Actions**, and **Morning Briefing Summary**.
+- **Research Mode & Detox Mode (Launched from Home):** Track your active research project, weekly research focus time, research streak, and dedicated Research Dashboard — plus run timed Detox sessions with configurable blocked apps/websites, focus goals, and Detox Statistics without adding extra bottom navigation tabs.
 - **Koshira Productivity Assistant (Action-First, Not a Generic Chatbot):** Directly coordinates your **Tasks** (create, edit, complete, delete, reschedule, prioritize, show overdue), **Calendar** (create/update events, review schedule, summarize tomorrow), **Reminders** (create, modify, complete), **Habits** (create, track, pause/resume, improve), and **Focus** (create sessions, deep work blocks, protect focus time). Supports **Google Gemini Free Tier** (default), **OpenRouter (:free)**, **OpenAI**, **Ollama**, and **Local NPU / Foundry Local** (Snapdragon X Elite / Copilot+ PCs) — see [docs/AI_PROVIDERS.md](docs/AI_PROVIDERS.md).
 - **Simplified 2-Voice System & Optional Wake Word (`Hey Koshira`):** Choose between **Best Female Voice** and **Best Male Voice** (auto-selecting your OS's highest-quality free natural/neural voice) for optional spoken Morning Briefings, reminders, schedules, and plans, plus strictly optional voice activation with customizable **Assistant Name** and **Wake Phrase** in **Settings → Voice & Wake Word Settings**.
 - **Morning Briefing Notification & Smart Alarms (`Settings → Morning Briefing & Alarm Settings`):** Configure **wake-up time**, **briefing time**, and **days of operation** to receive (and optionally hear) today's weather, meetings, tasks, high-priority reminders, habit reminders, focus suggestions, and pending/overdue task counts.
@@ -61,6 +62,6 @@ flutter run
 
 To automatically build and publish a new release on GitHub:
 ```bash
-git tag v4.0.0
-git push origin v4.0.0
+git tag v4.0.1
+git push origin v4.0.1
 ```

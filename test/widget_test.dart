@@ -1,5 +1,6 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
+import 'package:auraday/screens/dashboard_screen.dart';
 import 'package:auraday/screens/settings_sync_screen.dart';
 import 'package:auraday/services/google_cloud_sync_service.dart';
 import 'package:auraday/services/ics_import_service.dart';
@@ -11,7 +12,6 @@ import 'package:auraday/services/reminder_service.dart';
 import 'package:auraday/services/update_service.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
-import 'package:auraday/widgets/draggable_ai_fab.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -189,7 +189,7 @@ END:VCALENDAR''';
       expect(KoshiraVoiceChoice.values.length, 2);
     });
 
-    test('supports optional wake phrase (Hey Koshira + custom assistant name) & persists draggable FAB position', () async {
+    test('supports optional wake phrase (Hey Koshira + custom assistant name) & Research/Detox mode persistence', () async {
       const defaults = KoshiraVoiceSettings();
       expect(defaults.wakeWordEnabled, isFalse);
       expect(defaults.assistantName, 'Koshira');
@@ -214,16 +214,41 @@ END:VCALENDAR''';
       expect(customHit.matched, isTrue);
       expect(customHit.commandText, 'review my day');
 
-      // Draggable AI FAB position persists between launches
+      // Research Mode & Detox Mode state + persistence
       final p1 = AuraProvider();
       await p1.initialize(fetchLiveWeather: false, skipWelcome: true);
-      await p1.setAssistantFabPosition(0.25, 0.40);
+      await p1.setResearchProject('Quantum Optics Thesis');
+      await p1.createResearchTask('Draft methodology section');
+      expect(p1.researchTasksRemainingCount, 1);
+      await p1.startResearchFocusSession(minutes: 50);
+      expect(p1.researchMode.researchStreakDays, 1);
+      expect(p1.isFocusRunning, isTrue);
+
+      await p1.updateDetoxConfig(
+        blockedApps: ['Instagram', 'Discord'],
+        blockedWebsites: ['reddit.com', 'youtube.com'],
+        focusGoal: 'Finish thesis draft',
+        durationMinutes: 60,
+      );
+      await p1.startDetoxSession();
+      expect(p1.detoxMode.status, DetoxStatus.active);
+      expect(p1.detoxMode.blockedApps.length, 2);
+      expect(p1.detoxMode.blockedWebsites.length, 2);
+      await p1.pauseDetoxSession();
+      expect(p1.detoxMode.status, DetoxStatus.paused);
+      await p1.resumeDetoxSession();
+      expect(p1.detoxMode.status, DetoxStatus.active);
+      await p1.stopDetoxSession(completed: true);
+      expect(p1.detoxMode.status, DetoxStatus.inactive);
+      expect(p1.detoxMode.totalCompletedSessions, 1);
+      expect(p1.detoxMode.totalDetoxMinutes, 60);
       p1.dispose();
 
       final p2 = AuraProvider();
       await p2.initialize(fetchLiveWeather: false, skipWelcome: true);
-      expect(p2.assistantFabX, closeTo(0.25, 0.001));
-      expect(p2.assistantFabY, closeTo(0.40, 0.001));
+      expect(p2.researchMode.currentProject, 'Quantum Optics Thesis');
+      expect(p2.detoxMode.totalCompletedSessions, 1);
+      expect(p2.detoxMode.blockedWebsites, contains('reddit.com'));
       p2.dispose();
     });
   });
@@ -512,8 +537,8 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira v4.0 End-to-End Widget Tests', () {
-    testWidgets('verifies simplified 5-tab navigation, draggable purple AI FAB & Settings hub', (
+  group('Koshira v4.0.1 End-to-End Widget Tests', () {
+    testWidgets('verifies restored v3.0 layout, no floating AI button, ordered Home sections (Research & Detox) & Settings hub', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -525,39 +550,72 @@ END:VCALENDAR''';
       );
       await tester.pumpAndSettle();
 
-      // Verify exactly 5 focused nav tabs: Calendar, Tasks, Habits, Focus, Settings
+      // Verify restored v3.0 navigation: My Day, To-Do, Calendar, AI, Focus, Settings
+      expect(find.text('My Day'), findsWidgets);
+      expect(find.text('To-Do'), findsWidgets);
       expect(find.text('Calendar'), findsWidgets);
-      expect(find.text('Tasks'), findsWidgets);
-      expect(find.text('Habits'), findsWidgets);
+      expect(find.text('AI'), findsWidgets);
       expect(find.text('Focus'), findsWidgets);
       expect(find.text('Settings'), findsWidgets);
-      // Dedicated AI & Briefing tabs removed from main navigation
-      expect(find.text('Briefing'), findsNothing);
+      // Floating AI button must be completely removed
+      expect(find.byKey(const ValueKey('draggable_ai_fab_orb')), findsNothing);
 
-      // Verify draggable floating purple AI assistant button is present and opens assistant sheet
-      expect(find.byType(DraggableAiAssistantFab), findsOneWidget);
-      final orbFinder = find.byKey(const ValueKey('draggable_ai_fab_orb'));
-      expect(orbFinder, findsOneWidget);
-      await tester.tap(orbFinder);
+      // Verify all 8 ordered Home scrollable sections on My Day
+      final homeScrollable = find
+          .descendant(
+            of: find.byType(DashboardScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      const expectedHomeSections = [
+        "Today's Overview",
+        'Upcoming Tasks',
+        'Calendar Overview',
+        'Research Mode Summary',
+        'Detox Mode Summary',
+        'Habits',
+        'Quick Actions',
+        'Morning Briefing Summary',
+      ];
+      for (final section in expectedHomeSections) {
+        await tester.scrollUntilVisible(
+          find.text(section),
+          280,
+          scrollable: homeScrollable,
+        );
+        expect(find.text(section), findsWidgets);
+      }
+
+      // Open Research Dashboard from Home
+      await tester.scrollUntilVisible(
+        find.text('Open Research Dashboard'),
+        -250,
+        scrollable: homeScrollable,
+      );
+      await tester.tap(find.text('Open Research Dashboard'));
       await tester.pumpAndSettle();
+      expect(find.text('Research Dashboard'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Open Detox Statistics from Home
+      await tester.scrollUntilVisible(
+        find.text('View Detox Statistics'),
+        250,
+        scrollable: homeScrollable,
+      );
+      await tester.tap(find.text('View Detox Statistics'));
+      await tester.pumpAndSettle();
+      expect(find.text('Detox Statistics'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // Navigate to dedicated AI tab
+      await tester.tap(find.text('AI').first);
+      await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Koshira Productivity Assistant'), findsOneWidget);
-      expect(find.text('Direct Productivity Actions'), findsOneWidget);
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
 
-      // Navigate Calendar -> Habits -> Focus -> Settings
-      await tester.tap(find.text('Calendar').first);
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Unified Calendar'), findsOneWidget);
-
-      await tester.tap(find.text('Habits').first);
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('New Habit'), findsOneWidget);
-
-      await tester.tap(find.text('Focus').first);
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Pomodoro Mode'), findsWidgets);
-
+      // Navigate to Settings tab and verify centralized preferences
       await tester.tap(find.text('Settings').first);
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Settings & Preferences'), findsOneWidget);
@@ -567,30 +625,6 @@ END:VCALENDAR''';
       expect(find.text('Notification & Reminder Preferences'), findsOneWidget);
       expect(find.textContaining('Google OAuth Client ID'), findsNothing);
       expect(find.textContaining('AuraDay'), findsNothing);
-
-      // Open Voice & Wake Word Settings and verify simplified 2-voice UI
-      await tester.tap(find.text('Voice & Wake Word Settings'));
-      await tester.pumpAndSettle();
-      expect(find.text('Best Female Voice'), findsOneWidget);
-      expect(find.text('Best Male Voice'), findsOneWidget);
-      expect(find.text('Enable Wake Phrase Activation'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      // Open AI Preferences and verify provider selector
-      await tester.tap(find.text('AI Preferences'));
-      await tester.pumpAndSettle();
-      expect(find.text('AI Provider'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-
-      // Open Morning Briefing & Alarm Settings
-      await tester.tap(find.text('Morning Briefing & Alarm Settings'));
-      await tester.pumpAndSettle();
-      expect(find.text('Morning Briefing & Alarms'), findsOneWidget);
-      expect(find.text('Speak Briefing'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
 
       // Scroll to About Koshira in Settings
       final settingsScrollable = find

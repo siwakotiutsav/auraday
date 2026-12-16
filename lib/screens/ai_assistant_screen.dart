@@ -278,6 +278,25 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                                   ?.copyWith(color: aura.primaryAccent),
                             ),
                           ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: provider.isSpeaking
+                                ? 'Stop reading'
+                                : 'Read plan aloud (${provider.voicePrefs.voiceChoice.label})',
+                            onPressed: () {
+                              if (provider.isSpeaking) {
+                                provider.stopSpeaking();
+                              } else {
+                                provider.speakText(resp.text);
+                              }
+                            },
+                            icon: Icon(
+                              provider.isSpeaking
+                                  ? Icons.stop_rounded
+                                  : Icons.volume_up_rounded,
+                              size: 18,
+                            ),
+                          ),
                         ],
                       ),
                       const Divider(height: 18),

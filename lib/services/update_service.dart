@@ -175,6 +175,16 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.0.1',
+      date: '2026-12-15',
+      highlights: [
+        'Restored the familiar v3.0 Home-first layout and navigation (My Day, To-Do, Calendar, AI, Focus, Settings) and removed the floating AI button so AI lives cleanly in its dedicated tab.',
+        'Expanded the Home page into a scrollable central dashboard: Today\'s Overview → Upcoming Tasks → Calendar Overview → Research Mode Summary → Detox Mode Summary → Habits → Quick Actions → Morning Briefing Summary.',
+        'Added Research Mode (current project, focus today/week, remaining research tasks, active session, streak, and Research Dashboard) and Detox Mode (status, live countdown, blocked apps/websites, focus goal, block list config & Detox Statistics) launched cleanly from Home without extra bottom tabs.',
+        'Kept Morning Briefing, Alarms, AI, Voice/Assistant, and Notification settings neatly organized under Settings.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.0.0',
       date: '2026-12-15',
       highlights: [

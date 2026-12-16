@@ -470,6 +470,202 @@ class KoshiraVoiceSettings {
       );
 }
 
+class ResearchModeState {
+  final String currentProject;
+  final int focusMinutesToday;
+  final int focusMinutesThisWeek;
+  final int researchStreakDays;
+  final String? lastSessionTaskId;
+  final String? lastSessionTaskTitle;
+  final DateTime? lastSessionAt;
+
+  const ResearchModeState({
+    this.currentProject = 'Not set',
+    this.focusMinutesToday = 0,
+    this.focusMinutesThisWeek = 0,
+    this.researchStreakDays = 0,
+    this.lastSessionTaskId,
+    this.lastSessionTaskTitle,
+    this.lastSessionAt,
+  });
+
+  ResearchModeState copyWith({
+    String? currentProject,
+    int? focusMinutesToday,
+    int? focusMinutesThisWeek,
+    int? researchStreakDays,
+    String? lastSessionTaskId,
+    String? lastSessionTaskTitle,
+    DateTime? lastSessionAt,
+  }) =>
+      ResearchModeState(
+        currentProject: currentProject ?? this.currentProject,
+        focusMinutesToday: focusMinutesToday ?? this.focusMinutesToday,
+        focusMinutesThisWeek: focusMinutesThisWeek ?? this.focusMinutesThisWeek,
+        researchStreakDays: researchStreakDays ?? this.researchStreakDays,
+        lastSessionTaskId: lastSessionTaskId ?? this.lastSessionTaskId,
+        lastSessionTaskTitle: lastSessionTaskTitle ?? this.lastSessionTaskTitle,
+        lastSessionAt: lastSessionAt ?? this.lastSessionAt,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'currentProject': currentProject,
+        'focusMinutesToday': focusMinutesToday,
+        'focusMinutesThisWeek': focusMinutesThisWeek,
+        'researchStreakDays': researchStreakDays,
+        'lastSessionTaskId': lastSessionTaskId,
+        'lastSessionTaskTitle': lastSessionTaskTitle,
+        'lastSessionAt': lastSessionAt?.toIso8601String(),
+      };
+
+  factory ResearchModeState.fromJson(Map<String, dynamic> json) =>
+      ResearchModeState(
+        currentProject: json['currentProject'] as String? ?? 'Not set',
+        focusMinutesToday: json['focusMinutesToday'] as int? ?? 0,
+        focusMinutesThisWeek: json['focusMinutesThisWeek'] as int? ?? 0,
+        researchStreakDays: json['researchStreakDays'] as int? ?? 0,
+        lastSessionTaskId: json['lastSessionTaskId'] as String?,
+        lastSessionTaskTitle: json['lastSessionTaskTitle'] as String?,
+        lastSessionAt: json['lastSessionAt'] != null
+            ? DateTime.tryParse(json['lastSessionAt'] as String)
+            : null,
+      );
+}
+
+enum DetoxStatus { inactive, active, paused }
+
+extension DetoxStatusX on DetoxStatus {
+  String get label => switch (this) {
+        DetoxStatus.inactive => 'Inactive',
+        DetoxStatus.active => 'Active',
+        DetoxStatus.paused => 'Paused',
+      };
+}
+
+class DetoxSessionRecord {
+  final String id;
+  final String focusGoal;
+  final int durationMinutes;
+  final int blockedAppsCount;
+  final int blockedWebsitesCount;
+  final DateTime completedAt;
+
+  const DetoxSessionRecord({
+    required this.id,
+    required this.focusGoal,
+    required this.durationMinutes,
+    required this.blockedAppsCount,
+    required this.blockedWebsitesCount,
+    required this.completedAt,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'focusGoal': focusGoal,
+        'durationMinutes': durationMinutes,
+        'blockedAppsCount': blockedAppsCount,
+        'blockedWebsitesCount': blockedWebsitesCount,
+        'completedAt': completedAt.toIso8601String(),
+      };
+
+  factory DetoxSessionRecord.fromJson(Map<String, dynamic> json) =>
+      DetoxSessionRecord(
+        id: json['id'] as String,
+        focusGoal: json['focusGoal'] as String? ?? 'Deep Focus',
+        durationMinutes: json['durationMinutes'] as int? ?? 45,
+        blockedAppsCount: json['blockedAppsCount'] as int? ?? 0,
+        blockedWebsitesCount: json['blockedWebsitesCount'] as int? ?? 0,
+        completedAt: DateTime.parse(json['completedAt'] as String),
+      );
+}
+
+class DetoxModeState {
+  final DetoxStatus status;
+  final int configuredMinutes;
+  final int remainingSeconds;
+  final List<String> blockedApps;
+  final List<String> blockedWebsites;
+  final String currentFocusGoal;
+  final int totalCompletedSessions;
+  final int totalDetoxMinutes;
+  final List<DetoxSessionRecord> history;
+
+  const DetoxModeState({
+    this.status = DetoxStatus.inactive,
+    this.configuredMinutes = 45,
+    this.remainingSeconds = 45 * 60,
+    this.blockedApps = const [],
+    this.blockedWebsites = const [],
+    this.currentFocusGoal = 'Distraction-free focus',
+    this.totalCompletedSessions = 0,
+    this.totalDetoxMinutes = 0,
+    this.history = const [],
+  });
+
+  String get formattedRemaining {
+    final m = (remainingSeconds ~/ 60).toString().padLeft(2, '0');
+    final s = (remainingSeconds % 60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
+
+  DetoxModeState copyWith({
+    DetoxStatus? status,
+    int? configuredMinutes,
+    int? remainingSeconds,
+    List<String>? blockedApps,
+    List<String>? blockedWebsites,
+    String? currentFocusGoal,
+    int? totalCompletedSessions,
+    int? totalDetoxMinutes,
+    List<DetoxSessionRecord>? history,
+  }) =>
+      DetoxModeState(
+        status: status ?? this.status,
+        configuredMinutes: configuredMinutes ?? this.configuredMinutes,
+        remainingSeconds: remainingSeconds ?? this.remainingSeconds,
+        blockedApps: blockedApps ?? this.blockedApps,
+        blockedWebsites: blockedWebsites ?? this.blockedWebsites,
+        currentFocusGoal: currentFocusGoal ?? this.currentFocusGoal,
+        totalCompletedSessions:
+            totalCompletedSessions ?? this.totalCompletedSessions,
+        totalDetoxMinutes: totalDetoxMinutes ?? this.totalDetoxMinutes,
+        history: history ?? this.history,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'status': status.name,
+        'configuredMinutes': configuredMinutes,
+        'remainingSeconds': remainingSeconds,
+        'blockedApps': blockedApps,
+        'blockedWebsites': blockedWebsites,
+        'currentFocusGoal': currentFocusGoal,
+        'totalCompletedSessions': totalCompletedSessions,
+        'totalDetoxMinutes': totalDetoxMinutes,
+        'history': history.map((h) => h.toJson()).toList(),
+      };
+
+  factory DetoxModeState.fromJson(Map<String, dynamic> json) => DetoxModeState(
+        status: DetoxStatus.values.firstWhere(
+          (s) => s.name == json['status'],
+          orElse: () => DetoxStatus.inactive,
+        ),
+        configuredMinutes: json['configuredMinutes'] as int? ?? 45,
+        remainingSeconds: json['remainingSeconds'] as int? ??
+            ((json['configuredMinutes'] as int? ?? 45) * 60),
+        blockedApps:
+            (json['blockedApps'] as List<dynamic>? ?? const []).cast<String>(),
+        blockedWebsites: (json['blockedWebsites'] as List<dynamic>? ?? const [])
+            .cast<String>(),
+        currentFocusGoal:
+            json['currentFocusGoal'] as String? ?? 'Distraction-free focus',
+        totalCompletedSessions: json['totalCompletedSessions'] as int? ?? 0,
+        totalDetoxMinutes: json['totalDetoxMinutes'] as int? ?? 0,
+        history: (json['history'] as List<dynamic>? ?? const [])
+            .map((e) => DetoxSessionRecord.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
 class OnboardingProgress {
   final int currentStep; // 0..7
   final bool completed;

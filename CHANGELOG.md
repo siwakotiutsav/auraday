@@ -2,6 +2,14 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.0.1] - 2026-12-15
+### UI Corrections & Home Dashboard Expansion
+- **Restored Familiar v3.0 Layout & Navigation:** Restored the `v3.0` Home-first layout (`My Day`, `To-Do`, `Calendar`, dedicated `AI` tab, `Focus`, `Settings`) and completely removed the floating draggable AI button.
+- **Settings Hub Cleanliness:** Kept **Morning Briefing**, **Alarms**, **AI Preferences**, **Voice & Wake Word**, and **Notification Preferences** neatly under **Settings**.
+- **Scrollable Central Home Dashboard:** Added ordered Home sections: **Today's Overview**, **Upcoming Tasks**, **Calendar Overview**, **Research Mode Summary**, **Detox Mode Summary**, **Habits**, **Quick Actions**, and **Morning Briefing Summary**.
+- **Research Mode (Launched from Home):** Shows current research project, focus time today & this week, research tasks remaining, active focus session, and research streak — with quick actions (*Start Focus Session*, *Create Research Task*, *Continue Previous Session*, *Open Research Dashboard*).
+- **Detox Mode (Launched from Home):** Shows detox status, live time remaining, blocked apps count, blocked websites count, and current focus goal — with quick actions (*Start Detox Session*, *Configure Block List*, *Resume Existing Session*, *View Detox Statistics*).
+
 ## [4.0.0] - 2026-12-15
 ### Major Product Update (UX Simplification, Draggable AI, Local NPU AI, 2-Voice System & OAuth Hardening)
 - **Simplified 5-Tab Navigation & Draggable Floating Purple AI Button:** Removed the dedicated AI and Briefing bottom tabs to keep navigation laser-focused on **Calendar · Tasks · Habits · Focus · Settings**. The glowing purple AI button can be dragged anywhere on screen, remembers its position between launches, and serves as the primary **Koshira Productivity Assistant** entry point from every screen.

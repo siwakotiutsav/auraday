@@ -3,10 +3,11 @@ import 'package:provider/provider.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 import '../widgets/alarm_ring_overlay.dart';
-import '../widgets/draggable_ai_fab.dart';
+import 'ai_assistant_screen.dart';
+import 'alarm_briefing_screen.dart';
 import 'calendar_screen.dart';
+import 'dashboard_screen.dart';
 import 'focus_habits_screen.dart';
-import 'habits_screen.dart';
 import 'settings_sync_screen.dart';
 import 'todo_screen.dart';
 
@@ -18,11 +19,20 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  // Default to Tasks (index 1) in the simplified 5-tab navigation:
-  // Calendar · Tasks · Habits · Focus · Settings
-  int _index = 1;
+  // Restored familiar v3.0 Home-first layout with clean, simple navigation:
+  // My Day (Home) · To-Do · Calendar · AI · Focus · Settings
+  // (Morning Briefing & Alarms live cleanly in Settings and on Home;
+  //  Research Mode & Detox Mode launch from scrollable Home sections;
+  //  zero floating AI button.)
+  int _index = 0;
 
   void _selectTab(int idx) => setState(() => _index = idx);
+
+  void _openBriefingAndAlarms() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AlarmBriefingScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,33 +41,47 @@ class _HomeShellState extends State<HomeShell> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isTabletOrDesktop = screenWidth >= 680;
     final isExtendedDesktop = screenWidth >= 1120;
+    final isVeryNarrowMobile = screenWidth < 420;
 
     final screens = [
-      const CalendarScreen(),
-      TodoScreen(
-        onJumpToFocus: () => _selectTab(3),
-        onJumpToSettings: () => _selectTab(4),
+      DashboardScreen(
+        onJumpToTodo: () => _selectTab(1),
+        onJumpToCalendar: () => _selectTab(2),
+        onJumpToAi: () => _selectTab(3),
+        onJumpToFocus: () => _selectTab(4),
+        onJumpToAlarm: _openBriefingAndAlarms,
+        onJumpToSettings: () => _selectTab(5),
       ),
-      const HabitsScreen(),
+      TodoScreen(
+        onJumpToFocus: () => _selectTab(4),
+        onJumpToSettings: () => _selectTab(5),
+      ),
+      const CalendarScreen(),
+      AiAssistantScreen(onJumpToFocus: () => _selectTab(4)),
       const FocusHabitsScreen(),
       const SettingsSyncScreen(),
     ];
 
     const navItems = [
       (
+        icon: Icons.wb_sunny_outlined,
+        active: Icons.wb_sunny_rounded,
+        label: 'My Day',
+      ),
+      (
+        icon: Icons.checklist_outlined,
+        active: Icons.checklist_rounded,
+        label: 'To-Do',
+      ),
+      (
         icon: Icons.calendar_month_outlined,
         active: Icons.calendar_month_rounded,
         label: 'Calendar',
       ),
       (
-        icon: Icons.checklist_outlined,
-        active: Icons.checklist_rounded,
-        label: 'Tasks',
-      ),
-      (
-        icon: Icons.local_fire_department_outlined,
-        active: Icons.local_fire_department_rounded,
-        label: 'Habits',
+        icon: Icons.auto_awesome_outlined,
+        active: Icons.auto_awesome_rounded,
+        label: 'AI',
       ),
       (
         icon: Icons.timer_outlined,
@@ -147,7 +171,9 @@ class _HomeShellState extends State<HomeShell> {
             bottomNavigationBar: NavigationBar(
               selectedIndex: _index,
               onDestinationSelected: _selectTab,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              labelBehavior: isVeryNarrowMobile
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
               backgroundColor: aura.cardBackground,
               indicatorColor: aura.primaryAccent.withValues(alpha: 0.22),
               destinations: navItems
@@ -164,9 +190,9 @@ class _HomeShellState extends State<HomeShell> {
           ),
 
         // Floating Mini Focus Timer Pill when running on another tab
-        if (provider.isFocusRunning && _index != 3)
+        if (provider.isFocusRunning && _index != 4)
           Positioned(
-            left: isExtendedDesktop ? 272 : (isTabletOrDesktop ? 94 : 16),
+            right: 18,
             bottom: isTabletOrDesktop ? 24 : 88,
             child: Material(
               elevation: 8,
@@ -174,7 +200,7 @@ class _HomeShellState extends State<HomeShell> {
               color: aura.primaryAccent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(24),
-                onTap: () => _selectTab(3),
+                onTap: () => _selectTab(4),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
@@ -200,16 +226,6 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
           ),
-
-        // Draggable Floating Purple AI Assistant Button (persists position across launches)
-        Positioned.fill(
-          child: SafeArea(
-            child: DraggableAiAssistantFab(
-              onJumpToFocus: () => _selectTab(3),
-              onOpenAiSettings: () => _selectTab(4),
-            ),
-          ),
-        ),
 
         // Full-Screen Smart Wake-Up Alarm Overlay
         if (provider.ringingAlarm != null)

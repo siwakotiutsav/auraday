@@ -81,12 +81,13 @@ class AuraProvider extends ChangeNotifier {
   AiAssistantResponse? _lastAiResponse;
   final Set<String> _dispatchedReminderIds = {};
 
-  // Privacy Mode, Minimal Permissions, Voice (2-Voice + Optional Wake Word) & Draggable AI FAB
+  // Privacy Mode, Minimal Permissions, Voice (2-Voice + Optional Wake Word), Research & Detox Modes
   ExecutionPrivacyMode _privacyMode = ExecutionPrivacyMode.hybrid;
   MinimalPermissionsConfig _permissions = const MinimalPermissionsConfig();
   KoshiraVoiceSettings _voicePrefs = const KoshiraVoiceSettings();
-  double _assistantFabX = 0.86;
-  double _assistantFabY = 0.82;
+  ResearchModeState _researchMode = const ResearchModeState();
+  DetoxModeState _detoxMode = const DetoxModeState();
+  Timer? _detoxTimer;
   ProductivityCommandOutcome? _lastAssistantCommandOutcome;
   final List<ProductivityCommandOutcome> _assistantHistory = [];
 
@@ -157,8 +158,22 @@ class AuraProvider extends ChangeNotifier {
   MinimalPermissionsConfig get permissions => _permissions;
   KoshiraVoiceSettings get voicePrefs => _voicePrefs;
   bool get isSpeaking => voiceService.isSpeaking;
-  double get assistantFabX => _assistantFabX;
-  double get assistantFabY => _assistantFabY;
+  ResearchModeState get researchMode => _researchMode;
+  DetoxModeState get detoxMode => _detoxMode;
+  List<TodoItem> get researchTasks => _todos
+      .where(
+        (t) =>
+            !t.isCompleted &&
+            (t.listId == 'research' ||
+                t.notes.toLowerCase().contains('[research]') ||
+                t.title.toLowerCase().contains('research')),
+      )
+      .toList();
+  int get researchTasksRemainingCount => researchTasks.length;
+  int get researchFocusMinutesToday =>
+      _researchMode.focusMinutesToday + _focusMinutesToday;
+  int get researchFocusMinutesThisWeek =>
+      _researchMode.focusMinutesThisWeek + _focusMinutesToday;
   ProductivityCommandOutcome? get lastAssistantCommandOutcome =>
       _lastAssistantCommandOutcome;
   List<ProductivityCommandOutcome> get assistantHistory =>
@@ -397,10 +412,18 @@ class AuraProvider extends ChangeNotifier {
       _voicePrefs = KoshiraVoiceSettings.fromJson(savedVoice);
     }
 
-    final savedFabPos = await _storage.loadAssistantFabPosition();
-    if (savedFabPos != null) {
-      _assistantFabX = savedFabPos.x;
-      _assistantFabY = savedFabPos.y;
+    final savedResearch = await _storage.loadResearchMode();
+    if (savedResearch != null) {
+      _researchMode = ResearchModeState.fromJson(savedResearch);
+    }
+
+    final savedDetox = await _storage.loadDetoxMode();
+    if (savedDetox != null) {
+      final loaded = DetoxModeState.fromJson(savedDetox);
+      // If app closed mid-session, restore gracefully in paused state so user can resume.
+      _detoxMode = loaded.status == DetoxStatus.active
+          ? loaded.copyWith(status: DetoxStatus.paused)
+          : loaded;
     }
 
     final savedFocus = await _storage.loadFocusSettings();
@@ -1129,11 +1152,201 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  Future<void> setAssistantFabPosition(double xRatio, double yRatio) async {
-    _assistantFabX = xRatio.clamp(0.02, 0.98);
-    _assistantFabY = yRatio.clamp(0.05, 0.92);
+  // --- Research Mode & Detox Mode (Accessible from Home Dashboard) ---
+
+  Future<void> setResearchProject(String projectName) async {
+    final clean = projectName.trim().isEmpty ? 'Not set' : projectName.trim();
+    _researchMode = _researchMode.copyWith(currentProject: clean);
     notifyListeners();
-    await _storage.saveAssistantFabPosition(_assistantFabX, _assistantFabY);
+    await _storage.saveResearchMode(_researchMode.toJson());
+  }
+
+  Future<TodoItem> createResearchTask(
+    String title, {
+    TaskPriority priority = TaskPriority.high,
+    DateTime? dueDate,
+  }) async {
+    // Ensure a dedicated "Research" list exists once user creates a research task
+    if (!_lists.any((l) => l.id == 'research')) {
+      _lists.add(
+        const TodoListModel(
+          id: 'research',
+          name: 'Research',
+          iconName: 'school',
+          colorValue: 0xFF7C3AED,
+        ),
+      );
+      await _storage.saveLists(_lists.map((l) => l.toJson()).toList());
+    }
+    final proj = _researchMode.currentProject == 'Not set'
+        ? ''
+        : ' · Project: ${_researchMode.currentProject}';
+    final created = await addFullTodo(
+      title: title.trim(),
+      notes: '[Research]$proj',
+      listId: 'research',
+      priority: priority,
+      dueDate: dueDate,
+      inMyDay: true,
+    );
+    _researchMode = _researchMode.copyWith(
+      lastSessionTaskId: created.id,
+      lastSessionTaskTitle: created.title,
+    );
+    await _storage.saveResearchMode(_researchMode.toJson());
+    return created;
+  }
+
+  Future<void> startResearchFocusSession({TodoItem? task, int minutes = 50}) async {
+    final targetTask = task ??
+        (researchTasks.isNotEmpty ? researchTasks.first : null);
+    await setFocusMode(FocusModeType.deepWork, deepWorkMinutes: minutes);
+    if (targetTask != null) {
+      bindTaskToFocus(targetTask);
+    }
+    if (!_isFocusRunning) {
+      toggleFocusTimer();
+    }
+    final now = DateTime.now();
+    final sameDay = _researchMode.lastSessionAt != null &&
+        _isSameDay(_researchMode.lastSessionAt!, now);
+    _researchMode = _researchMode.copyWith(
+      lastSessionTaskId: targetTask?.id ?? _researchMode.lastSessionTaskId,
+      lastSessionTaskTitle:
+          targetTask?.title ?? _researchMode.lastSessionTaskTitle ?? _researchMode.currentProject,
+      lastSessionAt: now,
+      researchStreakDays:
+          sameDay ? _researchMode.researchStreakDays.clamp(1, 365) : _researchMode.researchStreakDays + 1,
+    );
+    notifyListeners();
+    await _storage.saveResearchMode(_researchMode.toJson());
+  }
+
+  Future<void> continuePreviousResearchSession() async {
+    TodoItem? prev;
+    if (_researchMode.lastSessionTaskId != null) {
+      for (final t in _todos) {
+        if (t.id == _researchMode.lastSessionTaskId) {
+          prev = t;
+          break;
+        }
+      }
+    }
+    await startResearchFocusSession(task: prev);
+  }
+
+  Future<void> updateDetoxConfig({
+    List<String>? blockedApps,
+    List<String>? blockedWebsites,
+    String? focusGoal,
+    int? durationMinutes,
+  }) async {
+    final nextMins = durationMinutes ?? _detoxMode.configuredMinutes;
+    _detoxMode = _detoxMode.copyWith(
+      blockedApps: blockedApps ?? _detoxMode.blockedApps,
+      blockedWebsites: blockedWebsites ?? _detoxMode.blockedWebsites,
+      currentFocusGoal: focusGoal ?? _detoxMode.currentFocusGoal,
+      configuredMinutes: nextMins,
+      remainingSeconds: _detoxMode.status == DetoxStatus.inactive
+          ? nextMins * 60
+          : _detoxMode.remainingSeconds,
+    );
+    notifyListeners();
+    await _storage.saveDetoxMode(_detoxMode.toJson());
+  }
+
+  Future<void> startDetoxSession({int? durationMinutes, String? focusGoal}) async {
+    _detoxTimer?.cancel();
+    final mins = durationMinutes ?? _detoxMode.configuredMinutes;
+    _detoxMode = _detoxMode.copyWith(
+      status: DetoxStatus.active,
+      configuredMinutes: mins,
+      remainingSeconds: mins * 60,
+      currentFocusGoal: focusGoal ?? _detoxMode.currentFocusGoal,
+    );
+    notifyListeners();
+    await _storage.saveDetoxMode(_detoxMode.toJson());
+    _startDetoxTicker();
+  }
+
+  Future<void> pauseDetoxSession() async {
+    if (_detoxMode.status != DetoxStatus.active) return;
+    _detoxTimer?.cancel();
+    _detoxMode = _detoxMode.copyWith(status: DetoxStatus.paused);
+    notifyListeners();
+    await _storage.saveDetoxMode(_detoxMode.toJson());
+  }
+
+  Future<void> resumeDetoxSession() async {
+    if (_detoxMode.status == DetoxStatus.active) return;
+    if (_detoxMode.remainingSeconds <= 0) {
+      await startDetoxSession();
+      return;
+    }
+    _detoxMode = _detoxMode.copyWith(status: DetoxStatus.active);
+    notifyListeners();
+    await _storage.saveDetoxMode(_detoxMode.toJson());
+    _startDetoxTicker();
+  }
+
+  Future<void> stopDetoxSession({bool completed = false}) async {
+    _detoxTimer?.cancel();
+    final elapsedMins = completed
+        ? _detoxMode.configuredMinutes
+        : ((_detoxMode.configuredMinutes * 60 - _detoxMode.remainingSeconds) ~/
+                60)
+            .clamp(0, _detoxMode.configuredMinutes);
+
+    final nextHistory = List<DetoxSessionRecord>.from(_detoxMode.history);
+    int nextCompleted = _detoxMode.totalCompletedSessions;
+    int nextTotalMins = _detoxMode.totalDetoxMinutes;
+
+    if (completed || elapsedMins >= 1) {
+      nextCompleted++;
+      nextTotalMins += elapsedMins.clamp(1, 360);
+      nextHistory.insert(
+        0,
+        DetoxSessionRecord(
+          id: _uuid.v4(),
+          focusGoal: _detoxMode.currentFocusGoal,
+          durationMinutes: elapsedMins.clamp(1, 360),
+          blockedAppsCount: _detoxMode.blockedApps.length,
+          blockedWebsitesCount: _detoxMode.blockedWebsites.length,
+          completedAt: DateTime.now(),
+        ),
+      );
+      if (nextHistory.length > 25) {
+        nextHistory.removeRange(25, nextHistory.length);
+      }
+    }
+
+    _detoxMode = _detoxMode.copyWith(
+      status: DetoxStatus.inactive,
+      remainingSeconds: _detoxMode.configuredMinutes * 60,
+      totalCompletedSessions: nextCompleted,
+      totalDetoxMinutes: nextTotalMins,
+      history: nextHistory,
+    );
+    notifyListeners();
+    await _storage.saveDetoxMode(_detoxMode.toJson());
+  }
+
+  void _startDetoxTicker() {
+    _detoxTimer?.cancel();
+    _detoxTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_detoxMode.status != DetoxStatus.active) {
+        _detoxTimer?.cancel();
+        return;
+      }
+      if (_detoxMode.remainingSeconds <= 1) {
+        unawaited(stopDetoxSession(completed: true));
+      } else {
+        _detoxMode = _detoxMode.copyWith(
+          remainingSeconds: _detoxMode.remainingSeconds - 1,
+        );
+        notifyListeners();
+      }
+    });
   }
 
   // --- Privacy Mode & Minimal Permissions ---
@@ -2698,6 +2911,7 @@ class AuraProvider extends ChangeNotifier {
   void dispose() {
     _clockTimer?.cancel();
     _focusTimer?.cancel();
+    _detoxTimer?.cancel();
     _cloudSyncDebounce?.cancel();
     voiceService.onStateChanged = null;
     unawaited(voiceService.stop());
