@@ -1,5 +1,5 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../services/weather_service.dart';
@@ -47,12 +47,21 @@ class DashboardScreen extends StatelessWidget {
     return Icons.wb_cloudy_rounded;
   }
 
+  Color _sourceColor(TaskSource source, AuraProvider provider, AuraPalette aura) {
+    final c = provider.calendarColors;
+    return switch (source) {
+      TaskSource.google => Color(c.googleColor),
+      TaskSource.outlook => Color(c.outlookColor),
+      TaskSource.local => Color(c.localColor),
+    };
+  }
+
   Future<void> _showCitySearchDialog(BuildContext context) async {
     final controller = TextEditingController();
     List<CitySearchResult> results = [];
     bool searching = false;
 
-    await showDialog(
+    await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) => AlertDialog(
@@ -101,25 +110,18 @@ class DashboardScreen extends StatelessWidget {
                     style: TextStyle(fontSize: 12),
                   )
                 else
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 240),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: results.length,
-                      itemBuilder: (_, i) {
-                        final r = results[i];
-                        return ListTile(
-                          leading: const Icon(Icons.location_on_rounded),
-                          title: Text(r.displayLabel),
-                          onTap: () {
-                            Navigator.pop(ctx);
-                            context.read<AuraProvider>().refreshWeather(
-                                  city: r.displayLabel,
-                                  latitude: r.latitude,
-                                  longitude: r.longitude,
-                                );
-                          },
-                        );
+                  ...results.map(
+                    (r) => ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.location_on_outlined),
+                      title: Text(r.displayLabel),
+                      onTap: () {
+                        context.read<AuraProvider>().refreshWeather(
+                              city: r.displayLabel,
+                              latitude: r.latitude,
+                              longitude: r.longitude,
+                            );
+                        Navigator.pop(ctx);
                       },
                     ),
                   ),
@@ -137,6 +139,59 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
+  void _showMorningBriefingDialog(
+    BuildContext context,
+    AuraProvider provider,
+  ) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.wb_sunny_rounded),
+            SizedBox(width: 8),
+            Text('Morning Briefing'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            provider.currentBriefingText,
+            style: const TextStyle(height: 1.5),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              if (provider.isSpeaking) {
+                provider.stopSpeaking();
+              } else {
+                provider.speakMorningBriefing();
+              }
+            },
+            icon: Icon(
+              provider.isSpeaking
+                  ? Icons.stop_rounded
+                  : Icons.volume_up_rounded,
+              size: 18,
+            ),
+            label: Text(provider.isSpeaking ? 'Stop' : 'Speak'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              onJumpToAlarm();
+            },
+            child: const Text('Configure'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AuraProvider>();
@@ -146,24 +201,24 @@ class DashboardScreen extends StatelessWidget {
     final unit = useF ? '°F' : '°C';
     final todayEvents = provider.todayEvents;
     final todayTodos = provider.myDayTodos;
+    final completedToday = todayTodos.where((t) => t.isCompleted).length;
     final syncedCalendarTodos = provider.calendarSyncedTodos;
+    final now = DateTime.now();
 
     return Scaffold(
       body: RefreshIndicator(
         onRefresh: () async {
-          await Future.wait([
-            provider.refreshWeather(),
-            provider.syncCalendars(),
-          ]);
+          await provider.refreshWeather();
+          await provider.syncCalendars();
         },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
           children: [
-            // Non-intrusive Update Banner (honors Skip Version & Remind Me Later)
+            // Update Banner when a new GitHub Release is available
             if (provider.shouldShowUpdatePrompt &&
                 provider.availableUpdate != null) ...[
               Card(
-                color: aura.primaryAccent.withValues(alpha: 0.16),
+                color: aura.primaryAccent.withValues(alpha: 0.14),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -171,31 +226,33 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.system_update_alt_rounded,
-                              color: aura.primaryAccent),
-                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.system_update_alt_rounded,
+                            color: aura.primaryAccent,
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'Koshira v${provider.availableUpdate!.latestVersion} is available',
-                              style: Theme.of(context).textTheme.titleMedium,
+                              style: Theme.of(context).textTheme.titleSmall,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Wrap(
                         spacing: 8,
                         runSpacing: 6,
                         children: [
-                          FilledButton(
+                          FilledButton.tonal(
                             onPressed: () => Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) => const UpdatesScreen(),
                               ),
                             ),
-                            child: const Text('Update Now'),
+                            child: const Text('View Update'),
                           ),
-                          OutlinedButton(
+                          TextButton(
                             onPressed: provider.remindUpdateLater,
                             child: const Text('Remind Me Later'),
                           ),
@@ -211,19 +268,68 @@ class DashboardScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
             ],
 
-            // 1. TODAY'S OVERVIEW — Dynamic Purple Morning Hero Banner
-            Text(
-              "Today's Overview",
-              style: Theme.of(context).textTheme.titleMedium,
+            // =================================================================
+            // 1. TODAY'S OVERVIEW
+            // =================================================================
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        DateFormat('EEEE, MMMM d').format(now).toUpperCase(),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              letterSpacing: 1.1,
+                              color: aura.primaryAccent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        "Today's Overview",
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Reminders & Notification Center',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const RemindersScreen()),
+                  ),
+                  icon: Badge(
+                    isLabelVisible: provider.activeReminders.isNotEmpty,
+                    label: Text('${provider.activeReminders.length}'),
+                    child: const Icon(Icons.notifications_outlined),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                IconButton(
+                  tooltip: 'Account & Profile',
+                  onPressed: () => showAccountProfileSheet(context),
+                  icon: Icon(
+                    provider.userProfile.isSignedIn
+                        ? Icons.account_circle_rounded
+                        : Icons.account_circle_outlined,
+                    color: provider.userProfile.isSignedIn
+                        ? aura.primaryAccent
+                        : null,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+
+            // Cohesive Purple Hero Overview Card
             Container(
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(24),
                 gradient: LinearGradient(
                   colors: aura.heroGradient,
                   begin: Alignment.topLeft,
@@ -231,60 +337,15 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: aura.primaryAccent.withValues(alpha: 0.35),
-                    blurRadius: 24,
-                    offset: const Offset(0, 12),
+                    color: aura.primaryAccent.withValues(alpha: 0.28),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
                   ),
                 ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${DateFormat('EEEE, MMM d').format(DateTime.now())} · ${provider.activeAtmosphere.label}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Reminders & Notification Center',
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const RemindersScreen(),
-                          ),
-                        ),
-                        icon: Badge(
-                          isLabelVisible: provider.activeReminders.isNotEmpty,
-                          label: Text('${provider.activeReminders.length}'),
-                          child: const Icon(
-                            Icons.notifications_outlined,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      const AccountAvatarButton(onHeroBackground: true),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -296,45 +357,75 @@ class DashboardScreen extends StatelessWidget {
                               '${_greeting()}${provider.briefingConfig.greetingName == 'there' ? '' : ', ${provider.briefingConfig.greetingName}'}',
                               style: Theme.of(context)
                                   .textTheme
-                                  .headlineMedium
-                                  ?.copyWith(color: Colors.white),
+                                  .headlineSmall
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${todayEvents.length} events · ${todayTodos.where((t) => !t.isCompleted).length} tasks remaining',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.85),
+                            const SizedBox(height: 6),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => _showCitySearchDialog(context),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _weatherIcon(weather.weatherCode),
+                                      color: Colors.white,
+                                      size: 15,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        '${weather.displayTemp(useF).round()}$unit · ${weather.condition} · ${weather.city}',
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
-                      // Daily completion ring
+                      const SizedBox(width: 12),
                       SizedBox(
-                        width: 68,
-                        height: 68,
+                        width: 58,
+                        height: 58,
                         child: Stack(
-                          alignment: Alignment.center,
+                          fit: StackFit.expand,
                           children: [
-                            SizedBox(
-                              width: 64,
-                              height: 64,
-                              child: CircularProgressIndicator(
-                                value: provider.todayCompletionRatio,
-                                strokeWidth: 6,
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.2),
-                                valueColor: const AlwaysStoppedAnimation(
-                                  Colors.white,
-                                ),
-                              ),
+                            CircularProgressIndicator(
+                              value: provider.todayCompletionRatio,
+                              strokeWidth: 5.5,
+                              backgroundColor:
+                                  Colors.white.withValues(alpha: 0.22),
+                              valueColor:
+                                  const AlwaysStoppedAnimation(Colors.white),
                             ),
-                            Text(
-                              '${(provider.todayCompletionRatio * 100).round()}%',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
+                            Center(
+                              child: Text(
+                                '${(provider.todayCompletionRatio * 100).round()}%',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ],
@@ -343,8 +434,33 @@ class DashboardScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _HeroStatPill(
+                          label: 'Tasks',
+                          value: '$completedToday/${todayTodos.length}',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _HeroStatPill(
+                          label: 'Meetings',
+                          value: '${todayEvents.length}',
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _HeroStatPill(
+                          label: 'Focus',
+                          value: '${provider.focusMinutesToday}m',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
                   Wrap(
-                    spacing: 10,
+                    spacing: 8,
                     runSpacing: 8,
                     children: [
                       FilledButton.icon(
@@ -352,40 +468,9 @@ class DashboardScreen extends StatelessWidget {
                           backgroundColor: Colors.white,
                           foregroundColor: const Color(0xFF3B0764),
                         ),
-                        onPressed: () {
-                          showDialog<void>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Row(
-                                children: [
-                                  Icon(Icons.wb_sunny_rounded),
-                                  SizedBox(width: 8),
-                                  Text('Morning Briefing'),
-                                ],
-                              ),
-                              content: SingleChildScrollView(
-                                child: SelectableText(
-                                  provider.currentBriefingText,
-                                  style: const TextStyle(height: 1.5),
-                                ),
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () {
-                                    Navigator.pop(ctx);
-                                    onJumpToAlarm();
-                                  },
-                                  child: const Text('Configure'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(ctx),
-                                  child: const Text('Done'),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.wb_sunny_rounded),
+                        onPressed: () =>
+                            _showMorningBriefingDialog(context, provider),
+                        icon: const Icon(Icons.wb_sunny_rounded, size: 18),
                         label: const Text('View Morning Briefing'),
                       ),
                       OutlinedButton.icon(
@@ -403,262 +488,70 @@ class DashboardScreen extends StatelessWidget {
                               : 'Set Alarm',
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 9,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(
-                              Icons.local_fire_department_rounded,
-                              color: Color(0xFFFBBF24),
-                              size: 18,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${provider.topHabitStreak}d streak',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ],
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
-            // Live Weather + Weather-Aware Tip Card
+            // Weather Tip Bar (Compact & Consistent)
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: aura.primaryAccent.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Icon(
-                            _weatherIcon(weather.weatherCode),
-                            size: 28,
-                            color: aura.primaryAccent,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      weather.city,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: (weather.isLive
-                                              ? aura.googleBadge
-                                              : aura.secondaryAccent)
-                                          .withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      weather.isLive ? 'LIVE' : 'CACHED',
-                                      style: TextStyle(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        color: weather.isLive
-                                            ? aura.googleBadge
-                                            : aura.secondaryAccent,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                '${weather.condition} · H:${weather.displayHigh(useF).round()}$unit  L:${weather.displayLow(useF).round()}$unit · Rain ${weather.precipProbability}%',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Text(
-                          '${weather.displayTemp(useF).round()}$unit',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(color: aura.primaryAccent),
-                        ),
-                        IconButton(
-                          icon: provider.isLoadingWeather
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.location_searching_rounded),
-                          tooltip: 'Change city',
-                          onPressed: () => _showCitySearchDialog(context),
-                        ),
-                      ],
+                    Icon(
+                      _weatherIcon(weather.weatherCode),
+                      color: aura.primaryAccent,
+                      size: 20,
                     ),
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: aura.primaryAccent.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.tips_and_updates_rounded,
-                            size: 18,
-                            color: aura.warmHighlight,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              weather.weatherAwareTip,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(fontWeight: FontWeight.w600),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        weather.weatherAwareTip,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
                             ),
-                          ),
-                        ],
                       ),
                     ),
-                    if (weather.hourly.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        height: 66,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: weather.hourly.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 10),
-                          itemBuilder: (_, idx) {
-                            final h = weather.hourly[idx];
-                            final temp =
-                                useF ? (h.tempC * 9 / 5) + 32 : h.tempC;
-                            final label = h.hour == 0
-                                ? '12a'
-                                : h.hour < 12
-                                    ? '${h.hour}a'
-                                    : h.hour == 12
-                                        ? '12p'
-                                        : '${h.hour - 12}p';
-                            return Container(
-                              width: 58,
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: aura.glassBorder),
-                              ),
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    label,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Icon(
-                                    _weatherIcon(h.weatherCode),
-                                    size: 15,
-                                    color: aura.secondaryAccent,
-                                  ),
-                                  Text(
-                                    '${temp.round()}°',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ],
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Change city',
+                      onPressed: () => _showCitySearchDialog(context),
+                      icon: const Icon(Icons.location_searching_rounded, size: 18),
+                    ),
                   ],
                 ),
               ),
             ),
 
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
 
-            // Quick-Add with Natural Language + Wizard CTA
+            // Quick-Add Bar
             QuickAddTaskBar(
               onOpenWizard: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const TodoWizardScreen()),
               ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 2. UPCOMING TASKS
-            Row(
-              children: [
-                Icon(Icons.checklist_rounded,
-                    size: 20, color: aura.primaryAccent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Upcoming Tasks',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                Text(
-                  '${todayTodos.where((t) => t.isCompleted).length}/${todayTodos.length} done',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (onJumpToTodo != null) ...[
-                  const SizedBox(width: 4),
-                  TextButton(
-                    onPressed: onJumpToTodo,
-                    child: const Text('All Tasks'),
-                  ),
-                ],
-              ],
+            // =================================================================
+            _DashboardSectionHeader(
+              icon: Icons.checklist_rounded,
+              title: 'Upcoming Tasks',
+              subtitle: '$completedToday/${todayTodos.length} completed today',
+              actionLabel: onJumpToTodo != null ? 'All Tasks' : null,
+              onAction: onJumpToTodo,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             if (todayTodos.isEmpty)
               Card(
                 child: Padding(
@@ -668,21 +561,26 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.auto_awesome_rounded,
-                              color: aura.primaryAccent),
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            color: aura.primaryAccent,
+                            size: 20,
+                          ),
                           const SizedBox(width: 8),
-                          Text(
-                            'Your workspace is clean and ready',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          Expanded(
+                            child: Text(
+                              'Your workspace is clean and ready',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Add your first task with Quick Add above, build a guided plan with the Smart To-Do Wizard, or take the quick Product Tour.',
+                        'Add a task with Quick Add above, build a guided plan with the Smart To-Do Wizard, or replay the Product Tour.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -724,27 +622,20 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 3. CALENDAR OVERVIEW
-            Row(
-              children: [
-                Icon(Icons.calendar_month_rounded,
-                    size: 20, color: aura.primaryAccent),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Calendar Overview',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                TextButton(
-                  onPressed: onJumpToCalendar,
-                  child: const Text('Full Calendar'),
-                ),
-              ],
+            // =================================================================
+            _DashboardSectionHeader(
+              icon: Icons.calendar_month_rounded,
+              title: 'Calendar Overview',
+              subtitle:
+                  '${todayEvents.length} ${todayEvents.length == 1 ? 'event' : 'events'} scheduled today',
+              actionLabel: 'Full Calendar',
+              onAction: onJumpToCalendar,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             if (todayEvents.isEmpty)
               Card(
                 child: Padding(
@@ -753,12 +644,13 @@ class DashboardScreen extends StatelessWidget {
                     children: [
                       Icon(
                         Icons.event_available_rounded,
-                        color: aura.primaryAccent.withValues(alpha: 0.7),
+                        color: aura.primaryAccent.withValues(alpha: 0.75),
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'No calendar events today. Connect Google or Outlook Calendar or add an event.',
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
                       TextButton(
@@ -770,31 +662,101 @@ class DashboardScreen extends StatelessWidget {
                 ),
               )
             else
-              ...todayEvents.map(
-                (evt) => Card(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  child: ListTile(
-                    leading: Checkbox(
-                      value: evt.isCompleted,
-                      onChanged: (_) =>
-                          provider.toggleCalendarEventCompleted(evt.id),
+              ...todayEvents.map((evt) {
+                final accent = _sourceColor(evt.source, provider, aura);
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          width: 4,
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(20),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 72,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        DateFormat('h:mm a')
+                                            .format(evt.startTime),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      Text(
+                                        DateFormat('h:mm a')
+                                            .format(evt.endTime),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelSmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        evt.title,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleSmall
+                                            ?.copyWith(
+                                              decoration: evt.isCompleted
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                            ),
+                                      ),
+                                      if (evt.location.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          evt.location,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                SourceBadge(source: evt.source, compact: true),
+                                Checkbox(
+                                  value: evt.isCompleted,
+                                  onChanged: (_) => provider
+                                      .toggleCalendarEventCompleted(evt.id),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    title: Text(
-                      evt.title,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        decoration:
-                            evt.isCompleted ? TextDecoration.lineThrough : null,
-                      ),
-                    ),
-                    subtitle: Text(
-                      '${DateFormat('h:mm a').format(evt.startTime)} – ${DateFormat('h:mm a').format(evt.endTime)}'
-                      '${evt.location.isNotEmpty ? ' · ${evt.location}' : ''}',
-                    ),
-                    trailing: SourceBadge(source: evt.source, compact: true),
                   ),
-                ),
-              ),
+                );
+              }),
 
             if (syncedCalendarTodos.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -809,37 +771,36 @@ class DashboardScreen extends StatelessWidget {
                   ),
             ],
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 4. RESEARCH MODE SUMMARY
+            // =================================================================
             _buildResearchModeSection(context, provider, aura),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 5. DETOX MODE SUMMARY
+            // =================================================================
             _buildDetoxModeSection(context, provider, aura),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 6. HABITS
-            Row(
-              children: [
-                Icon(Icons.local_fire_department_rounded,
-                    size: 20, color: aura.warmHighlight),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Habits',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                TextButton(
-                  onPressed: onJumpToFocus,
-                  child: const Text('Manage'),
-                ),
-              ],
+            // =================================================================
+            _DashboardSectionHeader(
+              icon: Icons.local_fire_department_rounded,
+              iconColor: aura.warmHighlight,
+              title: 'Habits',
+              subtitle: provider.habits.isEmpty
+                  ? 'Daily streaks & consistency'
+                  : 'Top streak: ${provider.topHabitStreak} days',
+              actionLabel: 'Manage',
+              onAction: onJumpToFocus,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             if (provider.habits.isEmpty)
               Card(
                 child: Padding(
@@ -851,9 +812,10 @@ class DashboardScreen extends StatelessWidget {
                         color: aura.warmHighlight,
                       ),
                       const SizedBox(width: 12),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'No habits tracked yet. Add a daily habit to start your streak.',
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ),
                       TextButton(
@@ -865,89 +827,104 @@ class DashboardScreen extends StatelessWidget {
                 ),
               )
             else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: provider.habits.map((h) {
-                  final done = h.isDoneOn(DateTime.now());
-                  final streak = h.currentStreak(DateTime.now());
-                  return FilterChip(
-                    selected: done,
-                    avatar: Icon(
-                      iconFromName(h.iconName),
-                      size: 16,
-                      color: done ? aura.primaryAccent : null,
-                    ),
-                    label: Text('${h.title} · $streak d'),
-                    onSelected: (_) => provider.toggleHabitToday(h.id),
-                  );
-                }).toList(),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: provider.habits.map((h) {
+                      final done = h.isDoneOn(now);
+                      final streak = h.currentStreak(now);
+                      return FilterChip(
+                        selected: done,
+                        avatar: Icon(
+                          iconFromName(h.iconName),
+                          size: 16,
+                          color: done ? aura.primaryAccent : null,
+                        ),
+                        label: Text('${h.title} · $streak d'),
+                        onSelected: (_) => provider.toggleHabitToday(h.id),
+                      );
+                    }).toList(),
+                  ),
+                ),
               ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 7. QUICK ACTIONS
-            Row(
-              children: [
-                Icon(Icons.bolt_rounded, size: 20, color: aura.primaryAccent),
-                const SizedBox(width: 8),
-                Text(
-                  'Quick Actions',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ],
+            // =================================================================
+            const _DashboardSectionHeader(
+              icon: Icons.bolt_rounded,
+              title: 'Quick Actions',
+              subtitle: 'Jump straight into Koshira workflows',
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ActionChip(
-                  avatar: const Icon(Icons.auto_fix_high_rounded, size: 16),
-                  label: const Text('To-Do Wizard'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const TodoWizardScreen()),
-                  ),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.timer_rounded, size: 16),
-                  label: const Text('Focus Timer'),
-                  onPressed: onJumpToFocus,
-                ),
-                if (onJumpToAi != null)
-                  ActionChip(
-                    avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
-                    label: const Text('AI Assistant'),
-                    onPressed: onJumpToAi,
-                  ),
-                ActionChip(
-                  avatar: const Icon(Icons.notifications_outlined, size: 16),
-                  label: const Text('Reminders'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const RemindersScreen()),
-                  ),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.calendar_today_rounded, size: 16),
-                  label: const Text('Calendar Wizard'),
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const CalendarWizardScreen(),
+            const SizedBox(height: 10),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                      label: const Text('To-Do Wizard'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const TodoWizardScreen(),
+                        ),
+                      ),
                     ),
-                  ),
+                    ActionChip(
+                      avatar: const Icon(Icons.timer_rounded, size: 16),
+                      label: const Text('Focus Timer'),
+                      onPressed: onJumpToFocus,
+                    ),
+                    if (onJumpToAi != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.auto_awesome_rounded, size: 16),
+                        label: const Text('AI Assistant'),
+                        onPressed: onJumpToAi,
+                      ),
+                    ActionChip(
+                      avatar:
+                          const Icon(Icons.notifications_outlined, size: 16),
+                      label: const Text('Reminders'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const RemindersScreen(),
+                        ),
+                      ),
+                    ),
+                    ActionChip(
+                      avatar:
+                          const Icon(Icons.calendar_today_rounded, size: 16),
+                      label: const Text('Calendar Wizard'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const CalendarWizardScreen(),
+                        ),
+                      ),
+                    ),
+                    if (onJumpToSettings != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.settings_outlined, size: 16),
+                        label: const Text('Settings'),
+                        onPressed: onJumpToSettings,
+                      ),
+                  ],
                 ),
-                if (onJumpToSettings != null)
-                  ActionChip(
-                    avatar: const Icon(Icons.settings_outlined, size: 16),
-                    label: const Text('Settings'),
-                    onPressed: onJumpToSettings,
-                  ),
-              ],
+              ),
             ),
 
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
 
+            // =================================================================
             // 8. MORNING BRIEFING SUMMARY
+            // =================================================================
             _buildMorningBriefingSummaryCard(context, provider, aura),
           ],
         ),
@@ -963,35 +940,25 @@ class DashboardScreen extends StatelessWidget {
     final rm = provider.researchMode;
     final activeFocusText = provider.isFocusRunning
         ? '${(provider.focusRemainingSeconds ~/ 60).toString().padLeft(2, '0')}:'
-            '${(provider.focusRemainingSeconds % 60).toString().padLeft(2, '0')} (${provider.focusedTask?.title ?? 'Deep Work'})'
+            '${(provider.focusRemainingSeconds % 60).toString().padLeft(2, '0')}'
         : 'Idle';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(Icons.science_rounded, size: 20, color: aura.primaryAccent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Research Mode Summary',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+        _DashboardSectionHeader(
+          icon: Icons.science_rounded,
+          title: 'Research Mode Summary',
+          subtitle: 'Project: ${rm.currentProject}',
+          actionLabel: 'Dashboard',
+          onAction: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) =>
+                  ResearchDashboardScreen(onJumpToFocus: onJumpToFocus),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ResearchDashboardScreen(
-                    onJumpToFocus: onJumpToFocus,
-                  ),
-                ),
-              ),
-              child: const Text('Dashboard'),
-            ),
-          ],
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1000,55 +967,58 @@ class DashboardScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.folder_special_rounded,
-                        size: 18, color: aura.primaryAccent),
+                    Icon(
+                      Icons.folder_special_rounded,
+                      size: 18,
+                      color: aura.primaryAccent,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Current Project: ${rm.currentProject}',
+                        rm.currentProject,
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
+                    _StatusPill(
+                      label: 'Streak: ${rm.researchStreakDays} d',
+                      color: aura.primaryAccent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Focus Today',
+                        value: '${provider.researchFocusMinutesToday} min',
                       ),
-                      decoration: BoxDecoration(
-                        color: aura.primaryAccent.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Streak: ${rm.researchStreakDays} d',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: aura.primaryAccent,
-                        ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Focus This Week',
+                        value: '${provider.researchFocusMinutesThisWeek} min',
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
+                const SizedBox(height: 10),
+                Row(
                   children: [
-                    _MiniStatTile(
-                      label: 'Focus Today',
-                      value: '${provider.researchFocusMinutesToday} min',
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Research Tasks',
+                        value:
+                            '${provider.researchTasksRemainingCount} remaining',
+                      ),
                     ),
-                    _MiniStatTile(
-                      label: 'Focus This Week',
-                      value: '${provider.researchFocusMinutesThisWeek} min',
-                    ),
-                    _MiniStatTile(
-                      label: 'Research Tasks',
-                      value: '${provider.researchTasksRemainingCount} remaining',
-                    ),
-                    _MiniStatTile(
-                      label: 'Active Session',
-                      value: activeFocusText,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Active Session',
+                        value: activeFocusText,
+                      ),
                     ),
                   ],
                 ),
@@ -1111,27 +1081,16 @@ class DashboardScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(Icons.shield_rounded, size: 20, color: aura.primaryAccent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Detox Mode Summary',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const DetoxStatisticsScreen(),
-                ),
-              ),
-              child: const Text('Statistics'),
-            ),
-          ],
+        _DashboardSectionHeader(
+          icon: Icons.shield_rounded,
+          title: 'Detox Mode Summary',
+          subtitle: 'Goal: ${dm.currentFocusGoal}',
+          actionLabel: 'Statistics',
+          onAction: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const DetoxStatisticsScreen()),
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1150,53 +1109,51 @@ class DashboardScreen extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Focus Goal: ${dm.currentFocusGoal}',
+                        dm.currentFocusGoal,
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
+                    _StatusPill(
+                      label: dm.status.label,
+                      color: isActive ? aura.googleBadge : aura.primaryAccent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Detox Status',
+                        value: dm.status.label,
                       ),
-                      decoration: BoxDecoration(
-                        color: (isActive ? aura.googleBadge : aura.primaryAccent)
-                            .withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        dm.status.label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: isActive ? aura.googleBadge : aura.primaryAccent,
-                        ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Time Remaining',
+                        value: dm.status == DetoxStatus.inactive
+                            ? '${dm.configuredMinutes}:00'
+                            : dm.formattedRemaining,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
+                const SizedBox(height: 10),
+                Row(
                   children: [
-                    _MiniStatTile(
-                      label: 'Detox Status',
-                      value: dm.status.label,
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Blocked Apps',
+                        value: '${dm.blockedApps.length}',
+                      ),
                     ),
-                    _MiniStatTile(
-                      label: 'Time Remaining',
-                      value: dm.status == DetoxStatus.inactive
-                          ? '${dm.configuredMinutes}:00'
-                          : dm.formattedRemaining,
-                    ),
-                    _MiniStatTile(
-                      label: 'Blocked Apps',
-                      value: '${dm.blockedApps.length}',
-                    ),
-                    _MiniStatTile(
-                      label: 'Blocked Websites',
-                      value: '${dm.blockedWebsites.length}',
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MetricBox(
+                        label: 'Blocked Websites',
+                        value: '${dm.blockedWebsites.length}',
+                      ),
                     ),
                   ],
                 ),
@@ -1262,42 +1219,29 @@ class DashboardScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(Icons.wb_sunny_rounded, size: 20, color: aura.primaryAccent),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Morning Briefing Summary',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            TextButton(
-              onPressed: onJumpToAlarm,
-              child: const Text('Configure'),
-            ),
-          ],
+        _DashboardSectionHeader(
+          icon: Icons.wb_sunny_rounded,
+          title: 'Morning Briefing Summary',
+          subtitle:
+              'Wake-up ${cfg.formattedWakeUpTime} · Briefing ${cfg.formattedBriefingTime} · ${cfg.daysSummary}',
+          actionLabel: 'Configure',
+          onAction: onJumpToAlarm,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Wake-up ${cfg.formattedWakeUpTime} · Briefing ${cfg.formattedBriefingTime} · ${cfg.daysSummary}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 10),
                 SelectableText(
                   provider.currentBriefingText,
                   style: Theme.of(context)
                       .textTheme
                       .bodySmall
-                      ?.copyWith(height: 1.45),
+                      ?.copyWith(height: 1.5),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
@@ -1338,33 +1282,155 @@ class DashboardScreen extends StatelessWidget {
   }
 }
 
-class _MiniStatTile extends StatelessWidget {
+class _DashboardSectionHeader extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final String? subtitle;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const _DashboardSectionHeader({
+    required this.icon,
+    this.iconColor,
+    required this.title,
+    this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final aura = context.aura;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: (iconColor ?? aura.primaryAccent).withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 18, color: iconColor ?? aura.primaryAccent),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
+              if (subtitle != null && subtitle!.isNotEmpty)
+                Text(
+                  subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ),
+        if (actionLabel != null && onAction != null)
+          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+      ],
+    );
+  }
+}
+
+class _HeroStatPill extends StatelessWidget {
   final String label;
   final String value;
 
-  const _MiniStatTile({required this.label, required this.value});
+  const _HeroStatPill({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 15,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetricBox extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _MetricBox({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     final aura = context.aura;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: aura.primaryAccent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: aura.glassBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
         children: [
           Text(label, style: Theme.of(context).textTheme.labelSmall),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Text(
             value,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _StatusPill extends StatelessWidget {
+  final String label;
+  final Color color;
+
+  const _StatusPill({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }

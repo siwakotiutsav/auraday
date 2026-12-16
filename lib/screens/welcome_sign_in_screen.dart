@@ -497,7 +497,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Minimal Permissions & Notifications',
+          'Productivity Notification Permissions',
           style: Theme.of(context)
               .textTheme
               .headlineSmall
@@ -505,33 +505,61 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          'Koshira requests only what is genuinely required — never full file system access or broad storage permissions.',
+          'On first run, Koshira requests only the permissions genuinely needed for productivity alerts — never microphone, full file access, or broad storage.',
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.82),
+            color: Colors.white.withValues(alpha: 0.84),
             fontSize: 12,
+            height: 1.35,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: perms.notificationsEnabled,
           activeThumbColor: Colors.white,
-          title: const Text('Notifications & Reminders',
-              style: TextStyle(color: Colors.white)),
+          title: const Text('Notifications',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
           subtitle: Text(
-            'Tasks, meetings, habits, focus starts, morning briefing & daily planning',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.72), fontSize: 12),
+            'Delivers Task reminders, Meeting alerts & Morning briefings',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.76),
+              fontSize: 12,
+            ),
           ),
           onChanged: (v) => provider.updatePermissions(
-            perms.copyWith(notificationsEnabled: v, remindersEnabled: v),
+            perms.copyWith(notificationsEnabled: v),
+          ),
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: perms.remindersEnabled,
+          activeThumbColor: Colors.white,
+          title: const Text('Reminder Scheduling',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          subtitle: Text(
+            'Schedules Focus session reminders, habit nudges & due-date alerts',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.76),
+              fontSize: 12,
+            ),
+          ),
+          onChanged: (v) => provider.updatePermissions(
+            perms.copyWith(remindersEnabled: v),
           ),
         ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: perms.alarmsEnabled,
           activeThumbColor: Colors.white,
-          title: const Text('Alarms & Scheduled Notifications',
-              style: TextStyle(color: Colors.white)),
+          title: const Text('Alarm Scheduling',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          subtitle: Text(
+            'Powers reliable wake-up & Morning Briefing schedule triggers',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.76),
+              fontSize: 12,
+            ),
+          ),
           onChanged: (v) => provider.updatePermissions(
             perms.copyWith(alarmsEnabled: v),
           ),
@@ -544,9 +572,36 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
               style: TextStyle(color: Colors.white)),
           subtitle: Text(
             'Automatically defers non-urgent reminders until morning.',
-            style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.75),
+              fontSize: 12,
+            ),
           ),
           onChanged: (v) => provider.updateQuietHours(quiet.copyWith(enabled: v)),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              const Icon(Icons.mic_off_rounded, size: 16, color: Colors.white),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Microphone is NOT requested now — only if you later enable Voice Activation in Settings.',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.88),
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );

@@ -170,6 +170,15 @@ class AuraProvider extends ChangeNotifier {
       )
       .toList();
   int get researchTasksRemainingCount => researchTasks.length;
+  int get completedResearchTasksCount => _todos
+      .where(
+        (t) =>
+            t.isCompleted &&
+            (t.listId == 'research' ||
+                t.notes.toLowerCase().contains('[research]') ||
+                t.title.toLowerCase().contains('research')),
+      )
+      .length;
   int get researchFocusMinutesToday =>
       _researchMode.focusMinutesToday + _focusMinutesToday;
   int get researchFocusMinutesThisWeek =>
@@ -1603,6 +1612,14 @@ class AuraProvider extends ChangeNotifier {
               'Could not find a calendar event matching "${cmd.subject}".';
         }
 
+      case ProductivityCommandIntent.suggestScheduling:
+        category = 'Calendar';
+        final r = await runAiAction(
+          AiActionType.optimizeCalendar,
+          userInput: cmd.subject,
+        );
+        summary = r.text;
+
       case ProductivityCommandIntent.queryCalendarToday:
         category = 'Calendar';
         final list = todayEvents;
@@ -1819,6 +1836,76 @@ class AuraProvider extends ChangeNotifier {
         summary =
             'Protected a $mins-minute Deep Work block starting at ${DateFormat('h:mm a').format(start)} with notification suppression enabled.';
 
+      case ProductivityCommandIntent.createResearchTask:
+        category = 'Research';
+        final title = cmd.subject.isEmpty
+            ? 'Literature review & synthesis'
+            : cmd.subject;
+        final created = await createResearchTask(
+          title,
+          priority: cmd.priority == TaskPriority.medium
+              ? TaskPriority.high
+              : cmd.priority,
+          dueDate: cmd.targetDateTime,
+        );
+        final dueDesc = created.dueDate != null
+            ? ' (due ${DateFormat('EEE, MMM d').format(created.dueDate!)})'
+            : '';
+        summary =
+            'Created research task "${created.title}"$dueDesc under ${_researchMode.currentProject == 'Not set' ? 'Research' : _researchMode.currentProject}.';
+
+      case ProductivityCommandIntent.planResearchMilestones:
+        category = 'Research';
+        final projectName = cmd.subject.isNotEmpty
+            ? cmd.subject
+            : (_researchMode.currentProject == 'Not set'
+                ? 'Active Research Project'
+                : _researchMode.currentProject);
+        if (cmd.subject.isNotEmpty || _researchMode.currentProject == 'Not set') {
+          await setResearchProject(projectName);
+        }
+        final now = DateTime.now();
+        final milestones = [
+          (
+            'M1: Literature review & scope — $projectName',
+            TaskPriority.high,
+            now.add(const Duration(days: 2)),
+          ),
+          (
+            'M2: Methodology & core experiments — $projectName',
+            TaskPriority.high,
+            now.add(const Duration(days: 5)),
+          ),
+          (
+            'M3: Data analysis & draft synthesis — $projectName',
+            TaskPriority.medium,
+            now.add(const Duration(days: 9)),
+          ),
+          (
+            'M4: Revision, citations & final submission — $projectName',
+            TaskPriority.urgent,
+            now.add(const Duration(days: 12)),
+          ),
+        ];
+        for (final m in milestones) {
+          await createResearchTask(m.$1, priority: m.$2, dueDate: m.$3);
+        }
+        summary =
+            'Planned 4 research milestones for "$projectName" and added them to your Research list:\n'
+            '${milestones.map((m) => '• ${m.$1} (${DateFormat('MMM d').format(m.$3)})').join('\n')}';
+
+      case ProductivityCommandIntent.trackResearchProgress:
+        category = 'Research';
+        final remaining = researchTasksRemainingCount;
+        final completed = completedResearchTasksCount;
+        final total = remaining + completed;
+        final pct = total == 0 ? 0 : ((completed / total) * 100).round();
+        summary =
+            'Research Progress — ${_researchMode.currentProject}:\n'
+            '• Tasks: $completed/$total completed ($pct%) · $remaining remaining\n'
+            '• Focus Time: ${researchFocusMinutesToday}m today · ${researchFocusMinutesThisWeek}m this week\n'
+            '• Research Streak: ${_researchMode.researchStreakDays} ${_researchMode.researchStreakDays == 1 ? 'day' : 'days'}';
+
       case ProductivityCommandIntent.reviewDay:
         category = 'Daily Review';
         summary = currentBriefingText;
@@ -1891,6 +1978,14 @@ class AuraProvider extends ChangeNotifier {
   TodoItem? _findMatchingTodo(String query) {
     final q = query.trim().toLowerCase();
     if (q.isEmpty) return null;
+    if (RegExp(r'^(this|current|top|next|my)(\s+task)?$').hasMatch(q)) {
+      final activeFocused = focusedTask;
+      if (activeFocused != null && !activeFocused.isCompleted) {
+        return activeFocused;
+      }
+      final open = _todos.where((t) => !t.isCompleted).toList();
+      if (open.isNotEmpty) return open.first;
+    }
     for (final t in _todos) {
       if (t.title.toLowerCase().contains(q)) return t;
     }

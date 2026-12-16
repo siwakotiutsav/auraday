@@ -7,6 +7,8 @@ import '../theme/aura_theme.dart';
 import '../widgets/shared_widgets.dart';
 import 'calendar_wizard_screen.dart';
 
+enum _CalendarViewMode { month, week }
+
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
 
@@ -22,9 +24,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
     DateTime.now().day,
   );
   TaskSource? _sourceFilter;
+  _CalendarViewMode _viewMode = _CalendarViewMode.month;
 
   bool _sameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Color _sourceColor(TaskSource source, AuraProvider provider) {
+    final c = provider.calendarColors;
+    return switch (source) {
+      TaskSource.google => Color(c.googleColor),
+      TaskSource.outlook => Color(c.outlookColor),
+      TaskSource.local => Color(c.localColor),
+    };
+  }
 
   Future<void> _showAddEventDialog() async {
     final titleCtrl = TextEditingController();
@@ -133,150 +145,252 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  Widget _buildMonthCalendarCard(AuraProvider provider, AuraPalette aura) {
-    final firstOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
-    final daysInMonth =
-        DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
-    final leadingBlanks = firstOfMonth.weekday % 7; // Sun = 0 ... Sat = 6
-    final totalCells = ((leadingBlanks + daysInMonth + 6) ~/ 7) * 7;
+  Widget _buildCalendarSurface(AuraProvider provider, AuraPalette aura) {
     final today = DateTime.now();
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           children: [
+            // Clean Date Hierarchy & Navigation Row
             Row(
               children: [
-                IconButton(
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  onPressed: () => setState(() {
-                    _focusedMonth = DateTime(
-                      _focusedMonth.year,
-                      _focusedMonth.month - 1,
-                    );
-                  }),
-                ),
                 Expanded(
-                  child: Center(
-                    child: Text(
-                      DateFormat('MMMM yyyy').format(_focusedMonth),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        DateFormat('MMMM yyyy').format(
+                          _viewMode == _CalendarViewMode.month
+                              ? _focusedMonth
+                              : _selectedDay,
+                        ),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      Text(
+                        _viewMode == _CalendarViewMode.month
+                            ? 'Monthly overview'
+                            : 'Week of ${DateFormat('MMM d').format(_startOfWeek(_selectedDay))}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
-                TextButton(
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                   onPressed: () => setState(() {
                     _focusedMonth = DateTime(today.year, today.month);
                     _selectedDay = DateTime(today.year, today.month, today.day);
                   }),
                   child: const Text('Today'),
                 ),
+                const SizedBox(width: 4),
                 IconButton(
+                  tooltip: _viewMode == _CalendarViewMode.month
+                      ? 'Previous month'
+                      : 'Previous week',
+                  icon: const Icon(Icons.chevron_left_rounded),
+                  onPressed: () => setState(() {
+                    if (_viewMode == _CalendarViewMode.month) {
+                      _focusedMonth = DateTime(
+                        _focusedMonth.year,
+                        _focusedMonth.month - 1,
+                      );
+                    } else {
+                      _selectedDay =
+                          _selectedDay.subtract(const Duration(days: 7));
+                      _focusedMonth =
+                          DateTime(_selectedDay.year, _selectedDay.month);
+                    }
+                  }),
+                ),
+                IconButton(
+                  tooltip: _viewMode == _CalendarViewMode.month
+                      ? 'Next month'
+                      : 'Next week',
                   icon: const Icon(Icons.chevron_right_rounded),
                   onPressed: () => setState(() {
-                    _focusedMonth = DateTime(
-                      _focusedMonth.year,
-                      _focusedMonth.month + 1,
-                    );
+                    if (_viewMode == _CalendarViewMode.month) {
+                      _focusedMonth = DateTime(
+                        _focusedMonth.year,
+                        _focusedMonth.month + 1,
+                      );
+                    } else {
+                      _selectedDay = _selectedDay.add(const Duration(days: 7));
+                      _focusedMonth =
+                          DateTime(_selectedDay.year, _selectedDay.month);
+                    }
                   }),
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 12),
+
+            // Weekday Header Row
             Row(
-              children: const ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+              children: const ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']
                   .map(
                     (d) => Expanded(
                       child: Center(
                         child: Text(
                           d,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                              ),
                         ),
                       ),
                     ),
                   )
                   .toList(),
             ),
-            const SizedBox(height: 8),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: totalCells,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-                childAspectRatio: 1.05,
-              ),
-              itemBuilder: (context, idx) {
-                final dayNum = idx - leadingBlanks + 1;
-                if (dayNum < 1 || dayNum > daysInMonth) {
-                  return const SizedBox.shrink();
-                }
-                final date =
-                    DateTime(_focusedMonth.year, _focusedMonth.month, dayNum);
-                final isSelected = _sameDay(date, _selectedDay);
-                final isToday = _sameDay(date, today);
-                final events = provider.eventsForDay(date);
-                final hasOutlook =
-                    events.any((e) => e.source == TaskSource.outlook);
-                final hasGoogle =
-                    events.any((e) => e.source == TaskSource.google);
-                final hasLocal =
-                    events.any((e) => e.source == TaskSource.local);
+            const SizedBox(height: 10),
 
-                return InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => setState(() => _selectedDay = date),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: isSelected
-                          ? aura.primaryAccent
-                          : isToday
-                              ? aura.primaryAccent.withValues(alpha: 0.16)
-                              : Colors.transparent,
-                      border: isToday && !isSelected
-                          ? Border.all(color: aura.primaryAccent, width: 1.2)
-                          : null,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          '$dayNum',
-                          style: TextStyle(
-                            fontWeight: isSelected || isToday
-                                ? FontWeight.w800
-                                : FontWeight.w500,
-                            color: isSelected ? Colors.white : null,
-                          ),
-                        ),
-                        if (events.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (hasOutlook)
-                                _dot(isSelected ? Colors.white : aura.outlookBadge),
-                              if (hasGoogle)
-                                _dot(isSelected ? Colors.white : aura.googleBadge),
-                              if (hasLocal)
-                                _dot(isSelected ? Colors.white : aura.secondaryAccent),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
-              },
+            if (_viewMode == _CalendarViewMode.month)
+              _buildMonthGrid(provider, aura, today)
+            else
+              _buildWeekStrip(provider, aura, today),
+          ],
+        ),
+      ),
+    );
+  }
+
+  DateTime _startOfWeek(DateTime d) {
+    final daysFromSun = d.weekday % 7;
+    return DateTime(d.year, d.month, d.day - daysFromSun);
+  }
+
+  Widget _buildWeekStrip(
+    AuraProvider provider,
+    AuraPalette aura,
+    DateTime today,
+  ) {
+    final start = _startOfWeek(_selectedDay);
+    return Row(
+      children: List.generate(7, (idx) {
+        final date = start.add(Duration(days: idx));
+        return Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: SizedBox(
+              height: 62,
+              child: _buildDayCell(date, provider, aura, today),
             ),
+          ),
+        );
+      }),
+    );
+  }
+
+  Widget _buildMonthGrid(
+    AuraProvider provider,
+    AuraPalette aura,
+    DateTime today,
+  ) {
+    final firstOfMonth = DateTime(_focusedMonth.year, _focusedMonth.month, 1);
+    final daysInMonth =
+        DateTime(_focusedMonth.year, _focusedMonth.month + 1, 0).day;
+    final leadingBlanks = firstOfMonth.weekday % 7;
+    final totalCells = ((leadingBlanks + daysInMonth + 6) ~/ 7) * 7;
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: totalCells,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 7,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 4,
+        childAspectRatio: 1.05,
+      ),
+      itemBuilder: (context, idx) {
+        final dayNum = idx - leadingBlanks + 1;
+        if (dayNum < 1 || dayNum > daysInMonth) {
+          return const SizedBox.shrink();
+        }
+        final date = DateTime(_focusedMonth.year, _focusedMonth.month, dayNum);
+        return _buildDayCell(date, provider, aura, today);
+      },
+    );
+  }
+
+  Widget _buildDayCell(
+    DateTime date,
+    AuraProvider provider,
+    AuraPalette aura,
+    DateTime today,
+  ) {
+    final isSelected = _sameDay(date, _selectedDay);
+    final isToday = _sameDay(date, today);
+    final events = provider.eventsForDay(date);
+    final hasOutlook = events.any((e) => e.source == TaskSource.outlook);
+    final hasGoogle = events.any((e) => e.source == TaskSource.google);
+    final hasLocal = events.any((e) => e.source == TaskSource.local);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => setState(() {
+        _selectedDay = date;
+        _focusedMonth = DateTime(date.year, date.month);
+      }),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: isSelected
+              ? aura.primaryAccent
+              : isToday
+                  ? aura.primaryAccent.withValues(alpha: 0.14)
+                  : Colors.transparent,
+          border: isToday && !isSelected
+              ? Border.all(color: aura.primaryAccent, width: 1.3)
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              '${date.day}',
+              style: TextStyle(
+                fontWeight:
+                    isSelected || isToday ? FontWeight.w800 : FontWeight.w500,
+                color: isSelected ? Colors.white : null,
+              ),
+            ),
+            if (events.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (hasGoogle)
+                    _dot(
+                      isSelected
+                          ? Colors.white
+                          : _sourceColor(TaskSource.google, provider),
+                    ),
+                  if (hasOutlook)
+                    _dot(
+                      isSelected
+                          ? Colors.white
+                          : _sourceColor(TaskSource.outlook, provider),
+                    ),
+                  if (hasLocal)
+                    _dot(
+                      isSelected
+                          ? Colors.white
+                          : _sourceColor(TaskSource.local, provider),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -308,9 +422,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
         label: const Text('Add Event'),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
         children: [
+          // Top Header (Matches My Day, Tasks & Settings hierarchy)
           Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
@@ -320,6 +436,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       'Unified Calendar',
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
+                    const SizedBox(height: 2),
                     Text(
                       provider.syncStatusMessage,
                       style: Theme.of(context).textTheme.bodySmall,
@@ -369,7 +486,31 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+
+          // View Mode Switcher (Month / Week) + Source Filter Strip
+          Row(
+            children: [
+              SegmentedButton<_CalendarViewMode>(
+                segments: const [
+                  ButtonSegment(
+                    value: _CalendarViewMode.month,
+                    icon: Icon(Icons.calendar_view_month_rounded, size: 16),
+                    label: Text('Month'),
+                  ),
+                  ButtonSegment(
+                    value: _CalendarViewMode.week,
+                    icon: Icon(Icons.calendar_view_week_rounded, size: 16),
+                    label: Text('Week'),
+                  ),
+                ],
+                selected: {_viewMode},
+                onSelectionChanged: (set) =>
+                    setState(() => _viewMode = set.first),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -381,27 +522,36 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Outlook'),
-                  avatar: Icon(Icons.mail_outline_rounded,
-                      size: 16, color: aura.outlookBadge),
-                  selected: _sourceFilter == TaskSource.outlook,
-                  onSelected: (_) =>
-                      setState(() => _sourceFilter = TaskSource.outlook),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  label: const Text('Google Calendar'),
-                  avatar: Icon(Icons.event_available_rounded,
-                      size: 16, color: aura.googleBadge),
+                  label: const Text('Google'),
+                  avatar: Icon(
+                    Icons.event_available_rounded,
+                    size: 16,
+                    color: _sourceColor(TaskSource.google, provider),
+                  ),
                   selected: _sourceFilter == TaskSource.google,
                   onSelected: (_) =>
                       setState(() => _sourceFilter = TaskSource.google),
                 ),
                 const SizedBox(width: 8),
                 ChoiceChip(
-                  label: const Text('Koshira Local'),
-                  avatar: Icon(Icons.auto_awesome_rounded,
-                      size: 16, color: aura.localBadge),
+                  label: const Text('Outlook'),
+                  avatar: Icon(
+                    Icons.mail_outline_rounded,
+                    size: 16,
+                    color: _sourceColor(TaskSource.outlook, provider),
+                  ),
+                  selected: _sourceFilter == TaskSource.outlook,
+                  onSelected: (_) =>
+                      setState(() => _sourceFilter = TaskSource.outlook),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Koshira'),
+                  avatar: Icon(
+                    Icons.auto_awesome_rounded,
+                    size: 16,
+                    color: _sourceColor(TaskSource.local, provider),
+                  ),
                   selected: _sourceFilter == TaskSource.local,
                   onSelected: (_) =>
                       setState(() => _sourceFilter = TaskSource.local),
@@ -409,106 +559,200 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 12),
-          _buildMonthCalendarCard(provider, aura),
-          const SizedBox(height: 16),
-          Text(
-            DateFormat('EEEE, MMMM d').format(_selectedDay),
-            style: Theme.of(context).textTheme.titleLarge,
+          const SizedBox(height: 14),
+
+          // Calendar Surface Card
+          _buildCalendarSurface(provider, aura),
+          const SizedBox(height: 22),
+
+          // Selected Day Agenda Header
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      DateFormat('EEEE, MMMM d').format(_selectedDay),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    Text(
+                      '${dayEvents.length} ${dayEvents.length == 1 ? 'event' : 'events'} scheduled',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _showAddEventDialog,
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('New Event'),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+
           if (dayEvents.isEmpty)
-            const Card(
+            Card(
               child: Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('No events scheduled on this day.'),
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.event_note_rounded,
+                      color: aura.primaryAccent.withValues(alpha: 0.7),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'No events scheduled on this day.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    FilledButton.tonal(
+                      onPressed: _showAddEventDialog,
+                      child: const Text('Add Event'),
+                    ),
+                  ],
+                ),
               ),
             )
           else
-            ...dayEvents.map(
-              (evt) => Card(
+            ...dayEvents.map((evt) {
+              final accent = _sourceColor(evt.source, provider);
+              return Card(
                 margin: const EdgeInsets.only(bottom: 10),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          SourceBadge(source: evt.source),
-                          const Spacer(),
-                          Text(
-                            '${DateFormat('h:mm a').format(evt.startTime)} – ${DateFormat('h:mm a').format(evt.endTime)}',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
+                      Container(
+                        width: 4,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: const BorderRadius.horizontal(
+                            left: Radius.circular(20),
                           ),
-                        ],
+                        ),
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              evt.title,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(
-                                    decoration: evt.isCompleted
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Copy into To-Do List',
-                            icon: const Icon(Icons.playlist_add_rounded),
-                            color: aura.primaryAccent,
-                            onPressed: () async {
-                              await provider.convertEventToTodo(evt);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Added to "From Outlook & Google" To-Dos',
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: 74,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      DateFormat('h:mm a').format(evt.startTime),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              }
-                            },
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      DateFormat('h:mm a').format(evt.endTime),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelSmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      evt.title,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            decoration: evt.isCompleted
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        SourceBadge(
+                                          source: evt.source,
+                                          compact: true,
+                                        ),
+                                        if (evt.location.isNotEmpty)
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.place_outlined,
+                                                size: 13,
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                evt.location,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodySmall,
+                                              ),
+                                            ],
+                                          ),
+                                      ],
+                                    ),
+                                    if (evt.description.isNotEmpty) ...[
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        evt.description,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: 'Copy into To-Do List',
+                                icon: const Icon(Icons.playlist_add_rounded),
+                                color: aura.primaryAccent,
+                                onPressed: () async {
+                                  await provider.convertEventToTodo(evt);
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'Added to "From Outlook & Google" To-Dos',
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                              ),
+                              Checkbox(
+                                value: evt.isCompleted,
+                                onChanged: (_) => provider
+                                    .toggleCalendarEventCompleted(evt.id),
+                              ),
+                            ],
                           ),
-                          Checkbox(
-                            value: evt.isCompleted,
-                            onChanged: (_) =>
-                                provider.toggleCalendarEventCompleted(evt.id),
-                          ),
-                        ],
+                        ),
                       ),
-                      if (evt.location.isNotEmpty)
-                        Row(
-                          children: [
-                            const Icon(Icons.place_outlined, size: 14),
-                            const SizedBox(width: 4),
-                            Text(
-                              evt.location,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      if (evt.description.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          evt.description,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
                     ],
                   ),
                 ),
-              ),
-            ),
+              );
+            }),
         ],
       ),
     );

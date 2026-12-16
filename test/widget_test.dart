@@ -537,7 +537,7 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira v4.0.1 End-to-End Widget Tests', () {
+  group('Koshira v4.1.0 End-to-End Widget Tests', () {
     testWidgets('verifies restored v3.0 layout, no floating AI button, ordered Home sections (Research & Detox) & Settings hub', (
       WidgetTester tester,
     ) async {
@@ -610,10 +610,24 @@ END:VCALENDAR''';
       await tester.pageBack();
       await tester.pumpAndSettle();
 
+      // Navigate to Calendar tab and verify Month / Week view toggle
+      await tester.tap(find.text('Calendar').first);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Unified Calendar'), findsOneWidget);
+      expect(find.text('Month'), findsOneWidget);
+      expect(find.text('Week'), findsOneWidget);
+      await tester.tap(find.text('Week'));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Month'));
+      await tester.pump(const Duration(milliseconds: 200));
+
       // Navigate to dedicated AI tab
       await tester.tap(find.text('AI').first);
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text('Koshira Productivity Assistant'), findsOneWidget);
+      expect(find.text('Direct Koshira Executive Actions'), findsOneWidget);
+      expect(find.text("What's my top priority today?"), findsOneWidget);
+      expect(find.text('Plan research milestones'), findsOneWidget);
 
       // Navigate to Settings tab and verify centralized preferences
       await tester.tap(find.text('Settings').first);
@@ -625,6 +639,27 @@ END:VCALENDAR''';
       expect(find.text('Notification & Reminder Preferences'), findsOneWidget);
       expect(find.textContaining('Google OAuth Client ID'), findsNothing);
       expect(find.textContaining('AuraDay'), findsNothing);
+
+      // Verify on-demand Microphone permission prompt when enabling Voice Activation
+      await tester.tap(find.text('Voice & Wake Word Settings'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Microphone is not requested automatically'),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Enable Wake Phrase Activation'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enable Wake Phrase Activation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Allow Microphone Access?'), findsOneWidget);
+      await tester.tap(find.text('Not Now'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Microphone is not requested automatically'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
       // Scroll to About Koshira in Settings
       final settingsScrollable = find
@@ -643,6 +678,80 @@ END:VCALENDAR''';
       expect(find.text('Daily Todo & AI Companion'), findsOneWidget);
       await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
+    });
+
+    test('AI Executive Assistant handles Research actions and executive prompts',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // On first launch, microphone permission is strictly OFF
+      expect(provider.permissions.microphoneEnabled, isFalse);
+      expect(provider.permissions.notificationsEnabled, isTrue);
+      expect(provider.permissions.remindersEnabled, isTrue);
+      expect(provider.permissions.alarmsEnabled, isTrue);
+
+      // Research: Create research task
+      final rTask = await provider.executeProductivityCommand(
+        'Create a research task to review transformer attention papers',
+      );
+      expect(rTask.succeeded, isTrue);
+      expect(rTask.actionCategory, 'Research');
+      expect(provider.researchTasksRemainingCount, 1);
+
+      // Research: Plan research milestones
+      final rMilestones = await provider.executeProductivityCommand(
+        'Plan research milestones for Quantum Spectroscopy Paper',
+      );
+      expect(rMilestones.succeeded, isTrue);
+      expect(rMilestones.actionCategory, 'Research');
+      expect(provider.researchMode.currentProject, 'Quantum Spectroscopy Paper');
+      expect(provider.researchTasksRemainingCount, 5);
+
+      // Research: Track research progress
+      final rProgress = await provider.executeProductivityCommand(
+        'Track research progress',
+      );
+      expect(rProgress.succeeded, isTrue);
+      expect(rProgress.summary, contains('Quantum Spectroscopy Paper'));
+      expect(rProgress.summary, contains('5 remaining'));
+
+      // Executive prompts
+      final topPrio = await provider.executeProductivityCommand(
+        "What's my top priority today?",
+      );
+      expect(topPrio.succeeded, isTrue);
+
+      final moveThis = await provider.executeProductivityCommand(
+        'Move this task to Friday.',
+      );
+      expect(moveThis.succeeded, isTrue);
+      expect(moveThis.actionCategory, 'Tasks');
+
+      final remTmr = await provider.executeProductivityCommand(
+        'Create a reminder for tomorrow.',
+      );
+      expect(remTmr.succeeded, isTrue);
+      expect(remTmr.actionCategory, 'Reminders');
+
+      final study = await provider.executeProductivityCommand(
+        'Build a study plan.',
+      );
+      expect(study.succeeded, isTrue);
+
+      final focus = await provider.executeProductivityCommand(
+        'Create a focus session.',
+      );
+      expect(focus.succeeded, isTrue);
+      expect(focus.actionCategory, 'Focus');
+
+      final sched = await provider.executeProductivityCommand(
+        'Suggest scheduling',
+      );
+      expect(sched.succeeded, isTrue);
+      expect(sched.actionCategory, 'Calendar');
+      provider.dispose();
     });
   });
 }

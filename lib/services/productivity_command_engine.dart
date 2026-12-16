@@ -14,6 +14,7 @@ enum ProductivityCommandIntent {
   createCalendarEvent,
   moveCalendarEvent,
   deleteCalendarEvent,
+  suggestScheduling,
   queryCalendarToday,
   queryCalendarTomorrow,
   // Habits
@@ -33,6 +34,10 @@ enum ProductivityCommandIntent {
   createFocusSession,
   suggestDeepWorkBlocks,
   protectFocusTime,
+  // Research
+  createResearchTask,
+  planResearchMilestones,
+  trackResearchProgress,
   // AI Planning
   reviewDay,
   planDay,
@@ -148,11 +153,21 @@ class ProductivityCommandParser {
         subject: subj.isEmpty ? 'Project' : subj,
       );
     }
-    if (RegExp(r'\bsuggest\s+priorit|\bmost\s+important\s+today\b')
-        .hasMatch(lower)) {
+    if (RegExp(
+      r'\bsuggest\s+priorit|\bmost\s+important\s+today\b|\btop\s+priorit|\bwhat.?s\s+my\s+(top\s+)?priority\b',
+    ).hasMatch(lower)) {
       return ParsedProductivityCommand(
         intent: ProductivityCommandIntent.suggestPriorities,
         rawText: raw,
+      );
+    }
+    if (RegExp(
+      r'\bsuggest\s+scheduling\b|\boptimi[sz]e\s+(my\s+)?calendar\b|\bfind\s+(an?\s+)?open\s+slot\b|\bbest\s+time\s+to\s+schedule\b',
+    ).hasMatch(lower)) {
+      return ParsedProductivityCommand(
+        intent: ProductivityCommandIntent.suggestScheduling,
+        rawText: raw,
+        subject: cleaned,
       );
     }
     if (RegExp(r'\bsummarize\s+tomorrow|\btomorrow.?s\s+agenda\b')
@@ -160,6 +175,51 @@ class ProductivityCommandParser {
       return ParsedProductivityCommand(
         intent: ProductivityCommandIntent.summarizeTomorrow,
         rawText: raw,
+      );
+    }
+
+    // 1b. Research Mode Actions (Tasks, Milestones, Progress)
+    if (RegExp(
+      r'\b(plan|create|generate|build)\s+(research\s+)?milestones?\b|\bbreak\s+(my\s+)?research\s+into\s+milestones?\b',
+    ).hasMatch(lower)) {
+      final subj = _stripPrefix(
+        cleaned,
+        RegExp(
+          r'^(plan|create|generate|build)\s+(research\s+)?milestones?\s*(for\s+)?(my\s+)?',
+          caseSensitive: false,
+        ),
+      );
+      return ParsedProductivityCommand(
+        intent: ProductivityCommandIntent.planResearchMilestones,
+        rawText: raw,
+        subject: subj,
+      );
+    }
+    if (RegExp(
+      r'\b(track|show|check|review|status)\b.*\bresearch\b|\bresearch\s+(progress|status|streak|summary)\b',
+    ).hasMatch(lower)) {
+      return ParsedProductivityCommand(
+        intent: ProductivityCommandIntent.trackResearchProgress,
+        rawText: raw,
+      );
+    }
+    if (RegExp(
+      r'^(create|add|new)\s+(a\s+)?research\s+(task|todo|item)\b',
+    ).hasMatch(lower)) {
+      final body = _stripPrefix(
+        cleaned,
+        RegExp(
+          r'^(create|add|new)\s+(a\s+)?research\s+(task|todo|item)\s*(to\s+|for\s+|:?\s*)?',
+          caseSensitive: false,
+        ),
+      );
+      final nlp = NaturalLanguageParser.parse(body, now: base);
+      return ParsedProductivityCommand(
+        intent: ProductivityCommandIntent.createResearchTask,
+        rawText: raw,
+        subject: nlp.title.isEmpty ? body : nlp.title,
+        targetDateTime: nlp.dueDate,
+        priority: nlp.priority,
       );
     }
 
@@ -221,11 +281,16 @@ class ProductivityCommandParser {
         ),
       );
       final nlp = NaturalLanguageParser.parse(body, now: base);
+      final rawTitle = nlp.title.trim();
+      final isGenericWhen = rawTitle.isEmpty ||
+          RegExp(r'^(today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$',
+                  caseSensitive: false)
+              .hasMatch(rawTitle);
       return ParsedProductivityCommand(
         intent: ProductivityCommandIntent.createReminder,
         rawText: raw,
-        subject: nlp.title.isEmpty ? body : nlp.title,
-        targetDateTime: nlp.dueDate ?? base.add(const Duration(hours: 1)),
+        subject: isGenericWhen ? 'Scheduled Reminder' : rawTitle,
+        targetDateTime: nlp.dueDate ?? _parseRelativeDayOrTime(body, base),
         recurrence: nlp.recurrenceConfig,
       );
     }
@@ -352,11 +417,12 @@ class ProductivityCommandParser {
       );
     }
 
-    // 6. Calendar Events: Move / Delete / Create
-    if (RegExp(r'^(move|reschedule)\s+(my\s+)?.*(appointment|meeting|event|call|dentist|session)\b')
-        .hasMatch(lower)) {
+    // 6. Calendar Events: Move / Update / Delete / Create
+    if (RegExp(
+      r'^(move|reschedule|update|edit)\s+(my\s+)?.*(appointment|meeting|event|call|dentist|session)\b',
+    ).hasMatch(lower)) {
       final match = RegExp(
-        r'^(?:move|reschedule)\s+(?:my\s+)?(.+?)\s+to\s+(.+)$',
+        r'^(?:move|reschedule|update|edit)\s+(?:my\s+)?(.+?)\s+to\s+(.+)$',
         caseSensitive: false,
       ).firstMatch(cleaned);
       if (match != null) {

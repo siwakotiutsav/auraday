@@ -17,15 +17,15 @@ class AiAssistantScreen extends StatefulWidget {
 class _AiAssistantScreenState extends State<AiAssistantScreen> {
   static const List<String> _orchestratorExamples = [
     'Plan my week',
-    'Plan my day',
-    'Create a study schedule',
-    'Break this project into tasks',
-    'Suggest priorities',
-    'Generate focus blocks',
-    'Protect focus time',
-    'Summarize tomorrow',
-    'Show overdue tasks',
-    'Move low priority tasks',
+    "What's my top priority today?",
+    'Schedule deep work',
+    'Create a reminder for tomorrow',
+    'Move this task to Friday',
+    'Build a study plan',
+    'Create a focus session',
+    'Plan research milestones',
+    'Track research progress',
+    'Suggest scheduling',
   ];
 
   AiActionType _selectedAction = AiActionType.planMyWeek;
@@ -61,7 +61,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     Text(
-                      'Personal Planner & Coordinator · ${ai.provider.label} · ${provider.privacyMode.label}',
+                      'Personal Executive Assistant · ${ai.provider.label} · ${provider.privacyMode.label}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
@@ -85,7 +85,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
             // Live Workspace Context Pill Bar
             Card(
               child: Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -94,18 +94,49 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         Icon(Icons.hub_rounded,
                             size: 18, color: aura.primaryAccent),
                         const SizedBox(width: 8),
-                        Text(
-                          'Direct Koshira Productivity Actions',
-                          style: Theme.of(context).textTheme.titleMedium,
+                        Expanded(
+                          child: Text(
+                            'Direct Koshira Executive Actions',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Text(
-                      'Not a general chatbot — directly manages your Tasks, Calendar, Habits, Reminders & Focus Sessions.',
+                      'Connected directly to your Koshira workspace — manages Tasks, Calendar, Habits, Reminders, Focus & Research.',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        _ContextStatPill(
+                          icon: Icons.task_alt_rounded,
+                          label:
+                              '${provider.todos.where((t) => !t.isCompleted).length} open tasks',
+                          color: aura.primaryAccent,
+                        ),
+                        _ContextStatPill(
+                          icon: Icons.calendar_today_rounded,
+                          label: '${provider.todayEvents.length} today events',
+                          color: aura.secondaryAccent,
+                        ),
+                        _ContextStatPill(
+                          icon: Icons.science_outlined,
+                          label:
+                              '${provider.researchTasksRemainingCount} research tasks',
+                          color: aura.warmHighlight,
+                        ),
+                        _ContextStatPill(
+                          icon: Icons.notifications_active_outlined,
+                          label: '${provider.activeReminders.length} reminders',
+                          color: aura.googleBadge,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
@@ -461,10 +492,14 @@ class _AiSettingsPanel extends StatelessWidget {
             const SizedBox(height: 12),
             DropdownButtonFormField<AiProviderType>(
               initialValue: ai.provider,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'AI Provider'),
               items: AiProviderType.values
                   .map(
-                    (p) => DropdownMenuItem(value: p, child: Text(p.label)),
+                    (p) => DropdownMenuItem(
+                      value: p,
+                      child: Text(p.label, overflow: TextOverflow.ellipsis),
+                    ),
                   )
                   .toList(),
               onChanged: (p) {
@@ -480,9 +515,15 @@ class _AiSettingsPanel extends StatelessWidget {
               initialValue: ai.provider.recommendedModels.contains(ai.model)
                   ? ai.model
                   : ai.provider.defaultModel,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Model'),
               items: ai.provider.recommendedModels
-                  .map((m) => DropdownMenuItem(value: m, child: Text(m)))
+                  .map(
+                    (m) => DropdownMenuItem(
+                      value: m,
+                      child: Text(m, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
                   .toList(),
               onChanged: (m) {
                 if (m != null) {
@@ -566,6 +607,44 @@ class _AiSettingsPanel extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ContextStatPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  const _ContextStatPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
       ),
     );
   }

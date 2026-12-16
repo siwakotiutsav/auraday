@@ -315,7 +315,7 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
         borderRadius: BorderRadius.circular(20),
         onTap: widget.onOpenDetail,
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -328,7 +328,7 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                       duration: const Duration(milliseconds: 200),
                       width: 24,
                       height: 24,
-                      margin: const EdgeInsets.only(top: 2),
+                      margin: const EdgeInsets.only(top: 1),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: task.isCompleted
@@ -341,7 +341,7 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                       ),
                       child: task.isCompleted
                           ? const Icon(Icons.check_rounded,
-                              size: 16, color: Colors.white)
+                              size: 15, color: Colors.white)
                           : null,
                     ),
                   ),
@@ -354,6 +354,8 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                           task.title,
                           style:
                               Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    height: 1.28,
                                     decoration: task.isCompleted
                                         ? TextDecoration.lineThrough
                                         : null,
@@ -367,7 +369,7 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                         ),
                         const SizedBox(height: 6),
                         Wrap(
-                          spacing: 6,
+                          spacing: 8,
                           runSpacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
@@ -382,7 +384,7 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                                     size: 13,
                                     color: aura.secondaryAccent,
                                   ),
-                                  const SizedBox(width: 3),
+                                  const SizedBox(width: 4),
                                   Text(
                                     DateFormat('MMM d · h:mm a')
                                         .format(task.dueDate!),
@@ -403,8 +405,8 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                                     setState(() => _expanded = !_expanded),
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
+                                    horizontal: 8,
+                                    vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
                                     color: aura.primaryAccent
@@ -440,10 +442,10 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                                 children: [
                                   Icon(
                                     Icons.repeat_rounded,
-                                    size: 14,
+                                    size: 13,
                                     color: aura.secondaryAccent,
                                   ),
-                                  const SizedBox(width: 3),
+                                  const SizedBox(width: 4),
                                   Text(
                                     task.recurrenceSummary,
                                     style: TextStyle(
@@ -461,17 +463,19 @@ class _AuraTaskCardState extends State<AuraTaskCard> {
                   ),
                   if (widget.onStartFocus != null && !task.isCompleted)
                     IconButton(
-                      icon: const Icon(Icons.timer_outlined, size: 20),
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.timer_outlined, size: 19),
                       tooltip: 'Focus Timer',
                       color: aura.secondaryAccent,
                       onPressed: widget.onStartFocus,
                     ),
                   IconButton(
+                    visualDensity: VisualDensity.compact,
                     icon: Icon(
                       task.isImportant
                           ? Icons.star_rounded
                           : Icons.star_outline_rounded,
-                      size: 22,
+                      size: 21,
                     ),
                     color: task.isImportant
                         ? aura.warmHighlight

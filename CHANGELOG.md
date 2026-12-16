@@ -2,6 +2,14 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.1.0] - 2026-12-15
+### UI Polish, Strict On-Demand Permissions & Executive AI Research Actions
+- **My Day Tab Redesign:** Unified Material 3 spacing (`20px` outer, `24px` section rhythm, `16px` cards), consistent section headers across all 8 Home sections, refined purple overview hero with compact inline weather pill and 3-stat strip, equal-width 2×2 metric grids in Research Mode & Detox Mode summaries, and aligned task/timeline cards matching Tasks, Habits, and Settings.
+- **Calendar Tab Redesign:** Added a **Month / Week** `SegmentedButton` switcher with a clean horizontal 7-day Week strip, crisp left-aligned month/year hierarchy with a `Today` button, custom-colored source filter chips, and modern timeline event cards with 4px source-color accent bars.
+- **Minimal First-Run Notification Permissions:** First-run onboarding requests only **Notifications**, **Reminder Scheduling**, and **Alarm Scheduling** with clear explanations (*Task reminders*, *Focus session reminders*, *Morning briefings*, *Meeting alerts*).
+- **Strict On-Demand Microphone Permission:** Microphone access is **never requested automatically** — an explicit **Allow Microphone Access?** confirmation dialog is triggered only when the user opts into **Voice Activation / Wake Phrases**, with one-tap revocation anytime.
+- **Executive AI System & Research Controller:** Added direct Research actions (`Create research task`, `Plan research milestones`, `Track research progress`), calendar scheduling suggestions (`Suggest scheduling`), smart `"Move this task to Friday"` task resolution, `"What's my top priority today?"`, and live workspace context pills in the **AI** tab while preserving the provider abstraction (Gemini Free Tier default, OpenRouter, OpenAI, Ollama, Local NPU).
+
 ## [4.0.1] - 2026-12-15
 ### UI Corrections & Home Dashboard Expansion
 - **Restored Familiar v3.0 Layout & Navigation:** Restored the `v3.0` Home-first layout (`My Day`, `To-Do`, `Calendar`, dedicated `AI` tab, `Focus`, `Settings`) and completely removed the floating draggable AI button.

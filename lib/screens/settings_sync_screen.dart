@@ -576,69 +576,114 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
     BuildContext context,
     AuraProvider provider,
   ) {
-    final perms = provider.permissions;
     showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Minimal Permissions Philosophy'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Koshira requests only permissions genuinely required for core productivity:',
-                style: TextStyle(fontSize: 13),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final perms = provider.permissions;
+          return AlertDialog(
+            title: const Text('Minimal Permissions Philosophy'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'On first run, Koshira requests only permissions required for productivity features:',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: perms.notificationsEnabled,
+                    onChanged: (v) async {
+                      await provider.updatePermissions(
+                        perms.copyWith(notificationsEnabled: v),
+                      );
+                      setModalState(() {});
+                    },
+                    title: const Text('Notifications'),
+                    subtitle: const Text(
+                      'Task reminders, Meeting alerts & Morning briefings',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: perms.remindersEnabled,
+                    onChanged: (v) async {
+                      await provider.updatePermissions(
+                        perms.copyWith(remindersEnabled: v),
+                      );
+                      setModalState(() {});
+                    },
+                    title: const Text('Reminder Scheduling'),
+                    subtitle: const Text(
+                      'Focus session reminders, habit nudges & due dates',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: perms.alarmsEnabled,
+                    onChanged: (v) async {
+                      await provider.updatePermissions(
+                        perms.copyWith(alarmsEnabled: v),
+                      );
+                      setModalState(() {});
+                    },
+                    title: const Text('Alarm Scheduling'),
+                    subtitle: const Text(
+                      'Wake-up alarm & scheduled Morning Briefing triggers',
+                    ),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: perms.optionalLocationForWeather,
+                    onChanged: (v) async {
+                      await provider.updatePermissions(
+                        perms.copyWith(optionalLocationForWeather: v),
+                      );
+                      setModalState(() {});
+                    },
+                    title: const Text('Location for Weather (Optional)'),
+                    subtitle: const Text('You can also choose any city manually'),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: perms.microphoneEnabled,
+                    onChanged: (v) async {
+                      await provider.updatePermissions(
+                        perms.copyWith(microphoneEnabled: v),
+                      );
+                      if (!v && provider.voicePrefs.wakeWordEnabled) {
+                        await provider.updateVoicePrefs(
+                          provider.voicePrefs.copyWith(wakeWordEnabled: false),
+                        );
+                      }
+                      setModalState(() {});
+                    },
+                    title: const Text('Microphone (On-Demand Only)'),
+                    subtitle: Text(
+                      perms.microphoneEnabled
+                          ? 'Enabled for Voice Activation / Wake Phrases'
+                          : 'Off — never requested automatically unless you enable Voice Activation',
+                    ),
+                  ),
+                  const Divider(),
+                  const Text(
+                    'Never requested: Full file system access, broad storage permissions, or background telemetry.',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                ],
               ),
-              const SizedBox(height: 10),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: perms.notificationsEnabled,
-                onChanged: (v) {
-                  provider.updatePermissions(
-                    perms.copyWith(notificationsEnabled: v, remindersEnabled: v),
-                  );
-                  Navigator.pop(ctx);
-                },
-                title: const Text('Notifications & Reminders'),
-                subtitle: const Text('Required for task, meeting & briefing alerts'),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: perms.alarmsEnabled,
-                onChanged: (v) {
-                  provider.updatePermissions(perms.copyWith(alarmsEnabled: v));
-                  Navigator.pop(ctx);
-                },
-                title: const Text('Alarms & Scheduled Notifications'),
-                subtitle: const Text('Required for wake-up & morning briefing schedule'),
-              ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                value: perms.optionalLocationForWeather,
-                onChanged: (v) {
-                  provider.updatePermissions(
-                    perms.copyWith(optionalLocationForWeather: v),
-                  );
-                  Navigator.pop(ctx);
-                },
-                title: const Text('Location for Weather (Optional)'),
-                subtitle: const Text('You can also choose any city manually'),
-              ),
-              const Divider(),
-              const Text(
-                'Never requested: Full file system access, unnecessary storage permissions, microphone, or background telemetry.',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Close'),
               ),
             ],
-          ),
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

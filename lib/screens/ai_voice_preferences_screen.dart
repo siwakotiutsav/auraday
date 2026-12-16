@@ -216,10 +216,69 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
     super.dispose();
   }
 
+  Future<void> _handleVoiceActivationToggle(
+    BuildContext context,
+    AuraProvider provider,
+    bool enable,
+  ) async {
+    final vp = provider.voicePrefs;
+    final perms = provider.permissions;
+
+    if (!enable) {
+      await provider.updateVoicePrefs(vp.copyWith(wakeWordEnabled: false));
+      return;
+    }
+
+    // Microphone permission is requested strictly on-demand when the user opts
+    // into voice activation / wake phrases — never automatically on launch.
+    if (!perms.microphoneEnabled) {
+      final allowed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.mic_rounded),
+          title: const Text('Allow Microphone Access?'),
+          content: const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Koshira only requests microphone access when you explicitly enable Voice Activation or Wake Phrases.',
+                style: TextStyle(fontSize: 13.5, height: 1.4),
+              ),
+              SizedBox(height: 10),
+              Text(
+                '• Used solely to listen for your wake phrase and spoken productivity commands\n'
+                '• Audio is never uploaded to developer servers\n'
+                '• You can disable voice activation and revoke microphone access anytime',
+                style: TextStyle(fontSize: 12.5, height: 1.45),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Not Now'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.mic_rounded, size: 18),
+              label: const Text('Allow Microphone'),
+            ),
+          ],
+        ),
+      );
+      if (allowed != true) return;
+      await provider.updatePermissions(perms.copyWith(microphoneEnabled: true));
+    }
+
+    await provider.updateVoicePrefs(vp.copyWith(wakeWordEnabled: true));
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<AuraProvider>();
     final vp = provider.voicePrefs;
+    final perms = provider.permissions;
     final aura = context.aura;
 
     if (!_init) {
@@ -350,22 +409,72 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                     children: [
                       Icon(Icons.hearing_rounded, color: aura.primaryAccent),
                       const SizedBox(width: 8),
-                      Text(
-                        'Optional Voice Activation (Wake Word)',
-                        style: Theme.of(context).textTheme.titleMedium,
+                      Expanded(
+                        child: Text(
+                          'Optional Voice Activation (Wake Word)',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: (perms.microphoneEnabled
+                              ? aura.googleBadge
+                              : aura.primaryAccent)
+                          .withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          perms.microphoneEnabled
+                              ? Icons.mic_rounded
+                              : Icons.mic_off_rounded,
+                          size: 16,
+                          color: perms.microphoneEnabled
+                              ? aura.googleBadge
+                              : aura.primaryAccent,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            perms.microphoneEnabled
+                                ? 'Microphone access granted on-demand for Voice Activation.'
+                                : 'Microphone is not requested automatically — only asked if you enable voice activation below.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                        if (perms.microphoneEnabled)
+                          TextButton(
+                            onPressed: () async {
+                              await provider.updateVoicePrefs(
+                                vp.copyWith(wakeWordEnabled: false),
+                              );
+                              await provider.updatePermissions(
+                                perms.copyWith(microphoneEnabled: false),
+                              );
+                            },
+                            child: const Text('Revoke'),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: vp.wakeWordEnabled,
-                    onChanged: (v) => provider.updateVoicePrefs(
-                      vp.copyWith(wakeWordEnabled: v),
-                    ),
+                    onChanged: (v) =>
+                        _handleVoiceActivationToggle(context, provider, v),
                     title: const Text('Enable Wake Phrase Activation'),
                     subtitle: const Text(
-                      'Optional — leave off if you prefer tap-only assistant interaction.',
+                      'Optional — requests microphone permission only when turned on.',
                     ),
                   ),
                   const SizedBox(height: 10),

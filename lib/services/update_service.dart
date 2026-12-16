@@ -175,6 +175,16 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.1.0',
+      date: '2026-12-15',
+      highlights: [
+        'Redesigned My Day and Calendar tabs with unified Material 3 spacing, crisp typography hierarchy, timeline event cards with source-color accents, and a Month / Week view switcher.',
+        'Refined first-run notification permissions to request only Notifications, Reminder scheduling, and Alarm scheduling with clear explanations (task reminders, focus reminders, morning briefings, meeting alerts).',
+        'Enforced strictly on-demand Microphone permission — never requested automatically; only prompted with a clear explanation when you opt into Voice Activation / Wake Phrases.',
+        'Expanded Koshira Productivity Assistant into a full Personal Executive Assistant with direct Research actions (create research tasks, plan milestones, track progress), calendar scheduling suggestions, and live workspace context.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.0.1',
       date: '2026-12-15',
       highlights: [

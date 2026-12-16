@@ -1,7 +1,7 @@
 name: auraday
 description: "Koshira — Daily Todo & AI Companion. Plan. Focus. Achieve."
 publish_to: 'none'
-version: 4.0.1+16
+version: 4.1.0+17
 
 environment:
   sdk: ^3.14.3

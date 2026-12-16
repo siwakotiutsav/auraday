@@ -44,12 +44,17 @@ class MinimalPermissionsConfig {
   final bool calendarIntegrationEnabled;
   final bool optionalLocationForWeather;
 
+  /// Strictly opt-in: NEVER requested automatically on first run.
+  /// Only requested on-demand when the user enables Voice Activation / Wake Phrases.
+  final bool microphoneEnabled;
+
   const MinimalPermissionsConfig({
     this.notificationsEnabled = true,
     this.remindersEnabled = true,
     this.alarmsEnabled = true,
     this.calendarIntegrationEnabled = false,
     this.optionalLocationForWeather = false,
+    this.microphoneEnabled = false,
   });
 
   MinimalPermissionsConfig copyWith({
@@ -58,6 +63,7 @@ class MinimalPermissionsConfig {
     bool? alarmsEnabled,
     bool? calendarIntegrationEnabled,
     bool? optionalLocationForWeather,
+    bool? microphoneEnabled,
   }) =>
       MinimalPermissionsConfig(
         notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
@@ -67,6 +73,7 @@ class MinimalPermissionsConfig {
             calendarIntegrationEnabled ?? this.calendarIntegrationEnabled,
         optionalLocationForWeather:
             optionalLocationForWeather ?? this.optionalLocationForWeather,
+        microphoneEnabled: microphoneEnabled ?? this.microphoneEnabled,
       );
 
   Map<String, dynamic> toJson() => {
@@ -75,6 +82,7 @@ class MinimalPermissionsConfig {
         'alarmsEnabled': alarmsEnabled,
         'calendarIntegrationEnabled': calendarIntegrationEnabled,
         'optionalLocationForWeather': optionalLocationForWeather,
+        'microphoneEnabled': microphoneEnabled,
       };
 
   factory MinimalPermissionsConfig.fromJson(Map<String, dynamic> json) =>
@@ -86,6 +94,7 @@ class MinimalPermissionsConfig {
             json['calendarIntegrationEnabled'] as bool? ?? false,
         optionalLocationForWeather:
             json['optionalLocationForWeather'] as bool? ?? false,
+        microphoneEnabled: json['microphoneEnabled'] as bool? ?? false,
       );
 }
 

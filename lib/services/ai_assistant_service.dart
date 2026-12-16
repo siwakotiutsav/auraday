@@ -414,7 +414,7 @@ class AiAssistantService {
         .hasMatch(lower)) {
       return AiActionType.suggestRecurrence;
     }
-    if (RegExp(r'\bpriorit|\bschedule\b|\btask\b|\btodo\b|\bto-do\b|\bcalendar\b|\bfocus\b|\bmeeting\b|\bplan\b|\bwork\b|\bremind')
+    if (RegExp(r'\bpriorit|\bschedule\b|\btask\b|\btodo\b|\bto-do\b|\bcalendar\b|\bfocus\b|\bmeeting\b|\bplan\b|\bwork\b|\bremind|\bresearch\b|\bmilestone')
         .hasMatch(lower)) {
       return AiActionType.suggestPriorities;
     }
