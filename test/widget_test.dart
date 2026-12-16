@@ -1,6 +1,7 @@
 import 'package:auraday/main.dart';
 import 'package:auraday/models/models.dart';
 import 'package:auraday/screens/ai_assistant_screen.dart';
+import 'package:auraday/screens/ai_voice_preferences_screen.dart';
 import 'package:auraday/screens/dashboard_screen.dart';
 import 'package:auraday/screens/focus_habits_screen.dart';
 import 'package:auraday/screens/settings_sync_screen.dart';
@@ -539,7 +540,7 @@ END:VCALENDAR''';
     });
   });
 
-  group('Koshira v4.1.2 End-to-End Widget Tests', () {
+  group('Koshira v4.1.3 End-to-End Widget Tests', () {
     testWidgets('verifies v4.1.2 UI fixes, AI input-first flow, Focus/Research/Detox workspace, fullscreen & Detox overlays', (
       WidgetTester tester,
     ) async {
@@ -755,15 +756,39 @@ END:VCALENDAR''';
       expect(find.textContaining('Google OAuth Client ID'), findsNothing);
       expect(find.textContaining('AuraDay'), findsNothing);
 
-      // Verify on-demand Microphone permission prompt when enabling Voice Activation
+      // Verify Voice Mode (Online default + Offline Natural Voice single-voice prompt)
+      // and on-demand Microphone permission prompt
       await tester.tap(find.text('Voice & Wake Word Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Voice Mode'), findsOneWidget);
+      expect(find.text('Online Voice'), findsOneWidget);
+      expect(find.text('Offline Natural Voice'), findsOneWidget);
+      await tester.tap(find.text('Offline Natural Voice'));
+      await tester.pumpAndSettle();
+      expect(find.text('Install Offline Natural Voice'), findsOneWidget);
+      expect(find.text('Female — af_heart'), findsOneWidget);
+      expect(find.text('Male — am_michael'), findsOneWidget);
+      await tester.tap(find.text('Keep Online Voice'));
+      await tester.pumpAndSettle();
+      final voiceScrollable = find
+          .descendant(
+            of: find.byType(VoicePreferencesScreen),
+            matching: find.byWidgetPredicate(
+              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+            ),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Enable Wake Phrase Activation'),
+        220,
+        scrollable: voiceScrollable,
+      );
+      await tester.ensureVisible(find.text('Enable Wake Phrase Activation'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Microphone is not requested automatically'),
         findsOneWidget,
       );
-      await tester.ensureVisible(find.text('Enable Wake Phrase Activation'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Enable Wake Phrase Activation'));
       await tester.pumpAndSettle();
       expect(find.text('Allow Microphone Access?'), findsOneWidget);
@@ -897,6 +922,55 @@ END:VCALENDAR''';
       );
       expect(sched.succeeded, isTrue);
       expect(sched.actionCategory, 'Calendar');
+      provider.dispose();
+    });
+
+    test('Kokoro Offline Natural Voice installs single voice (af_heart or am_michael), replaces cleanly & falls back to system voice',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // Default mode is Online Voice with no Kokoro engine bundled
+      expect(provider.voicePrefs.voiceMode, KoshiraVoiceMode.onlineSystem);
+      expect(provider.voicePrefs.kokoroEngineInstalled, isFalse);
+      expect(provider.voicePrefs.installedKokoroVoice, isNull);
+
+      // Install single voice: Female af_heart
+      final r1 = await provider.installKokoroVoicePack(
+        KokoroVoicePack.afHeart,
+        simulateForTesting: true,
+      );
+      expect(r1.success, isTrue);
+      expect(provider.voicePrefs.voiceMode, KoshiraVoiceMode.offlineKokoro);
+      expect(provider.voicePrefs.kokoroEngineInstalled, isTrue);
+      expect(provider.voicePrefs.installedKokoroVoice, KokoroVoicePack.afHeart);
+      expect(
+        await provider.voiceService.kokoro.detectInstalledVoice(),
+        KokoroVoicePack.afHeart,
+      );
+
+      // Switching to Male am_michael removes af_heart and keeps ONLY am_michael
+      final r2 = await provider.installKokoroVoicePack(
+        KokoroVoicePack.amMichael,
+        simulateForTesting: true,
+      );
+      expect(r2.success, isTrue);
+      expect(provider.voicePrefs.installedKokoroVoice, KokoroVoicePack.amMichael);
+      expect(
+        await provider.voiceService.kokoro.detectInstalledVoice(),
+        KokoroVoicePack.amMichael,
+      );
+
+      // Speaking when offline Kokoro CLI is absent falls back seamlessly to system voice
+      await provider.speakText('Detox Mode active. Stay focused.');
+      expect(provider.voiceService.lastUsedEngine, contains('System Voice'));
+
+      // Uninstalling cleans disk and reverts to Online Voice
+      await provider.uninstallKokoroVoicePack();
+      expect(provider.voicePrefs.voiceMode, KoshiraVoiceMode.onlineSystem);
+      expect(provider.voicePrefs.kokoroEngineInstalled, isFalse);
+      expect(provider.voicePrefs.installedKokoroVoice, isNull);
       provider.dispose();
     });
   });

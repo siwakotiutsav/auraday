@@ -98,7 +98,7 @@ class _SettingsSyncScreenState extends State<SettingsSyncScreen> {
                   leading: const Icon(Icons.record_voice_over_outlined),
                   title: const Text('Voice & Wake Word Settings'),
                   subtitle: Text(
-                    '${provider.voicePrefs.voiceChoice.label} · '
+                    '${provider.voicePrefs.activeVoiceSummary} · '
                     '${provider.voicePrefs.wakeWordEnabled ? 'Wake: "${provider.voicePrefs.wakePhrase}"' : 'Voice activation off (optional)'}',
                   ),
                   trailing: const Icon(Icons.chevron_right_rounded),

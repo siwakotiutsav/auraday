@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../models/models.dart';
+import 'kokoro_tts_service.dart';
 
 class WakePhraseMatch {
   final bool matched;
@@ -23,14 +24,17 @@ class WakePhraseMatch {
 /// Neural / System TTS) without overwhelming users with dozens of options.
 class KoshiraVoiceService {
   final FlutterTts _tts = FlutterTts();
+  final KokoroTtsService kokoro = KokoroTtsService();
   bool _initialized = false;
   bool _isSpeaking = false;
   String _activeVoiceLabel = 'System Natural Voice';
+  String _lastUsedEngine = 'Online Voice (System)';
   List<Map<String, String>> _cachedVoices = [];
   VoidCallback? onStateChanged;
 
   bool get isSpeaking => _isSpeaking;
   String get activeVoiceLabel => _activeVoiceLabel;
+  String get lastUsedEngine => _lastUsedEngine;
 
   static const _femaleNames = [
     'aria',
@@ -244,21 +248,50 @@ class KoshiraVoiceService {
   Future<void> speak(String text, KoshiraVoiceSettings settings) async {
     final cleaned = cleanForSpeech(text);
     if (cleaned.isEmpty) return;
+
+    // 1. Optional Offline Natural Voice (Kokoro TTS) when enabled & installed
+    if (settings.voiceMode == KoshiraVoiceMode.offlineKokoro &&
+        settings.kokoroEngineInstalled &&
+        settings.installedKokoroVoice != null) {
+      final pack = settings.installedKokoroVoice!;
+      _activeVoiceLabel = 'Kokoro (${pack.voiceId})';
+      _isSpeaking = true;
+      onStateChanged?.call();
+
+      final playedOffline = await kokoro.speakOffline(
+        text: cleaned,
+        pack: pack,
+        speechRate: settings.speechRate,
+      );
+      if (playedOffline) {
+        _lastUsedEngine = 'Kokoro TTS (${pack.voiceId})';
+        _isSpeaking = false;
+        onStateChanged?.call();
+        return;
+      }
+      // Automatic fallback to system voice if offline Kokoro synthesis fails
+      _lastUsedEngine = 'System Voice (Auto Fallback from ${pack.voiceId})';
+    } else {
+      _lastUsedEngine = 'Online Voice (System)';
+    }
+
+    // 2. Online / System Voice (default, and automatic fallback for offline mode)
     await _ensureInitialized();
     try {
       await _tts.stop();
+      final effectiveChoice = settings.effectiveSystemFallbackChoice;
       await _tts.setSpeechRate(settings.speechRate.clamp(0.35, 0.65));
       await _tts.setPitch(
-        settings.voiceChoice == KoshiraVoiceChoice.bestFemale ? 1.03 : 0.94,
+        effectiveChoice == KoshiraVoiceChoice.bestFemale ? 1.03 : 0.94,
       );
       await _tts.setVolume(1.0);
 
-      final picked = pickBestVoice(_cachedVoices, settings.voiceChoice);
+      final picked = pickBestVoice(_cachedVoices, effectiveChoice);
       if (picked != null) {
         _activeVoiceLabel = picked['name']!;
         await _tts.setVoice(picked);
       } else {
-        _activeVoiceLabel = settings.voiceChoice.label;
+        _activeVoiceLabel = effectiveChoice.label;
       }
 
       _isSpeaking = true;
@@ -282,6 +315,7 @@ class KoshiraVoiceService {
   }
 
   Future<void> stop() async {
+    await kokoro.stop();
     try {
       await _tts.stop();
     } catch (_) {}

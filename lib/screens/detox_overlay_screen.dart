@@ -121,6 +121,26 @@ class _DetoxOverlayScreenState extends State<DetoxOverlayScreen> {
                               letterSpacing: 1.0,
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          InkWell(
+                            onTap: () {
+                              if (provider.isSpeaking) {
+                                provider.stopSpeaking();
+                              } else {
+                                final spoken = isHard
+                                    ? 'Detox Mode active. You committed to this focus session. Stay on track. Return to your goal: ${dm.currentFocusGoal}.'
+                                    : 'Detox Mode active. ${_softMessages[msgIndex]}';
+                                provider.speakText(spoken);
+                              }
+                            },
+                            child: Icon(
+                              provider.isSpeaking
+                                  ? Icons.stop_rounded
+                                  : Icons.volume_up_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
                         ],
                       ),
                     ),

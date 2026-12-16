@@ -10,6 +10,7 @@ import '../services/calendar_sync_service.dart';
 import '../services/device_bridge.dart';
 import '../services/google_cloud_sync_service.dart';
 import '../services/ics_import_service.dart';
+import '../services/kokoro_tts_service.dart';
 import '../services/koshira_voice_service.dart';
 import '../services/morning_briefing_service.dart';
 import '../services/natural_language_parser.dart';
@@ -94,6 +95,9 @@ class AuraProvider extends ChangeNotifier {
   String? _activeDetoxBlockedTarget;
   bool _isListeningVoice = false;
   String _voiceStatusMessage = '';
+  bool _isInstallingKokoro = false;
+  double _kokoroInstallProgress = 0.0;
+  String _kokoroInstallStatus = '';
   bool _isFocusSessionFullscreen = false;
   bool _isActiveSessionResearch = false;
   ProductivityCommandOutcome? _lastAssistantCommandOutcome;
@@ -168,6 +172,9 @@ class AuraProvider extends ChangeNotifier {
   bool get isSpeaking => voiceService.isSpeaking;
   bool get isListeningVoice => _isListeningVoice;
   String get voiceStatusMessage => _voiceStatusMessage;
+  bool get isInstallingKokoro => _isInstallingKokoro;
+  double get kokoroInstallProgress => _kokoroInstallProgress;
+  String get kokoroInstallStatus => _kokoroInstallStatus;
   bool get isFocusSessionFullscreen => _isFocusSessionFullscreen;
   bool get isActiveSessionResearch => _isActiveSessionResearch;
   String? get activeDetoxBlockedTarget => _activeDetoxBlockedTarget;
@@ -1074,6 +1081,9 @@ class AuraProvider extends ChangeNotifier {
               quietHours: _quietHours,
             ),
           );
+          if (_voicePrefs.speakReminders) {
+            unawaited(speakReminder(rem));
+          }
           notifyListeners();
         }
       }
@@ -1143,12 +1153,81 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  // --- Simplified 2-Voice System, Optional Wake Word & Draggable FAB Position ---
+  // --- Unified Voice System (Online/System + Optional Kokoro Offline Packs) ---
+
+  bool get _hasVoiceReadoutsActive =>
+      _voicePrefs.voiceMode == KoshiraVoiceMode.offlineKokoro ||
+      _voicePrefs.speakMorningBriefing ||
+      _voicePrefs.speakAssistantReplies ||
+      _voicePrefs.speakReminders;
 
   Future<void> updateVoicePrefs(KoshiraVoiceSettings next) async {
     _voicePrefs = next;
     notifyListeners();
     await _storage.saveKoshiraVoice(_voicePrefs.toJson());
+  }
+
+  Future<void> setVoiceMode(KoshiraVoiceMode mode) async {
+    await updateVoicePrefs(_voicePrefs.copyWith(voiceMode: mode));
+  }
+
+  /// Installs the Kokoro TTS engine (if needed) and **ONLY ONE** selected
+  /// offline voice (`af_heart` or `am_michael`), then sets it as the default
+  /// voice across Koshira. Never downloads or retains both voices.
+  Future<KokoroInstallResult> installKokoroVoicePack(
+    KokoroVoicePack pack, {
+    bool simulateForTesting = false,
+  }) async {
+    if (_isInstallingKokoro) {
+      return const KokoroInstallResult(
+        success: false,
+        message: 'Installation already in progress.',
+      );
+    }
+    _isInstallingKokoro = true;
+    _kokoroInstallProgress = 0.02;
+    _kokoroInstallStatus = 'Preparing ${pack.displayName}...';
+    notifyListeners();
+
+    try {
+      final result = await voiceService.kokoro.installSingleVoicePack(
+        pack,
+        simulateForTesting: simulateForTesting,
+        onProgress: (progress, status) {
+          _kokoroInstallProgress = progress;
+          _kokoroInstallStatus = status;
+          notifyListeners();
+        },
+      );
+      if (result.success) {
+        await updateVoicePrefs(
+          _voicePrefs.copyWith(
+            voiceMode: KoshiraVoiceMode.offlineKokoro,
+            kokoroEngineInstalled: true,
+            installedKokoroVoice: pack,
+            voiceChoice: pack.fallbackVoiceChoice,
+          ),
+        );
+      }
+      _kokoroInstallStatus = result.message;
+      return result;
+    } finally {
+      _isInstallingKokoro = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> uninstallKokoroVoicePack() async {
+    await voiceService.kokoro.uninstallAll();
+    _kokoroInstallProgress = 0.0;
+    _kokoroInstallStatus = 'Offline voice pack removed. Switched to Online Voice.';
+    await updateVoicePrefs(
+      _voicePrefs.copyWith(
+        voiceMode: KoshiraVoiceMode.onlineSystem,
+        kokoroEngineInstalled: false,
+        clearInstalledKokoroVoice: true,
+      ),
+    );
   }
 
   Future<void> speakText(String text) => voiceService.speak(text, _voicePrefs);
@@ -1161,6 +1240,24 @@ class AuraProvider extends ChangeNotifier {
 
   Future<void> speakReminder(ReminderItem rem) =>
       speakText('${rem.type.label}: ${rem.title}. ${rem.body}');
+
+  Future<void> announceResearchSession(String message) async {
+    if (_voicePrefs.speakResearchAnnouncements && _hasVoiceReadoutsActive) {
+      await speakText(message);
+    }
+  }
+
+  Future<void> announceDetoxMessage(String message) async {
+    if (_voicePrefs.speakDetoxMessages && _hasVoiceReadoutsActive) {
+      await speakText(message);
+    }
+  }
+
+  Future<void> announceFocusNotification(String message) async {
+    if (_voicePrefs.speakFocusNotifications && _hasVoiceReadoutsActive) {
+      await speakText(message);
+    }
+  }
 
   Future<void> speakDaySchedule(DateTime day) {
     final list = eventsForDay(day);
@@ -1254,6 +1351,12 @@ class AuraProvider extends ChangeNotifier {
     }
     _isFocusSessionFullscreen = true;
     notifyListeners();
+    final taskName = focusedTask?.title ?? _focusSettings.mode.label;
+    unawaited(
+      announceFocusNotification(
+        'Starting ${_focusSettings.focusMinutes} minute focus session on $taskName.',
+      ),
+    );
   }
 
   // --- Research Mode & Detox Mode (Organized in Focus Tab) ---
@@ -1263,6 +1366,11 @@ class AuraProvider extends ChangeNotifier {
     _researchMode = _researchMode.copyWith(currentProject: clean);
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
+    unawaited(
+      announceResearchSession(
+        'Research session started for ${_researchMode.currentProject}. Goal: ${_researchMode.currentGoal}.',
+      ),
+    );
   }
 
   Future<void> setResearchGoal(String goal) async {
@@ -1272,6 +1380,11 @@ class AuraProvider extends ChangeNotifier {
     _researchMode = _researchMode.copyWith(currentGoal: clean);
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
+    unawaited(
+      announceResearchSession(
+        'Research session started for ${_researchMode.currentProject}. Goal: ${_researchMode.currentGoal}.',
+      ),
+    );
   }
 
   Future<void> addResearchMilestone(String title) async {
@@ -1282,6 +1395,11 @@ class AuraProvider extends ChangeNotifier {
     _researchMode = _researchMode.copyWith(milestones: next);
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
+    unawaited(
+      announceResearchSession(
+        'Research session started for ${_researchMode.currentProject}. Goal: ${_researchMode.currentGoal}.',
+      ),
+    );
   }
 
   Future<void> toggleResearchMilestone(String id) async {
@@ -1291,6 +1409,11 @@ class AuraProvider extends ChangeNotifier {
     _researchMode = _researchMode.copyWith(milestones: next);
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
+    unawaited(
+      announceResearchSession(
+        'Research session started for ${_researchMode.currentProject}. Goal: ${_researchMode.currentGoal}.',
+      ),
+    );
   }
 
   Future<void> deleteResearchMilestone(String id) async {
@@ -1298,6 +1421,11 @@ class AuraProvider extends ChangeNotifier {
     _researchMode = _researchMode.copyWith(milestones: next);
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
+    unawaited(
+      announceResearchSession(
+        'Research session started for ${_researchMode.currentProject}. Goal: ${_researchMode.currentGoal}.',
+      ),
+    );
   }
 
   Future<TodoItem> createResearchTask(
@@ -1367,6 +1495,11 @@ class AuraProvider extends ChangeNotifier {
     );
     notifyListeners();
     await _storage.saveResearchMode(_researchMode.toJson());
+    unawaited(
+      announceResearchSession(
+        'Research session started for ${_researchMode.currentProject}. Goal: ${_researchMode.currentGoal}.',
+      ),
+    );
   }
 
   Future<void> continuePreviousResearchSession() async {
@@ -1411,6 +1544,10 @@ class AuraProvider extends ChangeNotifier {
     );
     notifyListeners();
     await _storage.saveDetoxMode(_detoxMode.toJson());
+    final msg = _detoxMode.blockMode == DetoxBlockMode.hardBlock
+        ? 'Detox Mode active. You committed to this focus session. Stay on track and return to your goal.'
+        : 'Detox Mode active. Stay focused. Your future self will thank you.';
+    unawaited(announceDetoxMessage(msg));
   }
 
   void dismissDetoxBlockOverlay({bool allowSoftGrace = false}) {
@@ -2410,6 +2547,7 @@ class AuraProvider extends ChangeNotifier {
         _breakReminderPending = true;
         _breakReminderMessage =
             'Great $completedMins-minute ${_focusSettings.mode.label}! Take a $breakMins-minute break to stretch and hydrate.';
+        unawaited(announceFocusNotification(_breakReminderMessage));
         await addCustomReminder(
           title: 'Focus Break Reminder ($breakMins min)',
           body: _breakReminderMessage,

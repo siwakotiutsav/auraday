@@ -175,6 +175,16 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.1.3',
+      date: '2026-12-15',
+      highlights: [
+        'Added optional Offline Natural AI Voice Packs powered by Kokoro TTS (Female: af_heart, Male: am_michael) while keeping all existing Online/System voices intact.',
+        'Enforced on-demand single-voice installation: Kokoro engine and ONLY ONE selected voice pack download when you opt into Offline Natural Voice, keeping base app size small.',
+        'Added Voice Mode selector (Online Voice default vs Offline Natural Voice) with install prompt, single-voice switching, and uninstall option in Voice Settings.',
+        'Unified the selected voice across Morning Briefings, Reminders, AI Assistant Responses, Research Mode Announcements, Detox Mode Messages, and Focus Session Notifications — with automatic system-voice fallback if offline speech ever fails.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.1.2',
       date: '2026-12-15',
       highlights: [

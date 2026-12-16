@@ -2,6 +2,13 @@
 
 All notable changes to **Koshira** are documented here.
 
+## [4.1.3] - 2026-12-15
+### Voice System Rework — Optional Kokoro TTS Offline Natural AI Voice Packs
+- **Preserved Online/System Voice (Default):** All existing OS natural/neural voice functionality (*Best Female Voice* / *Best Male Voice*) remains untouched as the lightweight default with zero extra downloads.
+- **Optional Kokoro TTS Offline Natural Voice Packs:** Added **Voice Mode** (`Online Voice` vs `Offline Natural Voice`) in **Settings → Voice & Wake Word Settings**, supporting **Female (`af_heart`)** and **Male (`am_michael`)** Kokoro TTS neural voices.
+- **Strict Single-Voice On-Demand Install:** Prompted only when the user selects **Offline Natural Voice** — installs the Kokoro engine + **ONLY ONE** chosen voice (automatically deleting the previous voice pack when switching so both are never downloaded together and the base app installer stays small).
+- **Unified Voice Across All 6 App Features + Automatic Fallback:** Uses the selected voice across **Morning Briefings**, **Reminders**, **AI Assistant Responses**, **Research Mode Announcements**, **Detox Mode Messages**, and **Focus Session Notifications**, falling back seamlessly to the system voice if offline speech ever fails.
+
 ## [4.1.2] - 2026-12-15
 ### UI Refinement, Unified Focus Productivity Center, Fullscreen Sessions & Detox Enforcement
 - **Todo & Calendar Header Fixes:** Placed each page title cleanly on its own top row with dedicated action button rows underneath (*To-Do Wizard / New List / Briefing / Reminders / Account* on Todo; *Sync / Wizards / Add Event / Read Agenda* on Calendar).
