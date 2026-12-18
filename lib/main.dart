@@ -33,12 +33,13 @@ class AuraDayApp extends StatefulWidget {
   State<AuraDayApp> createState() => _AuraDayAppState();
 }
 
-class _AuraDayAppState extends State<AuraDayApp> {
+class _AuraDayAppState extends State<AuraDayApp> with WidgetsBindingObserver {
   late final AuraProvider _provider;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _provider = AuraProvider()
       ..initialize(
         fetchLiveWeather: widget.fetchLiveWeather,
@@ -48,7 +49,18 @@ class _AuraDayAppState extends State<AuraDayApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _provider.handleAppLifecycleState(state);
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    _provider.handleMemoryPressure();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _provider.dispose();
     super.dispose();
   }

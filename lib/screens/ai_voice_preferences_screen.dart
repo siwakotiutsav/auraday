@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/models.dart';
+import '../services/device_bridge.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
 
@@ -29,15 +30,27 @@ class AiPreferencesScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Koshira Productivity Assistant',
+                    'Koshira AI & Gemini Settings',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Priority: 1) Best free online model (Google Gemini 2.5 Flash / OpenRouter free tier) '
-                    '→ 2) Optional Local / NPU AI (Ollama or Snapdragon X Elite Foundry Local) '
-                    '→ 3) Instant built-in on-device productivity engine.',
+                    'Supports unrestricted general-purpose Gemini conversations (science, coding, exams, research, ideas) plus validated Koshira actions. Default free-tier model: gemini-2.5-flash (auto-fallback to gemini-2.5-flash-lite on quota limits).',
                     style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: aura.primaryAccent.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: aura.glassBorder),
+                    ),
+                    child: const Text(
+                      'Privacy: Prompts are sent to Gemini servers only when you ask a cloud AI question. Koshira NEVER uploads your full database — only scoped task/calendar context needed for workspace commands is included.',
+                      style: TextStyle(fontSize: 12, height: 1.35),
+                    ),
                   ),
                   const SizedBox(height: 14),
                   DropdownButtonFormField<ExecutionPrivacyMode>(
@@ -106,7 +119,7 @@ class AiPreferencesScreen extends StatelessWidget {
                     },
                   ),
                   const SizedBox(height: 12),
-                  if (ai.provider == AiProviderType.gemini)
+                  if (ai.provider == AiProviderType.gemini) ...[
                     TextFormField(
                       key: const ValueKey('pref_gemini_key'),
                       initialValue: ai.geminiApiKey,
@@ -117,8 +130,40 @@ class AiPreferencesScreen extends StatelessWidget {
                       ),
                       onChanged: (v) => provider
                           .updateAiSettings(ai.copyWith(geminiApiKey: v)),
-                    )
-                  else if (ai.provider == AiProviderType.openrouter)
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: provider.isCheckingGeminiModels
+                              ? null
+                              : () => provider.checkGeminiModels(),
+                          icon: provider.isCheckingGeminiModels
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.verified_outlined, size: 16),
+                          label: const Text('Check Model Availability'),
+                        ),
+                      ],
+                    ),
+                    if (provider.lastModelCheck != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        provider.lastModelCheck!.message,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: provider.lastModelCheck!.ok
+                                  ? aura.googleBadge
+                                  : Colors.orangeAccent,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
+                  ] else if (ai.provider == AiProviderType.openrouter)
                     TextFormField(
                       key: const ValueKey('pref_openrouter_key'),
                       initialValue: ai.openrouterApiKey,
@@ -305,7 +350,7 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Device/System Voice is active by default. Built-in Kokoro TTS offline voices (af_heart & am_michael) require zero downloads, load only during speech, and release resources when idle.',
+                    'Device Voice is active by default. Koshira Female (af_heart) and Koshira Male (am_michael) preload on startup when selected for fast offline neural speech and NEVER silently fall back to Device Voice.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 12),
@@ -388,7 +433,10 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                   ],
 
                   const SizedBox(height: 12),
-                  Row(
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       FilledButton.tonalIcon(
                         onPressed: () {
@@ -404,18 +452,96 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                               : Icons.play_arrow_rounded,
                         ),
                         label: Text(
-                          provider.isSpeaking ? 'Stop Preview' : 'Preview Voice',
+                          provider.isSpeaking ? 'Stop' : 'Preview Voice',
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          vp.activeVoiceSummary,
-                          style: Theme.of(context).textTheme.bodySmall,
+                      if (provider.isSpeaking)
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            if (provider.isSpeechPaused) {
+                              provider.resumeSpeaking();
+                            } else {
+                              provider.pauseSpeaking();
+                            }
+                          },
+                          icon: Icon(
+                            provider.isSpeechPaused
+                                ? Icons.play_arrow_rounded
+                                : Icons.pause_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            provider.isSpeechPaused ? 'Resume' : 'Pause',
+                          ),
                         ),
+                      Chip(
+                        avatar: Icon(
+                          provider.kokoroReadiness == KokoroReadinessState.ready
+                              ? Icons.check_circle_rounded
+                              : provider.kokoroReadiness ==
+                                      KokoroReadinessState.loading
+                                  ? Icons.hourglass_top_rounded
+                                  : provider.kokoroReadiness ==
+                                          KokoroReadinessState.error
+                                      ? Icons.error_outline_rounded
+                                      : Icons.circle_outlined,
+                          size: 16,
+                          color: provider.kokoroReadiness ==
+                                  KokoroReadinessState.error
+                              ? Colors.orangeAccent
+                              : aura.primaryAccent,
+                        ),
+                        label: Text(provider.kokoroReadiness.label),
                       ),
                     ],
                   ),
+                  if (provider.lastSpeechError != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.redAccent.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            provider.lastSpeechError!.message,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              FilledButton.tonalIcon(
+                                onPressed: () => provider.retryLastSpeech(),
+                                icon: const Icon(Icons.refresh_rounded, size: 16),
+                                label: const Text('Retry'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    provider.switchToDeviceVoiceAndRetry(),
+                                icon: const Icon(
+                                  Icons.record_voice_over_outlined,
+                                  size: 16,
+                                ),
+                                label: const Text('Switch to Device Voice'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
@@ -424,10 +550,7 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                       vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: (provider.voiceService.usedFallbackOnLastSpeech
-                              ? Colors.orangeAccent
-                              : aura.primaryAccent)
-                          .withValues(alpha: 0.10),
+                      color: aura.primaryAccent.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(color: aura.glassBorder),
                     ),
@@ -623,10 +746,57 @@ class _VoicePreferencesScreenState extends State<VoicePreferencesScreen> {
                     value: vp.wakeWordEnabled,
                     onChanged: (v) =>
                         _handleVoiceActivationToggle(context, provider, v),
-                    title: const Text('Enable Wake Phrase Activation'),
-                    subtitle: const Text(
-                      'Optional — requests microphone permission only when turned on.',
+                    title: const Text('Enable Offline Wake Phrase (Sherpa-ONNX KWS)'),
+                    subtitle: Text(
+                      'Dedicated 5 MB offline keyword spotter · Pipeline: ${provider.voicePipelineStage.label}',
                     ),
+                  ),
+                  if (provider.isWakeWordListening) ...[
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.graphic_eq_rounded,
+                          size: 16,
+                          color: aura.googleBadge,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: (provider.micActivityLevel * 4).clamp(0.05, 1.0),
+                            minHeight: 5,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: vp.confirmVoiceTranscript,
+                    onChanged: (v) => provider.updateVoicePrefs(
+                      vp.copyWith(confirmVoiceTranscript: v),
+                    ),
+                    title: const Text('Review Recognized Text Before Executing'),
+                    subtitle: const Text(
+                      'Shows offline Sherpa-ONNX transcription so you can edit errors before running.',
+                    ),
+                  ),
+                  Builder(
+                    builder: (_) {
+                      final bgCap = DeviceBridge.backgroundWakeWordCapability();
+                      return SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: vp.backgroundWakeWordEnabled && bgCap.supported,
+                        onChanged: (!vp.wakeWordEnabled || !bgCap.supported)
+                            ? null
+                            : (v) => provider.updateVoicePrefs(
+                                  vp.copyWith(backgroundWakeWordEnabled: v),
+                                ),
+                        title: const Text('Background Wake-Word Listening (Optional)'),
+                        subtitle: Text(bgCap.description),
+                      );
+                    },
                   ),
                   const SizedBox(height: 10),
                   TextField(

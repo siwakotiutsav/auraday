@@ -56,12 +56,15 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
 
   AiActionType _selectedAction = AiActionType.planMyWeek;
   final _promptCtrl = TextEditingController();
+  final _transcriptEditCtrl = TextEditingController();
+  String? _lastSyncedTranscript;
   bool _showSettings = false;
   bool _hasInteracted = false;
 
   @override
   void dispose() {
     _promptCtrl.dispose();
+    _transcriptEditCtrl.dispose();
     super.dispose();
   }
 
@@ -69,7 +72,8 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final clean = raw.trim();
     if (clean.isEmpty || provider.isAiBusy) return;
     setState(() => _hasInteracted = true);
-    await provider.executeProductivityCommand(clean);
+    _promptCtrl.clear();
+    await provider.sendAssistantMessage(clean);
   }
 
   Future<void> _handlePushToTalk(
@@ -106,97 +110,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     }
 
     setState(() => _hasInteracted = true);
+    if (provider.isListeningVoice) {
+      await provider.stopActiveVoiceCapture();
+      return;
+    }
     final heard = await provider.captureVoiceCommand(requireWakePhrase: false);
     if (heard != null && heard.isNotEmpty) {
       _promptCtrl.text = heard;
-      return;
-    }
-
-    // If OS speech recognizer returned empty / unavailable, open a zero-setup
-    // Voice Command picker & dictation sheet so the user is never stuck.
-    if (!context.mounted) return;
-    final fallbackCtrl = TextEditingController();
-    const voiceExamples = [
-      'Hey Koshira, create a task.',
-      'Hey Koshira, plan my week.',
-      'Hey Koshira, mark task complete.',
-      'Hey Koshira, start a focus session.',
-    ];
-    final chosen = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          MediaQuery.of(ctx).viewInsets.bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.mic_rounded),
-                const SizedBox(width: 8),
-                Text(
-                  'Voice Command',
-                  style: Theme.of(ctx).textTheme.titleLarge,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'No audio was detected. Speak again or pick / dictate a command below:',
-              style: Theme.of(ctx).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: fallbackCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'e.g., Hey Koshira, create a task to finish lab notes',
-              ),
-              onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: voiceExamples
-                  .map(
-                    (ex) => ActionChip(
-                      label: Text(ex, style: const TextStyle(fontSize: 12)),
-                      onPressed: () => Navigator.pop(ctx, ex),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  onPressed: () => Navigator.pop(ctx, fallbackCtrl.text.trim()),
-                  icon: const Icon(Icons.send_rounded, size: 18),
-                  label: const Text('Run Command'),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-    if (chosen != null && chosen.isNotEmpty) {
-      _promptCtrl.text = chosen;
-      await provider.executeProductivityCommand(chosen, speakOutcome: true);
     }
   }
 
@@ -207,8 +127,18 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     final ai = provider.aiSettings;
     final resp = provider.lastAiResponse;
     final lastCmd = provider.lastAssistantCommandOutcome;
-    final showExecutivePanel =
-        _hasInteracted || lastCmd != null || resp != null;
+    final showExecutivePanel = _hasInteracted ||
+        lastCmd != null ||
+        resp != null ||
+        provider.chatMessages.isNotEmpty;
+
+    if (provider.pendingVoiceTranscript != null &&
+        _lastSyncedTranscript != provider.pendingVoiceTranscript) {
+      _lastSyncedTranscript = provider.pendingVoiceTranscript;
+      _transcriptEditCtrl.text = provider.pendingVoiceTranscript!;
+    } else if (provider.pendingVoiceTranscript == null) {
+      _lastSyncedTranscript = null;
+    }
 
     return Scaffold(
       body: ListView(
@@ -298,7 +228,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                       textInputAction: TextInputAction.send,
                       decoration: InputDecoration(
                         hintText:
-                            'Ask Koshira... e.g., "Plan my week" or "Hey Koshira, create a task"',
+                            'Ask anything ("Explain quantum mechanics") or manage tasks ("Plan my week")...',
                         suffixIcon: IconButton(
                           tooltip: 'Push-to-Talk Voice Command',
                           onPressed: provider.isAiBusy
@@ -341,20 +271,297 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
                         ),
                       ],
                     ),
-                    if (provider.voiceStatusMessage.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        provider.voiceStatusMessage,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    if (provider.voicePipelineStage != VoicePipelineStage.idle ||
+                        provider.voiceStatusMessage.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(
+                            provider.isListeningVoice
+                                ? Icons.mic_rounded
+                                : provider.isSpeaking
+                                    ? Icons.volume_up_rounded
+                                    : Icons.hearing_rounded,
+                            size: 16,
+                            color: aura.primaryAccent,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            provider.voicePipelineStage.label,
+                            style: TextStyle(
                               color: aura.primaryAccent,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
                             ),
+                          ),
+                          if (provider.isSpeaking) ...[
+                            const Spacer(),
+                            TextButton.icon(
+                              onPressed: () => provider.stopSpeaking(),
+                              icon: const Icon(Icons.stop_rounded, size: 16),
+                              label: const Text('Stop'),
+                            ),
+                          ],
+                        ],
                       ),
+                      if (provider.isListeningVoice ||
+                          provider.isWakeWordListening) ...[
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: (provider.micActivityLevel * 4).clamp(0.05, 1.0),
+                          minHeight: 4,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ],
+                      if (provider.voiceStatusMessage.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          provider.voiceStatusMessage,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
                     ],
                   ],
                 ),
               ),
             ),
+
+            // Editable Live Offline Transcript Confirmation Card
+            if (provider.pendingVoiceTranscript != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: aura.primaryAccent.withValues(alpha: 0.10),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Recognized Speech (Offline Sherpa-ONNX) — Edit if needed:',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _transcriptEditCtrl,
+                        decoration: const InputDecoration(
+                          hintText: 'Edit recognized command...',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () =>
+                                provider.cancelPendingVoiceTranscript(),
+                            child: const Text('Cancel'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton.icon(
+                            onPressed: () => provider
+                                .confirmPendingVoiceTranscript(
+                              _transcriptEditCtrl.text,
+                            ),
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: const Text('Run Command'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            // Explicit Kokoro / Speech Error Banner (Never Silent Fallback!)
+            if (provider.lastSpeechError != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: Colors.redAccent.withValues(alpha: 0.12),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        provider.lastSpeechError!.message,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton.tonalIcon(
+                            onPressed: () => provider.retryLastSpeech(),
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('Retry'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () =>
+                                provider.switchToDeviceVoiceAndRetry(),
+                            child: const Text('Switch to Device Voice'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            // Destructive / Significant AI Action Confirmation Gate
+            if (provider.pendingAiAction != null) ...[
+              const SizedBox(height: 12),
+              Card(
+                color: Colors.orangeAccent.withValues(alpha: 0.14),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.orangeAccent,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Confirmation Required',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(provider.pendingAiAction!.confirmationPrompt),
+                      const SizedBox(height: 10),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => provider.cancelPendingAiAction(),
+                            child: const Text('Cancel'),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: () => provider.confirmPendingAiAction(),
+                            child: const Text('Confirm'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+
+            // Multi-Turn General & Productivity Conversation History
+            if (provider.chatMessages.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    'Conversation',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => provider.clearChatHistory(),
+                    child: const Text('Clear'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ...provider.chatMessages.map((msg) {
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  color: msg.isUser
+                      ? aura.primaryAccent.withValues(alpha: 0.14)
+                      : null,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              msg.isUser
+                                  ? Icons.person_outline_rounded
+                                  : Icons.auto_awesome_rounded,
+                              size: 16,
+                              color: aura.primaryAccent,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                msg.isUser
+                                    ? 'You'
+                                    : (msg.providerLabel ?? 'Koshira AI'),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(color: aura.primaryAccent),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (msg.actionBadge != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: aura.primaryAccent
+                                      .withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  msg.actionBadge!,
+                                  style: const TextStyle(fontSize: 10.5),
+                                ),
+                              ),
+                            if (!msg.isUser && msg.text.isNotEmpty)
+                              IconButton(
+                                visualDensity: VisualDensity.compact,
+                                tooltip: provider.isSpeaking
+                                    ? 'Stop Speaking'
+                                    : 'Read Aloud',
+                                onPressed: () {
+                                  if (provider.isSpeaking) {
+                                    provider.stopSpeaking();
+                                  } else {
+                                    provider.speakText(
+                                      msg.text,
+                                      sourceTag: 'chat_readout',
+                                    );
+                                  }
+                                },
+                                icon: Icon(
+                                  provider.isSpeaking
+                                      ? Icons.stop_circle_outlined
+                                      : Icons.volume_up_outlined,
+                                  size: 18,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          msg.isStreaming && msg.text.isEmpty
+                              ? 'Streaming response...'
+                              : msg.text,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(height: 1.45),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+            ],
 
             const SizedBox(height: 14),
 

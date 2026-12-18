@@ -3,6 +3,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <application
         android:label="Koshira"
         android:name="${applicationName}"
@@ -41,6 +43,10 @@
                 <data android:scheme="com.googleusercontent.apps.905343575740-bm30khlevvns3nuq67qm9ss71qrgaqqt"/>
             </intent-filter>
         </activity>
+        <service
+            android:name=".KoshiraWakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

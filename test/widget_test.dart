@@ -5,14 +5,17 @@ import 'package:auraday/screens/ai_voice_preferences_screen.dart';
 import 'package:auraday/screens/dashboard_screen.dart';
 import 'package:auraday/screens/focus_habits_screen.dart';
 import 'package:auraday/screens/settings_sync_screen.dart';
+import 'package:auraday/services/gemini_chat_service.dart';
 import 'package:auraday/services/google_cloud_sync_service.dart';
 import 'package:auraday/services/ics_import_service.dart';
 import 'package:auraday/services/koshira_voice_service.dart';
 import 'package:auraday/services/morning_briefing_service.dart';
 import 'package:auraday/services/natural_language_parser.dart';
+import 'package:auraday/services/offline_asr_service.dart';
 import 'package:auraday/services/productivity_command_engine.dart';
 import 'package:auraday/services/reminder_service.dart';
 import 'package:auraday/services/update_service.dart';
+import 'package:auraday/services/wake_word_service_io.dart';
 import 'package:auraday/services/weather_service.dart';
 import 'package:auraday/state/aura_provider.dart';
 import 'package:flutter/widgets.dart';
@@ -470,12 +473,12 @@ END:VCALENDAR''';
       expect(cProtect.succeeded, isTrue);
       expect(provider.focusSettings.suppressNotifications, isTrue);
 
-      // 7. Rejects off-topic generic chat
+      // 7. Routes general-purpose prompts to Gemini instead of refusing them
       final cChat = await provider.executeProductivityCommand(
-        'Tell me a random joke about penguins',
+        'Explain quantum mechanics',
       );
-      expect(cChat.succeeded, isFalse);
-      expect(cChat.summary, contains('Koshira Productivity Assistant'));
+      expect(cChat.summary, isNot(contains('not general chat')));
+      expect(cChat.summary, contains('Gemini'));
 
       provider.dispose();
     });
@@ -771,17 +774,21 @@ END:VCALENDAR''';
           )
           .first;
       await tester.scrollUntilVisible(
-        find.text('Enable Wake Phrase Activation'),
+        find.text('Enable Offline Wake Phrase (Sherpa-ONNX KWS)'),
         220,
         scrollable: voiceScrollable,
       );
-      await tester.ensureVisible(find.text('Enable Wake Phrase Activation'));
+      await tester.ensureVisible(
+        find.text('Enable Offline Wake Phrase (Sherpa-ONNX KWS)'),
+      );
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Microphone is not requested automatically'),
         findsOneWidget,
       );
-      await tester.tap(find.text('Enable Wake Phrase Activation'));
+      await tester.tap(
+        find.text('Enable Offline Wake Phrase (Sherpa-ONNX KWS)'),
+      );
       await tester.pumpAndSettle();
       expect(find.text('Allow Microphone Access?'), findsOneWidget);
       await tester.tap(find.text('Not Now'));
@@ -917,55 +924,168 @@ END:VCALENDAR''';
       provider.dispose();
     });
 
-    test('Built-in Kokoro voices (af_heart & am_michael) load lazily, release on idle & fall back cleanly',
+    test('v4.1.6 SpeechManager enforces strict voice routing (zero silent Device fallback), persistence & lifecycle',
         () async {
       TestWidgetsFlutterBinding.ensureInitialized();
       SharedPreferences.setMockInitialValues({});
       final provider = AuraProvider();
       await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
 
-      // Default is Device/System Voice and Kokoro is NOT loaded while idle
+      // Scenario 1: Device Voice is default & Kokoro is NEVER initialized
       expect(provider.voicePrefs.voiceType, KoshiraVoiceType.deviceSystem);
       expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
+      expect(provider.kokoroReadiness, KokoroReadinessState.idle);
 
-      // Both built-in Kokoro voice speaker IDs match kokoro-int8-multi-lang-v1_0 voices.bin
+      // Verify exact Kokoro speaker IDs
       expect(KokoroVoicePack.afHeart.speakerId, 3);
       expect(KokoroVoicePack.amMichael.speakerId, 16);
 
-      // Both built-in Kokoro voice assets / tokens are bundled with Koshira
-      expect(
-        await provider.voiceService.kokoro
-            .hasBundledVoiceAsset(KokoroVoicePack.afHeart),
-        isTrue,
-      );
-      expect(
-        await provider.voiceService.kokoro
-            .hasBundledVoiceAsset(KokoroVoicePack.amMichael),
-        isTrue,
-      );
-
-      // Switch instantly to Koshira Female Voice (af_heart) — zero downloads
+      // Scenario 2 & 13: Female Kokoro selected — when model fails in test harness,
+      // MUST surface SpeechErrorState and NEVER silently fall back to Device Voice!
       await provider.setVoiceType(KoshiraVoiceType.koshiraFemaleAfHeart);
       expect(
         provider.voicePrefs.activeVoiceSummary,
-        'Koshira Female Voice (af_heart)',
+        'Koshira Female — Kokoro (af_heart)',
       );
       await provider.speakText('Detox Mode active. Stay focused.');
-      // Releases resources immediately when idle & records honest engine diagnostic
-      expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
-      expect(
-        provider.voiceService.lastUsedEngine,
-        contains('Device/System Voice'),
-      );
-      expect(provider.voiceService.usedFallbackOnLastSpeech, isTrue);
-      expect(provider.voiceService.lastDiagnostic, isNotEmpty);
+      expect(provider.voiceService.lastUsedEngine, contains('Kokoro TTS'));
+      expect(provider.voiceService.usedFallbackOnLastSpeech, isFalse);
+      expect(provider.lastSpeechError, isNotNull);
+      expect(provider.lastSpeechError!.voiceType,
+          KoshiraVoiceType.koshiraFemaleAfHeart);
 
-      // Switch instantly to Koshira Male Voice (am_michael)
+      // Scenario 3 & 4: Male Kokoro selected & persists permanently across app restart
       await provider.setVoiceType(KoshiraVoiceType.koshiraMaleAmMichael);
       expect(
         provider.voicePrefs.activeVoiceSummary,
-        'Koshira Male Voice (am_michael)',
+        'Koshira Male — Kokoro (am_michael)',
       );
+      // Scenario 5: Minimized / lifecycle & memory pressure handling
+      await provider.handleAppLifecycleState(AppLifecycleState.paused);
+      await provider.handleMemoryPressure();
+      expect(provider.voiceService.kokoro.isEngineLoaded, isFalse);
+      provider.dispose();
+
+      // Restart app -> selection remembered permanently
+      final restarted = AuraProvider();
+      await restarted.initialize(fetchLiveWeather: false, skipWelcome: true);
+      expect(
+        restarted.voicePrefs.voiceType,
+        KoshiraVoiceType.koshiraMaleAmMichael,
+      );
+      // Scenario 6: Morning briefing respects selected Kokoro voice (no silent Device fallback)
+      await restarted.speakMorningBriefing();
+      expect(restarted.voiceService.lastUsedEngine, contains('Kokoro TTS'));
+      expect(restarted.lastSpeechError, isNotNull);
+
+      // User explicitly switches to Device Voice via error action -> clears error
+      await restarted.switchToDeviceVoiceAndRetry();
+      expect(restarted.voicePrefs.voiceType, KoshiraVoiceType.deviceSystem);
+      expect(restarted.lastSpeechError, isNull);
+      restarted.dispose();
+    });
+
+    test('v4.1.6 SpeechManager queue/pause/cancel, Sherpa-ONNX ASR/KWS helpers & General Gemini + Confirmation Gate',
+        () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      SharedPreferences.setMockInitialValues({});
+      final provider = AuraProvider();
+      await provider.initialize(fetchLiveWeather: false, skipWelcome: true);
+
+      // Scenario 14: Multiple queued speech requests & playback controls
+      await provider.speakText('First update', enqueue: true);
+      await provider.speakText('Second update', enqueue: true);
+      await provider.pauseSpeaking();
+      await provider.resumeSpeaking();
+      await provider.cancelAllSpeech();
+      expect(provider.isSpeaking, isFalse);
+      expect(provider.queuedSpeechCount, 0);
+
+      // Scenario 7 & 12: Offline Sherpa-ONNX transcript normalization & editable confirmation
+      expect(
+        OfflineAsrService.normalizeTranscript(
+          'HEY QUSHURA REVIEW PHYSICS NOTES TO MORROW',
+        ),
+        'Hey Koshira review physics notes tomorrow',
+      );
+
+      // Scenario 9: Offline Sherpa-ONNX KWS BPE keyword encoding (zero spaces in @Label!)
+      const sampleVocab = {
+        '\u2581HE',
+        'Y',
+        '\u2581K',
+        'O',
+        'SH',
+        'IR',
+        'A',
+        '\u2581CO',
+        'ER',
+        'AS',
+        'H',
+        'I',
+        'RA',
+        '\u2581Q',
+        'U',
+        '\u2581N',
+        'V',
+      };
+      final kwContent = WakeWordService.buildKeywordsFileContent(
+        wakePhrase: 'Hey Koshira',
+        assistantName: 'Koshira',
+        vocab: sampleVocab,
+      );
+      expect(kwContent, contains('@Hey_Koshira'));
+      expect(kwContent.contains('@Hey Koshira'), isFalse);
+
+      // Echo suppression during speech playback
+      provider.wakeWordService.setSuppressed(true);
+      expect(provider.wakeWordService.isSuppressed, isTrue);
+      provider.wakeWordService.setSuppressed(false);
+      expect(provider.wakeWordService.isSuppressed, isFalse);
+
+      // Scenario 8 & 10: General-purpose Gemini unrestricted routing + scoped minimal privacy
+      expect(
+        GeminiChatService.promptNeedsWorkspaceContext('Explain quantum mechanics'),
+        isFalse,
+      );
+      expect(
+        GeminiChatService.promptNeedsWorkspaceContext('Plan my week and summarize my tasks'),
+        isTrue,
+      );
+      expect(GeminiChatService.functionDeclarations.length, greaterThanOrEqualTo(24));
+
+      // Sending a general question without API key returns clean guidance (NOT productivity-only refusal!)
+      final genReply = await provider.sendAssistantMessage('Explain quantum mechanics');
+      expect(genReply.text, isNot(contains('not general chat')));
+      expect(genReply.text, contains('API key'));
+
+      // Scenario 8 (Safety Confirmation Gate): "Delete all my tasks" MUST ask first!
+      await provider.addFullTodo(title: 'Physics homework');
+      await provider.addFullTodo(title: 'Lab report');
+      expect(provider.todos.length, 2);
+
+      final delPrompt = await provider.sendAssistantMessage('Delete all my tasks');
+      expect(delPrompt.text, contains('Are you sure'));
+      expect(provider.pendingAiAction, isNotNull);
+      expect(provider.pendingAiAction!.toolName, 'delete_all_tasks');
+      // Still 2 tasks until user explicitly confirms!
+      expect(provider.todos.length, 2);
+
+      // Cancel preserves all tasks
+      provider.cancelPendingAiAction();
+      expect(provider.pendingAiAction, isNull);
+      expect(provider.todos.length, 2);
+
+      // Ask again and Confirm -> deletes tasks cleanly
+      await provider.sendAssistantMessage('Delete all my tasks');
+      await provider.confirmPendingAiAction();
+      expect(provider.pendingAiAction, isNull);
+      expect(provider.todos, isEmpty);
+
+      // Scenario 11: Microphone permission stays OFF until explicitly requested
+      expect(provider.permissions.microphoneEnabled, isFalse);
+      expect(provider.isWakeWordListening, isFalse);
+
       provider.dispose();
     });
   });

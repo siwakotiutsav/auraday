@@ -5,24 +5,38 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
 import android.media.MediaPlayer
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : FlutterActivity() {
     private val oauthChannelName = "com.auraday/oauth_callback"
     private val deviceChannelName = "com.koshira.app/device"
+    private val micStreamChannelName = "com.koshira.app/mic_stream"
     private var oauthChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingSpeechResult: MethodChannel.Result? = null
     private var activePlayer: MediaPlayer? = null
     private var pendingPlayResult: MethodChannel.Result? = null
+    private val micRunning = AtomicBoolean(false)
+    private var micThread: Thread? = null
+    private var audioRecord: AudioRecord? = null
+    private var echoCanceler: AcousticEchoCanceler? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
         private const val REQ_VOICE_PERMISSIONS = 4101
@@ -61,9 +75,166 @@ class MainActivity : FlutterActivity() {
                     stopActivePlayer(completed = false)
                     result.success(true)
                 }
+                "hasMicrophonePermission" -> {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    result.success(granted)
+                }
+                "startWakeWordForegroundService" -> {
+                    val phrase = call.argument<String>("wakePhrase") ?: "Hey Koshira"
+                    val hasMic = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!hasMic) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val svc = Intent(this, KoshiraWakeWordService::class.java).apply {
+                                putExtra(KoshiraWakeWordService.EXTRA_WAKE_PHRASE, phrase)
+                            }
+                            ContextCompat.startForegroundService(this, svc)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
+                "stopWakeWordForegroundService" -> {
+                    try {
+                        stopService(Intent(this, KoshiraWakeWordService::class.java))
+                    } catch (_: Exception) {
+                    }
+                    result.success(true)
+                }
                 else -> result.notImplemented()
             }
         }
+
+        EventChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            micStreamChannelName
+        ).setStreamHandler(object : EventChannel.StreamHandler {
+            override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                if (events != null) {
+                    startMicCapture(events)
+                }
+            }
+
+            override fun onCancel(arguments: Any?) {
+                stopMicCapture()
+            }
+        })
+    }
+
+    private fun startMicCapture(events: EventChannel.EventSink) {
+        stopMicCapture()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            mainHandler.post {
+                events.error("PERMISSION_DENIED", "Microphone permission not granted", null)
+            }
+            return
+        }
+
+        val sampleRate = 16000
+        val minBuf = AudioRecord.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT
+        ).coerceAtLeast(3200)
+
+        try {
+            val rec = AudioRecord(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                sampleRate,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                minBuf * 2
+            )
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                rec.release()
+                mainHandler.post {
+                    events.error("MIC_INIT_FAILED", "AudioRecord failed to initialize", null)
+                }
+                return
+            }
+
+            if (AcousticEchoCanceler.isAvailable()) {
+                try {
+                    echoCanceler = AcousticEchoCanceler.create(rec.audioSessionId)?.apply {
+                        enabled = true
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
+            audioRecord = rec
+            micRunning.set(true)
+            rec.startRecording()
+
+            micThread = Thread {
+                val frameBytes = 3200 // 100ms at 16kHz 16-bit mono
+                val buf = ByteArray(frameBytes)
+                while (micRunning.get()) {
+                    val read = try {
+                        rec.read(buf, 0, buf.size)
+                    } catch (_: Exception) {
+                        -1
+                    }
+                    if (read > 0) {
+                        val copy = buf.copyOf(read)
+                        mainHandler.post {
+                            if (micRunning.get()) {
+                                events.success(copy)
+                            }
+                        }
+                    } else if (read < 0) {
+                        break
+                    }
+                }
+            }.apply {
+                name = "KoshiraMicCapture"
+                start()
+            }
+        } catch (e: Exception) {
+            stopMicCapture()
+            mainHandler.post {
+                events.error("MIC_ERROR", e.message ?: "Microphone capture failed", null)
+            }
+        }
+    }
+
+    private fun stopMicCapture() {
+        micRunning.set(false)
+        try {
+            audioRecord?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            echoCanceler?.release()
+        } catch (_: Exception) {
+        }
+        echoCanceler = null
+        try {
+            audioRecord?.release()
+        } catch (_: Exception) {
+        }
+        audioRecord = null
+        try {
+            micThread?.join(250)
+        } catch (_: Exception) {
+        }
+        micThread = null
+    }
+
+    override fun onDestroy() {
+        stopMicCapture()
+        stopActivePlayer(completed = false)
+        super.onDestroy()
     }
 
     private fun stopActivePlayer(completed: Boolean) {

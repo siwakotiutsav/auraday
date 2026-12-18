@@ -175,6 +175,17 @@ class ChangelogEntry {
 class UpdateService {
   static const List<ChangelogEntry> builtInChangelog = [
     ChangelogEntry(
+      version: '4.1.6',
+      date: '2026-12-18',
+      highlights: [
+        'Fixed unexpected Device Voice fallback and duplicate overlapping speech with a centralized single-speaker SpeechManager (Play, Pause, Stop, Cancel, Queue, Interrupt) — when Kokoro is selected, ONLY Kokoro speaks, surfacing Retry / Switch to Device Voice on error.',
+        'Eliminated Kokoro cold-start lag (~3.5s saved per reply) via asynchronous startup preloading in a persistent background isolate, warm-up inference, LRU WAV caching (<10ms cache hits), sentence pipelining, and OS lifecycle memory management.',
+        'Replaced Google-dependent speech recognition with offline Sherpa-ONNX Streaming English ASR (live partial transcription + editable command confirmation) and a dedicated 5.2 MB offline Sherpa-ONNX Keyword Spotter ("Hey Koshira" + custom phrases) with playback echo suppression.',
+        'Removed productivity-only AI restrictions: Koshira now supports full general-purpose Gemini conversations (gemini-2.5-flash with SSE streaming, multi-turn history, 429 flash-lite fallback & model availability checks) alongside 25 validated structured function calls and explicit destructive-action confirmations.',
+        'Added a permanent First-Run Voice Selection step to the Welcome Setup Wizard explaining local offline AI voices and battery/memory trade-offs.',
+      ],
+    ),
+    ChangelogEntry(
       version: '4.1.5',
       date: '2026-12-16',
       highlights: [

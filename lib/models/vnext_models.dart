@@ -281,8 +281,8 @@ extension AiProviderTypeX on AiProviderType {
   List<String> get recommendedModels => switch (this) {
         AiProviderType.gemini => const [
             'gemini-2.5-flash',
+            'gemini-2.5-flash-lite',
             'gemini-2.5-pro',
-            'gemini-2.0-flash',
           ],
         AiProviderType.openrouter => const [
             'google/gemini-2.0-flash-exp:free',
@@ -487,6 +487,110 @@ extension KoshiraVoiceChoiceX on KoshiraVoiceChoice {
       };
 }
 
+/// Lifecycle readiness state for the preloaded Kokoro ONNX neural voice engine.
+enum KokoroReadinessState { idle, loading, ready, error }
+
+extension KokoroReadinessStateX on KokoroReadinessState {
+  String get label => switch (this) {
+        KokoroReadinessState.idle => 'Idle (Not Loaded)',
+        KokoroReadinessState.loading => 'Preloading Kokoro...',
+        KokoroReadinessState.ready => 'Kokoro Ready (Preloaded)',
+        KokoroReadinessState.error => 'Kokoro Error',
+      };
+}
+
+/// Visual feedback stage for the coordinated Koshira voice pipeline.
+enum VoicePipelineStage {
+  idle,
+  wakeListening,
+  listening,
+  confirming,
+  processing,
+  executing,
+  speaking,
+}
+
+extension VoicePipelineStageX on VoicePipelineStage {
+  String get label => switch (this) {
+        VoicePipelineStage.idle => 'Ready',
+        VoicePipelineStage.wakeListening => 'Wake Word Active',
+        VoicePipelineStage.listening => 'Listening',
+        VoicePipelineStage.confirming => 'Confirm Command',
+        VoicePipelineStage.processing => 'Processing',
+        VoicePipelineStage.executing => 'Executing',
+        VoicePipelineStage.speaking => 'Speaking',
+      };
+}
+
+/// Structured error surfaced when the selected voice engine fails (no silent fallback).
+class SpeechErrorState {
+  final String message;
+  final String failedText;
+  final KoshiraVoiceType voiceType;
+  final DateTime occurredAt;
+
+  const SpeechErrorState({
+    required this.message,
+    required this.failedText,
+    required this.voiceType,
+    required this.occurredAt,
+  });
+}
+
+/// Conversational chat message for general-purpose & tool-augmented Gemini AI.
+class AiChatMessage {
+  final String id;
+  final bool isUser;
+  final String text;
+  final String? providerLabel;
+  final String? actionBadge;
+  final bool isStreaming;
+  final DateTime createdAt;
+
+  const AiChatMessage({
+    required this.id,
+    required this.isUser,
+    required this.text,
+    this.providerLabel,
+    this.actionBadge,
+    this.isStreaming = false,
+    required this.createdAt,
+  });
+
+  AiChatMessage copyWith({
+    String? text,
+    String? providerLabel,
+    String? actionBadge,
+    bool? isStreaming,
+  }) =>
+      AiChatMessage(
+        id: id,
+        isUser: isUser,
+        text: text ?? this.text,
+        providerLabel: providerLabel ?? this.providerLabel,
+        actionBadge: actionBadge ?? this.actionBadge,
+        isStreaming: isStreaming ?? this.isStreaming,
+        createdAt: createdAt,
+      );
+}
+
+/// Validated destructive or significant AI tool call awaiting explicit user confirmation.
+class PendingAiAction {
+  final String id;
+  final String toolName;
+  final Map<String, dynamic> arguments;
+  final String confirmationPrompt;
+  final String category;
+
+  const PendingAiAction({
+    required this.id,
+    required this.toolName,
+    required this.arguments,
+    required this.confirmationPrompt,
+    required this.category,
+  });
+}
+
 class KoshiraVoiceSettings {
   final KoshiraVoiceType voiceType;
   final KoshiraVoiceChoice voiceChoice;
@@ -499,6 +603,8 @@ class KoshiraVoiceSettings {
   final bool speakResearchAnnouncements; // Research Mode Updates
   final bool speakDetoxMessages; // Detox Mode Messages
   final bool wakeWordEnabled; // Strictly optional (off by default)
+  final bool backgroundWakeWordEnabled; // Strictly optional (off by default)
+  final bool confirmVoiceTranscript; // Show recognized text before executing
   final String assistantName; // Default: "Koshira"
   final String wakePhrase; // Default: "Hey Koshira"
 
@@ -514,6 +620,8 @@ class KoshiraVoiceSettings {
     this.speakResearchAnnouncements = true,
     this.speakDetoxMessages = true,
     this.wakeWordEnabled = false,
+    this.backgroundWakeWordEnabled = false,
+    this.confirmVoiceTranscript = true,
     this.assistantName = 'Koshira',
     this.wakePhrase = 'Hey Koshira',
   });
@@ -521,14 +629,15 @@ class KoshiraVoiceSettings {
   /// Concise summary of the currently selected voice type.
   String get activeVoiceSummary => switch (voiceType) {
         KoshiraVoiceType.deviceSystem =>
-            'Device/System Voice · ${voiceChoice.label}',
+            'Device Voice · ${voiceChoice.label}',
         KoshiraVoiceType.koshiraFemaleAfHeart =>
-            'Koshira Female Voice (af_heart)',
+            'Koshira Female — Kokoro (af_heart)',
         KoshiraVoiceType.koshiraMaleAmMichael =>
-            'Koshira Male Voice (am_michael)',
+            'Koshira Male — Kokoro (am_michael)',
       };
 
-  /// Effective system fallback choice matching the user's selected gender.
+  /// Effective system choice matching the user's selected gender (used only when
+  /// Device Voice is explicitly selected).
   KoshiraVoiceChoice get effectiveSystemFallbackChoice => switch (voiceType) {
         KoshiraVoiceType.koshiraFemaleAfHeart => KoshiraVoiceChoice.bestFemale,
         KoshiraVoiceType.koshiraMaleAmMichael => KoshiraVoiceChoice.bestMale,
@@ -547,6 +656,8 @@ class KoshiraVoiceSettings {
     bool? speakResearchAnnouncements,
     bool? speakDetoxMessages,
     bool? wakeWordEnabled,
+    bool? backgroundWakeWordEnabled,
+    bool? confirmVoiceTranscript,
     String? assistantName,
     String? wakePhrase,
   }) =>
@@ -567,6 +678,10 @@ class KoshiraVoiceSettings {
             speakResearchAnnouncements ?? this.speakResearchAnnouncements,
         speakDetoxMessages: speakDetoxMessages ?? this.speakDetoxMessages,
         wakeWordEnabled: wakeWordEnabled ?? this.wakeWordEnabled,
+        backgroundWakeWordEnabled:
+            backgroundWakeWordEnabled ?? this.backgroundWakeWordEnabled,
+        confirmVoiceTranscript:
+            confirmVoiceTranscript ?? this.confirmVoiceTranscript,
         assistantName: assistantName ?? this.assistantName,
         wakePhrase: wakePhrase ?? this.wakePhrase,
       );
@@ -583,6 +698,8 @@ class KoshiraVoiceSettings {
         'speakResearchAnnouncements': speakResearchAnnouncements,
         'speakDetoxMessages': speakDetoxMessages,
         'wakeWordEnabled': wakeWordEnabled,
+        'backgroundWakeWordEnabled': backgroundWakeWordEnabled,
+        'confirmVoiceTranscript': confirmVoiceTranscript,
         'assistantName': assistantName,
         'wakePhrase': wakePhrase,
       };
@@ -622,6 +739,9 @@ class KoshiraVoiceSettings {
           json['speakResearchAnnouncements'] as bool? ?? true,
       speakDetoxMessages: json['speakDetoxMessages'] as bool? ?? true,
       wakeWordEnabled: json['wakeWordEnabled'] as bool? ?? false,
+      backgroundWakeWordEnabled:
+          json['backgroundWakeWordEnabled'] as bool? ?? false,
+      confirmVoiceTranscript: json['confirmVoiceTranscript'] as bool? ?? true,
       assistantName: json['assistantName'] as String? ?? 'Koshira',
       wakePhrase: json['wakePhrase'] as String? ?? 'Hey Koshira',
     );

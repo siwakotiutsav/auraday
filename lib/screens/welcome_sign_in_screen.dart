@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../models/models.dart';
 import '../services/weather_service.dart';
 import '../state/aura_provider.dart';
 import '../theme/aura_theme.dart';
@@ -27,8 +28,10 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
     super.dispose();
   }
 
+  static const int _totalSteps = 9;
+
   Future<void> _goToStep(AuraProvider provider, int nextStep) async {
-    final clamped = nextStep.clamp(0, 7);
+    final clamped = nextStep.clamp(0, _totalSteps - 1);
     await provider.updateOnboardingProgress(
       provider.onboardingProgress.copyWith(currentStep: clamped),
     );
@@ -36,7 +39,8 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
 
   Future<void> _finishSetup(AuraProvider provider) async {
     await provider.updateOnboardingProgress(
-      provider.onboardingProgress.copyWith(currentStep: 7, completed: true),
+      provider.onboardingProgress
+          .copyWith(currentStep: _totalSteps - 1, completed: true),
     );
   }
 
@@ -45,7 +49,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
     final provider = context.watch<AuraProvider>();
     final aura = context.aura;
     final progress = provider.onboardingProgress;
-    final step = progress.currentStep.clamp(0, 7);
+    final step = progress.currentStep.clamp(0, _totalSteps - 1);
 
     if (!_initialized) {
       _cityCtrl.text = provider.weather.city;
@@ -91,7 +95,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
                       Row(
                         children: [
                           Text(
-                            'Step ${step + 1} of 8',
+                            'Step ${step + 1} of $_totalSteps',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontWeight: FontWeight.w700,
@@ -111,7 +115,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
                         child: LinearProgressIndicator(
-                          value: (step + 1) / 8,
+                          value: (step + 1) / _totalSteps,
                           minHeight: 6,
                           backgroundColor: Colors.white.withValues(alpha: 0.18),
                           valueColor: const AlwaysStoppedAnimation(Colors.white),
@@ -126,8 +130,9 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
                         2 => _buildStep3ConnectAccounts(context, provider),
                         3 => _buildStep4Weather(context, provider),
                         4 => _buildStep5Briefing(context, provider),
-                        5 => _buildStep6Notifications(context, provider),
-                        6 => _buildStep7Theme(context, provider),
+                        5 => _buildStep6Voice(context, provider),
+                        6 => _buildStep6Notifications(context, provider),
+                        7 => _buildStep7Theme(context, provider),
                         _ => _buildStep8Finish(context, provider),
                       },
 
@@ -149,7 +154,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
                               label: const Text('Back'),
                             ),
                           const Spacer(),
-                          if (step < 7) ...[
+                          if (step < _totalSteps - 1) ...[
                             TextButton(
                               onPressed: () => _goToStep(provider, step + 1),
                               child: const Text(
@@ -607,6 +612,112 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
     );
   }
 
+  Widget _buildStep6Voice(BuildContext context, AuraProvider provider) {
+    final vp = provider.voicePrefs;
+    const options = [
+      (
+        KoshiraVoiceType.deviceSystem,
+        'Device Voice (Default)',
+        'Fast, lightweight voice built into your operating system.',
+      ),
+      (
+        KoshiraVoiceType.koshiraFemaleAfHeart,
+        'Koshira Female — Kokoro (af_heart)',
+        'Natural offline AI female voice bundled locally.',
+      ),
+      (
+        KoshiraVoiceType.koshiraMaleAmMichael,
+        'Koshira Male — Kokoro (am_michael)',
+        'Natural offline AI male voice bundled locally.',
+      ),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Choose Assistant Voice',
+          style: Theme.of(context)
+              .textTheme
+              .headlineSmall
+              ?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Koshira includes natural offline AI voices.\n\n'
+          'You can use your device\'s voice or select Koshira\'s natural AI voice.\n\n'
+          'Offline AI voices process speech locally and may use additional memory and battery power.',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.86),
+            fontSize: 12.5,
+            height: 1.4,
+          ),
+        ),
+        const SizedBox(height: 14),
+        ...options.map((opt) {
+          final selected = vp.voiceType == opt.$1;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: selected
+                  ? Colors.white.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: selected
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: 0.24),
+              ),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => provider.setVoiceType(opt.$1),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            opt.$2,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            opt.$3,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.78),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ],
+    );
+  }
+
   Widget _buildStep7Theme(BuildContext context, AuraProvider provider) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -670,6 +781,7 @@ class _WelcomeSignInScreenState extends State<WelcomeSignInScreen> {
         const SizedBox(height: 8),
         Text(
           'Weather: ${provider.weather.city} · '
+          'Voice: ${provider.voicePrefs.activeVoiceSummary} · '
           'Services: ${provider.onboardingProgress.selectedServices.length} selected · '
           'Theme: ${provider.activeAtmosphere.label}',
           textAlign: TextAlign.center,

@@ -8,15 +8,18 @@ import '../models/models.dart';
 import '../services/ai_assistant_service.dart';
 import '../services/calendar_sync_service.dart';
 import '../services/device_bridge.dart';
+import '../services/gemini_chat_service.dart';
 import '../services/google_cloud_sync_service.dart';
 import '../services/ics_import_service.dart';
 import '../services/koshira_voice_service.dart';
 import '../services/morning_briefing_service.dart';
 import '../services/natural_language_parser.dart';
+import '../services/offline_asr_service.dart';
 import '../services/productivity_command_engine.dart';
 import '../services/reminder_service.dart';
 import '../services/storage_service.dart';
 import '../services/update_service.dart';
+import '../services/wake_word_service.dart';
 import '../services/weather_service.dart';
 import '../theme/aura_theme.dart';
 
@@ -25,6 +28,8 @@ enum FocusPhase { focus, shortBreak, longBreak }
 class AuraProvider extends ChangeNotifier {
   final StorageService _storage = StorageService();
   final KoshiraVoiceService voiceService = KoshiraVoiceService();
+  final OfflineAsrService offlineAsr = OfflineAsrService();
+  final WakeWordService wakeWordService = WakeWordService();
   final Uuid _uuid = const Uuid();
 
   bool _isLoaded = false;
@@ -166,8 +171,29 @@ class AuraProvider extends ChangeNotifier {
   MinimalPermissionsConfig get permissions => _permissions;
   KoshiraVoiceSettings get voicePrefs => _voicePrefs;
   bool get isSpeaking => voiceService.isSpeaking;
+  bool get isSpeechPaused => voiceService.isPaused;
+  int get queuedSpeechCount => voiceService.queuedCount;
+  KokoroReadinessState get kokoroReadiness => voiceService.kokoroReadiness;
+  SpeechErrorState? get lastSpeechError => voiceService.lastSpeechError;
   bool get isListeningVoice => _isListeningVoice;
   String get voiceStatusMessage => _voiceStatusMessage;
+  VoicePipelineStage _voicePipelineStage = VoicePipelineStage.idle;
+  VoicePipelineStage get voicePipelineStage => _voicePipelineStage;
+  double _micActivityLevel = 0.0;
+  double get micActivityLevel => _micActivityLevel;
+  String _livePartialTranscript = '';
+  String get livePartialTranscript => _livePartialTranscript;
+  String? _pendingVoiceTranscript;
+  String? get pendingVoiceTranscript => _pendingVoiceTranscript;
+  bool get isWakeWordListening => wakeWordService.isActive;
+  final List<AiChatMessage> _chatMessages = [];
+  List<AiChatMessage> get chatMessages => List.unmodifiable(_chatMessages);
+  PendingAiAction? _pendingAiAction;
+  PendingAiAction? get pendingAiAction => _pendingAiAction;
+  GeminiModelCheckResult? _lastModelCheck;
+  GeminiModelCheckResult? get lastModelCheck => _lastModelCheck;
+  bool _isCheckingGeminiModels = false;
+  bool get isCheckingGeminiModels => _isCheckingGeminiModels;
   bool get isFocusSessionFullscreen => _isFocusSessionFullscreen;
   bool get isActiveSessionResearch => _isActiveSessionResearch;
   String? get activeDetoxBlockedTarget => _activeDetoxBlockedTarget;
@@ -309,6 +335,18 @@ class AuraProvider extends ChangeNotifier {
 
   AuraProvider() {
     voiceService.onStateChanged = notifyListeners;
+    voiceService.onPlaybackActiveChanged = (isPlaying) {
+      // Echo suppression: never let Koshira's spoken audio trigger wake-word detection
+      wakeWordService.setSuppressed(isPlaying);
+      if (isPlaying) {
+        _voicePipelineStage = VoicePipelineStage.speaking;
+      } else if (_voicePipelineStage == VoicePipelineStage.speaking) {
+        _voicePipelineStage = wakeWordService.isActive
+            ? VoicePipelineStage.wakeListening
+            : VoicePipelineStage.idle;
+      }
+      notifyListeners();
+    };
   }
 
   Future<void> initialize({
@@ -330,6 +368,17 @@ class AuraProvider extends ChangeNotifier {
 
     _startAlarmClockTicker();
 
+    // Preload Kokoro asynchronously on startup ONLY when a Kokoro voice is selected.
+    // When Device Voice is selected, Kokoro is NEVER initialized.
+    if (_voicePrefs.voiceType.isKokoroOffline) {
+      unawaited(voiceService.syncPreloadForSettings(_voicePrefs));
+    }
+
+    // Resume wake-word detection ONLY if user previously enabled it and granted mic access.
+    if (_voicePrefs.wakeWordEnabled && _permissions.microphoneEnabled) {
+      unawaited(startWakeWordDetection());
+    }
+
     if (fetchLiveWeather) {
       unawaited(refreshWeather());
       if (UpdateService.shouldAutoCheck(_updatePrefs)) {
@@ -340,6 +389,47 @@ class AuraProvider extends ChangeNotifier {
     if (_userProfile.isSignedIn && _autoCloudSync) {
       unawaited(syncCloudNow(silent: true));
     }
+  }
+
+  /// Coordinates OS lifecycle transitions for Kokoro preloading & wake-word mic:
+  /// - Mobile (Android/iOS): releases Kokoro on background, re-warms on resume.
+  /// - Desktop (Windows/macOS/Linux): preserves warm Kokoro while minimized (0% idle CPU).
+  /// - Microphone: never listens secretly in the background unless explicitly opted in.
+  Future<void> handleAppLifecycleState(AppLifecycleState state) async {
+    final isForeground = state == AppLifecycleState.resumed;
+    final isDetached = state == AppLifecycleState.detached;
+
+    await voiceService.handleLifecycle(
+      isForeground: isForeground,
+      isDetached: isDetached,
+      settings: _voicePrefs,
+    );
+
+    if (isDetached) {
+      await stopWakeWordDetection();
+      await DeviceBridge.stopWakeWordForegroundService();
+      return;
+    }
+
+    if (_voicePrefs.wakeWordEnabled && _permissions.microphoneEnabled) {
+      if (!isForeground && !_voicePrefs.backgroundWakeWordEnabled) {
+        await stopWakeWordDetection();
+      } else if (!isForeground && _voicePrefs.backgroundWakeWordEnabled) {
+        await DeviceBridge.startWakeWordForegroundService(
+          _voicePrefs.wakePhrase,
+        );
+      } else if (isForeground) {
+        await DeviceBridge.stopWakeWordForegroundService();
+        if (!wakeWordService.isActive) {
+          unawaited(startWakeWordDetection());
+        }
+      }
+    }
+  }
+
+  Future<void> handleMemoryPressure() async {
+    await voiceService.kokoro.releaseIdleResources();
+    notifyListeners();
   }
 
   Future<void> _loadOrSeedData() async {
@@ -1150,24 +1240,46 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  // --- Unified Voice System (Device/System Voice + Built-in Kokoro TTS) ---
+  // --- Unified Voice System (Centralized SpeechManager + Preloaded Kokoro TTS) ---
 
+  /// Only returns true if the user actually enabled at least one spoken readout
+  /// feature — selecting Kokoro by itself NEVER fires unexpected chatter.
   bool get _hasVoiceReadoutsActive =>
-      _voicePrefs.voiceType.isKokoroOffline ||
       _voicePrefs.speakMorningBriefing ||
       _voicePrefs.speakAssistantReplies ||
       _voicePrefs.speakTaskReminders ||
       _voicePrefs.speakMeetingReminders;
 
   Future<void> updateVoicePrefs(KoshiraVoiceSettings next) async {
+    final prev = _voicePrefs;
     _voicePrefs = next;
     notifyListeners();
     await _storage.saveKoshiraVoice(_voicePrefs.toJson());
+
+    // Keep Kokoro preloading strictly aligned with selected voice type
+    if (prev.voiceType != next.voiceType) {
+      voiceService.clearError();
+      unawaited(voiceService.syncPreloadForSettings(_voicePrefs));
+    }
+
+    // Keep Wake-Word KWS strictly aligned with wakeWordEnabled / phrase changes
+    if (prev.wakeWordEnabled != next.wakeWordEnabled ||
+        (next.wakeWordEnabled &&
+            (prev.wakePhrase != next.wakePhrase ||
+                prev.assistantName != next.assistantName))) {
+      if (next.wakeWordEnabled && _permissions.microphoneEnabled) {
+        unawaited(startWakeWordDetection());
+      } else {
+        await stopWakeWordDetection();
+        await DeviceBridge.stopWakeWordForegroundService();
+      }
+    }
   }
 
-  /// Switches between Device/System Voice (Default), Koshira Female Voice
-  /// (af_heart), and Koshira Male Voice (am_michael) instantly with zero downloads.
+  /// Switches between Device Voice (Default), Koshira Female (af_heart), and
+  /// Koshira Male (am_michael) permanently without speaking unsolicited test phrases.
   Future<void> setVoiceType(KoshiraVoiceType type) async {
+    await voiceService.stop();
     await updateVoicePrefs(
       _voicePrefs.copyWith(
         voiceType: type,
@@ -1180,32 +1292,63 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  Future<void> speakText(String text) => voiceService.speak(text, _voicePrefs);
+  Future<void> speakText(
+    String text, {
+    bool enqueue = false,
+    String sourceTag = 'general',
+  }) =>
+      voiceService.speak(
+        text,
+        _voicePrefs,
+        enqueue: enqueue,
+        sourceTag: sourceTag,
+      );
+
+  Future<void> pauseSpeaking() => voiceService.pause();
+
+  Future<void> resumeSpeaking() => voiceService.resume();
 
   Future<void> stopSpeaking() => voiceService.stop();
 
+  Future<void> cancelAllSpeech() => voiceService.cancelAll();
+
+  Future<void> retryLastSpeech() =>
+      voiceService.retryLast(overrideSettings: _voicePrefs);
+
+  /// User-approved switch to Device Voice when Kokoro reports an error (never automatic).
+  Future<void> switchToDeviceVoiceAndRetry() async {
+    await setVoiceType(KoshiraVoiceType.deviceSystem);
+    await voiceService.retryLast(overrideSettings: _voicePrefs);
+  }
+
+  void dismissSpeechError() => voiceService.clearError();
+
   Future<void> previewVoice() => voiceService.preview(_voicePrefs);
 
-  Future<void> speakMorningBriefing() => speakText(currentBriefingText);
+  Future<void> speakMorningBriefing() =>
+      speakText(currentBriefingText, sourceTag: 'morning_briefing');
 
-  Future<void> speakReminder(ReminderItem rem) =>
-      speakText('${rem.type.label}: ${rem.title}. ${rem.body}');
+  Future<void> speakReminder(ReminderItem rem) => speakText(
+        '${rem.type.label}: ${rem.title}. ${rem.body}',
+        enqueue: true,
+        sourceTag: 'reminder',
+      );
 
   Future<void> announceResearchSession(String message) async {
     if (_voicePrefs.speakResearchAnnouncements && _hasVoiceReadoutsActive) {
-      await speakText(message);
+      await speakText(message, enqueue: true, sourceTag: 'research');
     }
   }
 
   Future<void> announceDetoxMessage(String message) async {
     if (_voicePrefs.speakDetoxMessages && _hasVoiceReadoutsActive) {
-      await speakText(message);
+      await speakText(message, enqueue: true, sourceTag: 'detox');
     }
   }
 
   Future<void> announceFocusNotification(String message) async {
     if (_voicePrefs.speakFocusNotifications && _hasVoiceReadoutsActive) {
-      await speakText(message);
+      await speakText(message, enqueue: true, sourceTag: 'focus');
     }
   }
 
@@ -1224,7 +1367,7 @@ class AuraProvider extends ChangeNotifier {
     );
   }
 
-  // --- Voice Capture, Permissions & Wake Phrase Execution ---
+  // --- Offline Sherpa-ONNX Wake-Word (KWS) & Streaming Speech Recognition (ASR) ---
 
   Future<bool> requestVoiceAndSpeechPermissions() async {
     final granted = await DeviceBridge.requestVoicePermissions();
@@ -1240,6 +1383,62 @@ class AuraProvider extends ChangeNotifier {
     return granted;
   }
 
+  Future<bool> startWakeWordDetection() async {
+    if (!_voicePrefs.wakeWordEnabled) return false;
+    if (!_permissions.microphoneEnabled) {
+      final hasPerm = await DeviceBridge.hasMicrophonePermission();
+      if (!hasPerm) {
+        _voiceStatusMessage =
+            'Microphone permission is required before enabling wake word.';
+        notifyListeners();
+        return false;
+      }
+    }
+
+    final started = await wakeWordService.start(
+      wakePhrase: _voicePrefs.wakePhrase,
+      assistantName: _voicePrefs.assistantName,
+      onMicLevel: (lvl) {
+        if ((lvl - _micActivityLevel).abs() > 0.03) {
+          _micActivityLevel = lvl;
+          notifyListeners();
+        }
+      },
+      onError: (err) {
+        _voiceStatusMessage = err;
+        _voicePipelineStage = VoicePipelineStage.idle;
+        notifyListeners();
+      },
+      onDetected: (keyword) {
+        // Coordinated pipeline: Wake Word -> Offline ASR -> Gemini/Action -> Kokoro/Device Voice
+        _voiceStatusMessage = 'Wake word "$keyword" detected — listening...';
+        notifyListeners();
+        unawaited(captureVoiceCommand(requireWakePhrase: false));
+      },
+    );
+
+    if (started) {
+      _voicePipelineStage = VoicePipelineStage.wakeListening;
+      _voiceStatusMessage = wakeWordService.statusLabel;
+    } else {
+      _voicePipelineStage = VoicePipelineStage.idle;
+    }
+    notifyListeners();
+    return started;
+  }
+
+  Future<void> stopWakeWordDetection() async {
+    await wakeWordService.stop();
+    _micActivityLevel = 0.0;
+    if (_voicePipelineStage == VoicePipelineStage.wakeListening) {
+      _voicePipelineStage = VoicePipelineStage.idle;
+    }
+    notifyListeners();
+  }
+
+  /// Captures a spoken command offline using **Sherpa-ONNX Streaming English ASR**
+  /// (zero Google Speech dependency!), providing live partial transcription and
+  /// optional user confirmation/editing before execution.
   Future<String?> captureVoiceCommand({bool requireWakePhrase = false}) async {
     if (_isListeningVoice) return null;
     if (!_permissions.microphoneEnabled ||
@@ -1247,38 +1446,131 @@ class AuraProvider extends ChangeNotifier {
       final ok = await requestVoiceAndSpeechPermissions();
       if (!ok) {
         _voiceStatusMessage =
-            'Microphone & speech recognition permission is required for Voice Mode.';
+            'Microphone permission denied. Enable it in Voice Settings to use voice commands.';
         notifyListeners();
         return null;
       }
     }
 
+    // Stop active speech & suppress KWS while capturing the user's command
+    await voiceService.stop();
+    final resumeKws = wakeWordService.isActive;
+    if (resumeKws) {
+      await wakeWordService.stop();
+    }
+
     _isListeningVoice = true;
-    _voiceStatusMessage = requireWakePhrase
-        ? 'Listening for "${_voicePrefs.wakePhrase}"...'
-        : 'Listening... speak your command now';
+    _livePartialTranscript = '';
+    _pendingVoiceTranscript = null;
+    _voicePipelineStage = VoicePipelineStage.listening;
+    _voiceStatusMessage = 'Listening offline (Sherpa-ONNX)... speak now';
     notifyListeners();
 
     try {
-      final transcript = await DeviceBridge.listenOnce(
-        prompt: 'Listening for ${_voicePrefs.assistantName}...',
+      final asrRes = await offlineAsr.listenAndTranscribe(
+        onPartial: (partial) {
+          _livePartialTranscript = partial;
+          _voiceStatusMessage = 'Listening: "$partial"';
+          notifyListeners();
+        },
+        onMicLevel: (lvl) {
+          _micActivityLevel = lvl;
+          notifyListeners();
+        },
       );
-      if (transcript == null || transcript.trim().isEmpty) {
-        _voiceStatusMessage = '';
+
+      if (!asrRes.success || asrRes.text.trim().isEmpty) {
+        _voiceStatusMessage =
+            asrRes.error ?? 'Could not recognize speech. Please try again.';
+        _voicePipelineStage = VoicePipelineStage.idle;
         return null;
       }
-      _voiceStatusMessage = 'Heard: "$transcript"';
-      notifyListeners();
-      await executeProductivityCommand(
+
+      final transcript = asrRes.text.trim();
+      _livePartialTranscript = transcript;
+
+      if (_voicePrefs.confirmVoiceTranscript) {
+        // Show recognized text so user can review or fix transcription errors
+        _pendingVoiceTranscript = transcript;
+        _voicePipelineStage = VoicePipelineStage.confirming;
+        _voiceStatusMessage = 'Recognized: "$transcript" — edit or confirm';
+        notifyListeners();
+        return transcript;
+      }
+
+      await _runVoiceTranscriptPipeline(
         transcript,
         requireWakePhrase: requireWakePhrase,
-        speakOutcome: true,
       );
       return transcript;
     } finally {
       _isListeningVoice = false;
+      _micActivityLevel = 0.0;
+      if (_voicePipelineStage == VoicePipelineStage.listening) {
+        _voicePipelineStage = VoicePipelineStage.idle;
+      }
       notifyListeners();
+      if (resumeKws &&
+          _voicePrefs.wakeWordEnabled &&
+          _pendingVoiceTranscript == null) {
+        unawaited(startWakeWordDetection());
+      }
     }
+  }
+
+  Future<void> stopActiveVoiceCapture() async {
+    await offlineAsr.stopListening();
+    _isListeningVoice = false;
+    _micActivityLevel = 0.0;
+    if (_voicePipelineStage == VoicePipelineStage.listening) {
+      _voicePipelineStage = wakeWordService.isActive
+          ? VoicePipelineStage.wakeListening
+          : VoicePipelineStage.idle;
+    }
+    notifyListeners();
+  }
+
+  Future<void> confirmPendingVoiceTranscript(String editedText) async {
+    final clean = editedText.trim();
+    _pendingVoiceTranscript = null;
+    if (clean.isEmpty) {
+      _voicePipelineStage = wakeWordService.isActive
+          ? VoicePipelineStage.wakeListening
+          : VoicePipelineStage.idle;
+      notifyListeners();
+      return;
+    }
+    await _runVoiceTranscriptPipeline(clean, requireWakePhrase: false);
+    if (_voicePrefs.wakeWordEnabled && !wakeWordService.isActive) {
+      unawaited(startWakeWordDetection());
+    }
+  }
+
+  void cancelPendingVoiceTranscript() {
+    _pendingVoiceTranscript = null;
+    _livePartialTranscript = '';
+    _voiceStatusMessage = '';
+    _voicePipelineStage = wakeWordService.isActive
+        ? VoicePipelineStage.wakeListening
+        : VoicePipelineStage.idle;
+    notifyListeners();
+    if (_voicePrefs.wakeWordEnabled && !wakeWordService.isActive) {
+      unawaited(startWakeWordDetection());
+    }
+  }
+
+  Future<void> _runVoiceTranscriptPipeline(
+    String transcript, {
+    required bool requireWakePhrase,
+  }) async {
+    _voicePipelineStage = VoicePipelineStage.processing;
+    _voiceStatusMessage = 'Processing "$transcript"...';
+    notifyListeners();
+    await sendAssistantMessage(
+      transcript,
+      requireWakePhrase: requireWakePhrase,
+      speakReply: true,
+    );
   }
 
   void openFullscreenSession({bool? isResearch}) {
@@ -2215,10 +2507,12 @@ class AuraProvider extends ChangeNotifier {
         summary = r.text;
 
       case ProductivityCommandIntent.unknown:
-        // Delegate to Productivity Orchestrator classifier before redirecting
         final orchestratorResp = await runOrchestratorPrompt(rawText);
-        category = 'Productivity Assistant';
-        ok = AiAssistantService.classifyProductivityRequest(rawText) != null;
+        category = AiAssistantService.classifyProductivityRequest(rawText) != null
+            ? 'Productivity Assistant'
+            : 'Koshira AI';
+        ok = !orchestratorResp.usedOfflineFallback ||
+            AiAssistantService.classifyProductivityRequest(rawText) != null;
         summary = orchestratorResp.text;
     }
 
@@ -3031,36 +3325,606 @@ class AuraProvider extends ChangeNotifier {
     }
   }
 
+  /// Bulk-deletes all tasks — strictly gated behind explicit user confirmation.
+  Future<int> deleteAllTasks() async {
+    final count = _todos.length;
+    _todos.clear();
+    _refreshSmartReminders();
+    notifyListeners();
+    await _persistTodos();
+    return count;
+  }
+
+  void clearChatHistory() {
+    _chatMessages.clear();
+    _pendingAiAction = null;
+    notifyListeners();
+  }
+
+  Future<GeminiModelCheckResult> checkGeminiModels() async {
+    _isCheckingGeminiModels = true;
+    notifyListeners();
+    try {
+      final key = _aiSettings.geminiApiKey.trim().isNotEmpty
+          ? _aiSettings.geminiApiKey.trim()
+          : AppConfig.defaultGeminiApiKey;
+      final res = await GeminiChatService.checkModelAvailability(key);
+      _lastModelCheck = res;
+      return res;
+    } finally {
+      _isCheckingGeminiModels = false;
+      notifyListeners();
+    }
+  }
+
+  /// General-purpose Gemini Assistant + Structured Validated Application Actions.
+  /// Answers ANY general question (science, coding, research, exam prep, ideas)
+  /// AND directly executes validated Koshira actions across Tasks, Calendar,
+  /// Reminders, Focus, Research & Detox with destructive-action confirmation.
+  Future<AiChatMessage> sendAssistantMessage(
+    String rawInput, {
+    bool requireWakePhrase = false,
+    bool speakReply = false,
+  }) async {
+    var effective = rawInput.trim();
+    if (_voicePrefs.wakeWordEnabled || requireWakePhrase) {
+      final wake = KoshiraVoiceService.detectWakePhrase(effective, _voicePrefs);
+      if (requireWakePhrase && !wake.matched) {
+        final msg = AiChatMessage(
+          id: _uuid.v4(),
+          isUser: false,
+          text:
+              'Wake phrase "${_voicePrefs.wakePhrase}" was not detected. Say "${_voicePrefs.wakePhrase}" before your command.',
+          providerLabel: 'Wake Word',
+          createdAt: DateTime.now(),
+        );
+        _chatMessages.add(msg);
+        notifyListeners();
+        return msg;
+      }
+      if (wake.matched && wake.commandText.isNotEmpty) {
+        effective = wake.commandText;
+      }
+    }
+
+    _chatMessages.add(
+      AiChatMessage(
+        id: _uuid.v4(),
+        isUser: true,
+        text: effective,
+        createdAt: DateTime.now(),
+      ),
+    );
+    _isAiBusy = true;
+    _voicePipelineStage = VoicePipelineStage.processing;
+    notifyListeners();
+
+    try {
+      // 1. Destructive bulk-delete guard (works both offline & online — NEVER mutates without confirmation!)
+      if (RegExp(r'\b(delete|remove|clear|wipe)\s+(all\s+)?(my\s+)?(tasks|todos|to-dos)\b', caseSensitive: false)
+          .hasMatch(effective)) {
+        final prompt =
+            'Are you sure you want to delete all ${_todos.length} of your tasks? This cannot be undone.';
+        _pendingAiAction = PendingAiAction(
+          id: _uuid.v4(),
+          toolName: 'delete_all_tasks',
+          arguments: const {},
+          confirmationPrompt: prompt,
+          category: 'Tasks',
+        );
+        final msg = AiChatMessage(
+          id: _uuid.v4(),
+          isUser: false,
+          text: prompt,
+          providerLabel: 'Koshira Safety Confirmation',
+          actionBadge: 'Confirmation Required',
+          createdAt: DateTime.now(),
+        );
+        _chatMessages.add(msg);
+        notifyListeners();
+        if (speakReply || _voicePrefs.speakAssistantReplies) {
+          unawaited(speakText(prompt, sourceTag: 'ai_confirm'));
+        }
+        return msg;
+      }
+
+      // 2. Direct single-task deletion guard
+      final cmd = ProductivityCommandParser.parse(effective);
+      if (cmd.intent == ProductivityCommandIntent.deleteTask) {
+        final match = _findMatchingTodo(cmd.subject);
+        final prompt = match != null
+            ? 'Are you sure you want to delete the task "${match.title}"?'
+            : 'Could not find a task matching "${cmd.subject}" to delete.';
+        if (match != null) {
+          _pendingAiAction = PendingAiAction(
+            id: _uuid.v4(),
+            toolName: 'delete_task',
+            arguments: {'query': match.title},
+            confirmationPrompt: prompt,
+            category: 'Tasks',
+          );
+        }
+        final msg = AiChatMessage(
+          id: _uuid.v4(),
+          isUser: false,
+          text: prompt,
+          providerLabel: 'Koshira Safety Confirmation',
+          actionBadge: match != null ? 'Confirmation Required' : 'Tasks',
+          createdAt: DateTime.now(),
+        );
+        _chatMessages.add(msg);
+        notifyListeners();
+        if (speakReply || _voicePrefs.speakAssistantReplies) {
+          unawaited(speakText(prompt, sourceTag: 'ai_confirm'));
+        }
+        return msg;
+      }
+
+      // 3. Direct deterministic local productivity action (works 100% offline!)
+      if (cmd.intent != ProductivityCommandIntent.unknown) {
+        _voicePipelineStage = VoicePipelineStage.executing;
+        notifyListeners();
+        final outcome = await executeProductivityCommand(
+          effective,
+          requireWakePhrase: false,
+          speakOutcome: false,
+        );
+        final msg = AiChatMessage(
+          id: _uuid.v4(),
+          isUser: false,
+          text: outcome.summary,
+          providerLabel: 'Koshira Action Engine',
+          actionBadge: outcome.actionCategory,
+          createdAt: DateTime.now(),
+        );
+        _chatMessages.add(msg);
+        notifyListeners();
+        if (speakReply || _voicePrefs.speakAssistantReplies) {
+          unawaited(speakText(outcome.summary, sourceTag: 'ai_reply'));
+        }
+        return msg;
+      }
+
+      // 4. General-purpose Gemini AI with streaming + structured function calling
+      final streamMsgId = _uuid.v4();
+      _chatMessages.add(
+        AiChatMessage(
+          id: streamMsgId,
+          isUser: false,
+          text: '',
+          providerLabel: _aiSettings.provider.label,
+          isStreaming: true,
+          createdAt: DateTime.now(),
+        ),
+      );
+      notifyListeners();
+
+      final turn = await GeminiChatService.sendChatTurn(
+        userPrompt: effective,
+        history: _chatMessages
+            .where((m) => m.id != streamMsgId && m.text.trim().isNotEmpty)
+            .toList(),
+        settings: _aiSettings,
+        privacyMode: _privacyMode,
+        todos: _todos,
+        events: _events,
+        reminders: _reminders,
+        research: _researchMode,
+        detox: _detoxMode,
+        onStreamDelta: (accumulated) {
+          final idx = _chatMessages.indexWhere((m) => m.id == streamMsgId);
+          if (idx != -1) {
+            _chatMessages[idx] = _chatMessages[idx].copyWith(text: accumulated);
+            notifyListeners();
+          }
+        },
+      );
+
+      final actionSummaries = <String>[];
+      String? badge;
+      if (turn.toolCalls.isNotEmpty) {
+        _voicePipelineStage = VoicePipelineStage.executing;
+        notifyListeners();
+        for (final call in turn.toolCalls) {
+          final res = await _executeValidatedToolCall(call);
+          actionSummaries.add(res.summary);
+          badge ??= res.category;
+        }
+      }
+
+      String finalText;
+      if (turn.error != null && turn.text.isEmpty && actionSummaries.isEmpty) {
+        finalText = turn.error!;
+      } else {
+        final parts = <String>[
+          if (turn.text.isNotEmpty) turn.text,
+          if (actionSummaries.isNotEmpty) actionSummaries.join('\n'),
+        ];
+        finalText = parts.isEmpty ? 'Done.' : parts.join('\n\n');
+      }
+
+      final completedMsg = AiChatMessage(
+        id: streamMsgId,
+        isUser: false,
+        text: finalText,
+        providerLabel: turn.providerUsed,
+        actionBadge: badge ?? (turn.sentLocalContext ? 'Scoped Context' : 'General AI'),
+        isStreaming: false,
+        createdAt: DateTime.now(),
+      );
+
+      final idx = _chatMessages.indexWhere((m) => m.id == streamMsgId);
+      if (idx != -1) {
+        _chatMessages[idx] = completedMsg;
+      } else {
+        _chatMessages.add(completedMsg);
+      }
+
+      _lastAiResponse = AiAssistantResponse(
+        text: finalText,
+        providerUsed: turn.providerUsed,
+        estimatedTokens: turn.estimatedTokens,
+        usedOfflineFallback: turn.error != null,
+      );
+      if (turn.estimatedTokens > 0) {
+        _aiSettings = _aiSettings.copyWith(
+          totalRequests: _aiSettings.totalRequests + 1,
+          estimatedTokensUsed:
+              _aiSettings.estimatedTokensUsed + turn.estimatedTokens,
+          lastUsedAt: DateTime.now(),
+        );
+        await _storage.saveAiSettings(_aiSettings.toJson());
+      }
+      notifyListeners();
+
+      if ((speakReply || _voicePrefs.speakAssistantReplies) &&
+          finalText.isNotEmpty) {
+        unawaited(speakText(finalText, sourceTag: 'ai_reply'));
+      }
+      return completedMsg;
+    } finally {
+      _isAiBusy = false;
+      if (_voicePipelineStage == VoicePipelineStage.processing ||
+          _voicePipelineStage == VoicePipelineStage.executing) {
+        _voicePipelineStage = wakeWordService.isActive
+            ? VoicePipelineStage.wakeListening
+            : VoicePipelineStage.idle;
+      }
+      notifyListeners();
+    }
+  }
+
+  /// Executes a validated Gemini structured function call. Destructive or
+  /// high-impact calls pause and populate [_pendingAiAction] for confirmation.
+  Future<({String summary, String category})> _executeValidatedToolCall(
+    GeminiToolCall call, {
+    bool confirmed = false,
+  }) async {
+    if (!confirmed &&
+        GeminiChatService.requiresConfirmation(call.name, call.args)) {
+      final prompt = switch (call.name) {
+        'delete_all_tasks' =>
+          'Are you sure you want to delete all ${_todos.length} of your tasks?',
+        'delete_task' =>
+          'Are you sure you want to delete the task "${call.args['query'] ?? ''}"?',
+        'delete_calendar_event' =>
+          'Are you sure you want to delete the calendar event "${call.args['query'] ?? ''}"?',
+        'start_detox_session' =>
+          'Start Hard Block Detox Mode for ${call.args['durationMinutes'] ?? _detoxMode.configuredMinutes} minutes?',
+        _ => 'Confirm action "${call.name}"?',
+      };
+      _pendingAiAction = PendingAiAction(
+        id: _uuid.v4(),
+        toolName: call.name,
+        arguments: call.args,
+        confirmationPrompt: prompt,
+        category: 'Confirmation',
+      );
+      notifyListeners();
+      return (summary: prompt, category: 'Confirmation Required');
+    }
+
+    switch (call.name) {
+      case 'create_task':
+        final title = (call.args['title'] ?? '').toString().trim();
+        if (title.isEmpty) {
+          return (summary: 'Skipped empty task title.', category: 'Tasks');
+        }
+        final due = call.args['dueIso'] != null
+            ? DateTime.tryParse(call.args['dueIso'].toString())
+            : null;
+        final prioStr = (call.args['priority'] ?? 'medium').toString().toLowerCase();
+        final prio = TaskPriority.values.firstWhere(
+          (p) => p.name == prioStr,
+          orElse: () => TaskPriority.medium,
+        );
+        final created = await addFullTodo(
+          title: title,
+          dueDate: due,
+          priority: prio,
+          inMyDay: call.args['inMyDay'] as bool? ?? true,
+        );
+        return (summary: 'Created task "${created.title}".', category: 'Tasks');
+
+      case 'edit_task':
+        final match = _findMatchingTodo((call.args['query'] ?? '').toString());
+        if (match == null) {
+          return (summary: 'No task matched "${call.args['query']}".', category: 'Tasks');
+        }
+        final newTitle = (call.args['newTitle'] ?? match.title).toString().trim();
+        await updateTodo(match.copyWith(title: newTitle.isEmpty ? match.title : newTitle));
+        return (summary: 'Updated task "${match.title}".', category: 'Tasks');
+
+      case 'complete_task':
+        final match = _findMatchingTodo((call.args['query'] ?? '').toString());
+        if (match == null) {
+          return (summary: 'No task matched "${call.args['query']}".', category: 'Tasks');
+        }
+        if (!match.isCompleted) await toggleTodoCompleted(match.id);
+        return (summary: 'Marked "${match.title}" complete.', category: 'Tasks');
+
+      case 'delete_task':
+        final match = _findMatchingTodo((call.args['query'] ?? '').toString());
+        if (match == null) {
+          return (summary: 'No task matched "${call.args['query']}".', category: 'Tasks');
+        }
+        await deleteTodo(match.id);
+        return (summary: 'Deleted task "${match.title}".', category: 'Tasks');
+
+      case 'delete_all_tasks':
+        final removed = await deleteAllTasks();
+        return (summary: 'Deleted all $removed tasks.', category: 'Tasks');
+
+      case 'reschedule_task':
+        final match = _findMatchingTodo((call.args['query'] ?? '').toString());
+        final newDue = DateTime.tryParse((call.args['newDueIso'] ?? '').toString());
+        if (match == null || newDue == null) {
+          return (summary: 'Could not reschedule task.', category: 'Tasks');
+        }
+        await updateTodo(match.copyWith(dueDate: newDue));
+        return (
+          summary: 'Rescheduled "${match.title}" to ${DateFormat('EEE, MMM d').format(newDue)}.',
+          category: 'Tasks',
+        );
+
+      case 'prioritize_task':
+        final match = _findMatchingTodo((call.args['query'] ?? '').toString());
+        if (match == null) {
+          return (summary: 'No task matched "${call.args['query']}".', category: 'Tasks');
+        }
+        final prioStr = (call.args['priority'] ?? 'high').toString().toLowerCase();
+        final prio = TaskPriority.values.firstWhere(
+          (p) => p.name == prioStr,
+          orElse: () => TaskPriority.high,
+        );
+        await updateTodo(match.copyWith(priority: prio, isImportant: prio.index >= 2));
+        return (summary: 'Set "${match.title}" priority to ${prio.label}.', category: 'Tasks');
+
+      case 'review_calendar':
+        final isTmr = call.args['day'] == 'tomorrow';
+        final target = isTmr ? DateTime.now().add(const Duration(days: 1)) : DateTime.now();
+        final list = eventsForDay(target);
+        return (
+          summary: list.isEmpty
+              ? 'No events scheduled for ${isTmr ? 'tomorrow' : 'today'}.'
+              : list.map((e) => '• ${DateFormat('h:mm a').format(e.startTime)} — ${e.title}').join('\n'),
+          category: 'Calendar',
+        );
+
+      case 'create_calendar_event':
+        final title = (call.args['title'] ?? '').toString().trim();
+        final start = DateTime.tryParse((call.args['startIso'] ?? '').toString()) ??
+            DateTime.now().add(const Duration(hours: 1));
+        final dur = (call.args['durationMinutes'] as num?)?.toInt() ?? 60;
+        await addCalendarEvent(
+          title: title.isEmpty ? 'Event' : title,
+          startTime: start,
+          endTime: start.add(Duration(minutes: dur.clamp(15, 480))),
+        );
+        return (
+          summary: 'Scheduled "$title" for ${DateFormat('EEE, MMM d h:mm a').format(start)}.',
+          category: 'Calendar',
+        );
+
+      case 'modify_calendar_event':
+        final ev = _findMatchingEvent((call.args['query'] ?? '').toString());
+        final nextStart = DateTime.tryParse((call.args['newStartIso'] ?? '').toString());
+        if (ev == null || nextStart == null) {
+          return (summary: 'Could not find matching event to move.', category: 'Calendar');
+        }
+        await moveCalendarEvent(ev.id, nextStart);
+        return (summary: 'Moved "${ev.title}" to ${DateFormat('EEE, MMM d h:mm a').format(nextStart)}.', category: 'Calendar');
+
+      case 'suggest_schedule':
+        final r = await runAiAction(AiActionType.optimizeCalendar);
+        return (summary: r.text, category: 'Calendar');
+
+      case 'create_reminder':
+        final title = (call.args['title'] ?? 'Reminder').toString().trim();
+        final when = DateTime.tryParse((call.args['scheduledIso'] ?? '').toString()) ??
+            DateTime.now().add(const Duration(hours: 1));
+        await addCustomReminder(title: title, type: ReminderType.task, scheduledAt: when);
+        return (summary: 'Created reminder "$title" for ${DateFormat('EEE, MMM d h:mm a').format(when)}.', category: 'Reminders');
+
+      case 'snooze_reminder':
+        final q = (call.args['query'] ?? '').toString().toLowerCase();
+        final mins = (call.args['minutes'] as num?)?.toInt() ?? 15;
+        final rem = activeReminders.cast<ReminderItem?>().firstWhere(
+              (r) => r != null && r.title.toLowerCase().contains(q),
+              orElse: () => activeReminders.isNotEmpty ? activeReminders.first : null,
+            );
+        if (rem == null) return (summary: 'No active reminder found to snooze.', category: 'Reminders');
+        await snoozeReminder(rem.id, Duration(minutes: mins));
+        return (summary: 'Snoozed "${rem.title}" for $mins minutes.', category: 'Reminders');
+
+      case 'complete_reminder':
+        final q = (call.args['query'] ?? '').toString().toLowerCase();
+        final rem = activeReminders.cast<ReminderItem?>().firstWhere(
+              (r) => r != null && r.title.toLowerCase().contains(q),
+              orElse: () => activeReminders.isNotEmpty ? activeReminders.first : null,
+            );
+        if (rem == null) return (summary: 'No active reminder found.', category: 'Reminders');
+        await completeReminder(rem.id);
+        return (summary: 'Completed reminder "${rem.title}".', category: 'Reminders');
+
+      case 'start_focus_session':
+        final mins = (call.args['minutes'] as num?)?.toInt() ?? 25;
+        final isDeep = call.args['mode'] == 'deepWork' || mins >= 45;
+        await setFocusMode(isDeep ? FocusModeType.deepWork : FocusModeType.pomodoro, deepWorkMinutes: mins);
+        await startFullscreenFocusSession();
+        return (summary: 'Started a $mins-minute focus session.', category: 'Focus');
+
+      case 'stop_focus_session':
+        if (_isFocusRunning) toggleFocusTimer();
+        minimizeFullscreenSession();
+        return (summary: 'Stopped the active focus session.', category: 'Focus');
+
+      case 'schedule_focus_block':
+        final r = await runAiAction(AiActionType.generateFocusBlocks);
+        final added = await applyAiTimeBlocks(r.suggestedTimeBlocks);
+        return (summary: 'Scheduled $added deep work block(s) on your calendar.', category: 'Focus');
+
+      case 'create_research_project':
+        final name = (call.args['projectName'] ?? '').toString().trim();
+        if (name.isNotEmpty) {
+          await setResearchProject(name);
+        }
+        return (summary: 'Set active Research project to "$name".', category: 'Research');
+
+      case 'create_research_task':
+        final title = (call.args['title'] ?? '').toString().trim();
+        await createResearchTask(title);
+        return (summary: 'Added research task "$title".', category: 'Research');
+
+      case 'plan_research_milestones':
+        final proj = (call.args['projectName'] ?? _researchMode.currentProject).toString().trim();
+        await setResearchProject(proj.isEmpty ? 'Research Project' : proj);
+        for (final step in const ['Literature review', 'Methodology design', 'Core experiments', 'Draft & revisions']) {
+          await createResearchTask('$proj — $step');
+        }
+        return (summary: 'Planned 4 research milestones for "$proj".', category: 'Research');
+
+      case 'review_research_progress':
+        return (
+          summary:
+              'Research "${_researchMode.currentProject}": ${researchFocusMinutesToday}m today, ${_researchMode.researchStreakDays}d streak, $researchTasksRemainingCount task(s) remaining.',
+          category: 'Research',
+        );
+
+      case 'configure_detox_session':
+        final sites = List<String>.from(_detoxMode.blockedWebsites);
+        final extra = (call.args['addWebsites'] as List?)?.map((e) => e.toString()) ?? const <String>[];
+        for (final s in extra) {
+          if (!sites.contains(s)) sites.add(s);
+        }
+        await updateDetoxConfig(
+          focusGoal: call.args['focusGoal']?.toString(),
+          durationMinutes: (call.args['durationMinutes'] as num?)?.toInt(),
+          blockedWebsites: sites,
+          blockMode: call.args['enforcementMode'] == 'hard'
+              ? DetoxBlockMode.hardBlock
+              : null,
+        );
+        return (summary: 'Updated Detox Mode settings.', category: 'Detox');
+
+      case 'start_detox_session':
+        final mins = (call.args['durationMinutes'] as num?)?.toInt();
+        if (mins != null) {
+          await updateDetoxConfig(durationMinutes: mins);
+        }
+        await startDetoxSession();
+        return (summary: 'Started Detox Mode session.', category: 'Detox');
+
+      case 'review_detox_progress':
+        return (
+          summary:
+              'Detox Mode is ${_detoxMode.status.label}. Completed ${_detoxMode.totalCompletedSessions} session(s) (${_detoxMode.totalDetoxMinutes}m total).',
+          category: 'Detox',
+        );
+
+      default:
+        return (summary: 'Executed ${call.name}.', category: 'Assistant');
+    }
+  }
+
+  Future<void> confirmPendingAiAction() async {
+    final pending = _pendingAiAction;
+    if (pending == null) return;
+    _pendingAiAction = null;
+    notifyListeners();
+
+    final res = await _executeValidatedToolCall(
+      GeminiToolCall(name: pending.toolName, args: pending.arguments),
+      confirmed: true,
+    );
+    _chatMessages.add(
+      AiChatMessage(
+        id: _uuid.v4(),
+        isUser: false,
+        text: res.summary,
+        providerLabel: 'Koshira Confirmed Action',
+        actionBadge: res.category,
+        createdAt: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+    if (_voicePrefs.speakAssistantReplies) {
+      unawaited(speakText(res.summary, sourceTag: 'ai_confirmed'));
+    }
+  }
+
+  void cancelPendingAiAction() {
+    if (_pendingAiAction == null) return;
+    final cancelledName = _pendingAiAction!.toolName;
+    _pendingAiAction = null;
+    _chatMessages.add(
+      AiChatMessage(
+        id: _uuid.v4(),
+        isUser: false,
+        text: 'Cancelled "$cancelledName". No changes were made.',
+        providerLabel: 'Koshira Safety Confirmation',
+        actionBadge: 'Cancelled',
+        createdAt: DateTime.now(),
+      ),
+    );
+    notifyListeners();
+  }
+
   Future<AiAssistantResponse> runOrchestratorPrompt(
     String rawPrompt,
   ) async {
     final classified = AiAssistantService.classifyProductivityRequest(rawPrompt);
-    if (classified == null) {
-      const guidance = AiAssistantResponse(
-        actionType: AiActionType.whatsMostImportantToday,
-        providerUsed: 'Koshira Productivity Assistant',
-        usedOfflineFallback: true,
-        text:
-            '### Koshira Productivity Assistant\n'
-            'I am built strictly to coordinate your tasks, calendar, reminders, habits, and focus sessions — not general chat.\n\n'
-            'Try productivity commands like:\n'
-            '• **"Plan my week"** or **"Plan my day"**\n'
-            '• **"Create a study schedule"** or **"Break this project into tasks"**\n'
-            '• **"Create a task to submit lab grading tomorrow"**\n'
-            '• **"Remind me to call advisor at 4 PM"**\n'
-            '• **"Create a habit for daily reading"**\n'
-            '• **"Generate focus blocks"** or **"Protect focus time"**\n'
-            '• **"Show overdue tasks"** or **"Summarize tomorrow"**',
+    if (classified != null) {
+      return runAiAction(
+        classified,
+        userInput: rawPrompt,
       );
-      _lastAiResponse = guidance;
-      notifyListeners();
-      return guidance;
     }
 
-    return runAiAction(
-      classified,
-      userInput: rawPrompt,
+    // General-purpose Gemini conversation (no productivity-only restriction!)
+    final turn = await GeminiChatService.sendChatTurn(
+      userPrompt: rawPrompt,
+      history: _chatMessages,
+      settings: _aiSettings,
+      privacyMode: _privacyMode,
+      todos: _todos,
+      events: _events,
+      reminders: _reminders,
+      research: _researchMode,
+      detox: _detoxMode,
     );
+    final resp = AiAssistantResponse(
+      actionType: AiActionType.whatsMostImportantToday,
+      providerUsed: turn.providerUsed,
+      estimatedTokens: turn.estimatedTokens,
+      usedOfflineFallback: turn.error != null,
+      text: turn.text.isNotEmpty
+          ? turn.text
+          : (turn.error ?? 'Add your free Gemini API key in AI Settings to chat about any topic.'),
+    );
+    _lastAiResponse = resp;
+    notifyListeners();
+    return resp;
   }
 
   Future<int> applyAiSuggestedTasks(List<AiSuggestedTask> suggested) async {
@@ -3304,7 +4168,10 @@ class AuraProvider extends ChangeNotifier {
     _detoxTimer?.cancel();
     _cloudSyncDebounce?.cancel();
     voiceService.onStateChanged = null;
-    unawaited(voiceService.stop());
+    voiceService.onPlaybackActiveChanged = null;
+    unawaited(wakeWordService.dispose());
+    unawaited(offlineAsr.dispose());
+    unawaited(voiceService.dispose());
     super.dispose();
   }
 }

@@ -82,16 +82,81 @@ class DeviceBridge {
   /// Requests Microphone, Speech Recognition & Notification permissions on-demand
   /// when the user explicitly activates Voice Mode or Push-to-Talk.
   static Future<bool> requestVoicePermissions() async {
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || Platform.isIOS) {
       try {
         final granted =
             await _channel.invokeMethod<bool>('requestVoicePermissions');
-        return granted ?? true;
+        return granted ?? false;
       } catch (_) {
-        return true;
+        return false;
       }
     }
     return true;
+  }
+
+  static Future<bool> hasMicrophonePermission() async {
+    if (Platform.isAndroid || Platform.isIOS) {
+      try {
+        final granted =
+            await _channel.invokeMethod<bool>('hasMicrophonePermission');
+        return granted ?? false;
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Starts Android's opt-in foreground microphone service with a visible
+  /// persistent notification when Background Wake-Word is enabled.
+  static Future<bool> startWakeWordForegroundService(String wakePhrase) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'startWakeWordForegroundService',
+        {'wakePhrase': wakePhrase},
+      );
+      return ok ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> stopWakeWordForegroundService() async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>('stopWakeWordForegroundService');
+    } catch (_) {}
+  }
+
+  /// Honest summary of background wake-word capability on the current OS.
+  static ({bool supported, String description}) backgroundWakeWordCapability() {
+    if (Platform.isWindows) {
+      return (
+        supported: true,
+        description:
+            'Supported while Koshira remains open or minimized in the background (not when closed/terminated).',
+      );
+    }
+    if (Platform.isAndroid) {
+      return (
+        supported: true,
+        description:
+            'Supported via an opt-in Android Foreground Microphone Service with a persistent notification while active (stops if the app is force-closed).',
+      );
+    }
+    if (Platform.isIOS) {
+      return (
+        supported: false,
+        description:
+            'iOS restricts continuous background microphone wake-word detection. Wake word works in the foreground; use Push-to-Talk anytime.',
+      );
+    }
+    return (
+      supported: false,
+      description:
+          'Foreground wake-word detection and Push-to-Talk are supported while Koshira is active.',
+    );
   }
 
   /// Captures a single spoken utterance using the platform's built-in speech
