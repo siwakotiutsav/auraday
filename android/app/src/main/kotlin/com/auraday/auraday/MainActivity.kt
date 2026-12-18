@@ -231,12 +231,6 @@ class MainActivity : FlutterActivity() {
         micThread = null
     }
 
-    override fun onDestroy() {
-        stopMicCapture()
-        stopActivePlayer(completed = false)
-        super.onDestroy()
-    }
-
     private fun stopActivePlayer(completed: Boolean) {
         try {
             activePlayer?.let { mp ->
@@ -382,6 +376,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        stopMicCapture()
         stopActivePlayer(completed = false)
         super.onDestroy()
     }
